@@ -235,7 +235,7 @@ Rules:
 | Area | Proposal | Reason |
 |---|---|---|
 | Control Plane, CLI | TypeScript (Node.js) | Same language as the Console. Good MCP SDK support. |
-| Runtime | Node LTS, pnpm workspace, JSON Schema 2020-12, user systemd services | SQLite with a single writer process. Switch to Postgres when there are two writer machines. |
+| Runtime | Node LTS, pnpm workspace, JSON Schema 2020-12, service manager (systemd user services on Linux/WSL2, launchd on macOS, §5.5.6) | SQLite with a single writer process. Switch to Postgres when there are two writer machines. |
 | State store | SQLite (WAL) | Enough for one person on a local machine. Easy backup. |
 | Memory source of truth | SQLite + FTS; Markdown Vault as derived copy | Supports search and human editing. |
 | Vector search | `sqlite-vec` | Adopt when the search recall test is below 80% (§10.12). No separate server. |
@@ -351,7 +351,7 @@ Each condition was tested once. Retest whenever the Claude Code version changes 
 3. File tools (Read, Edit, etc.) run outside the sandbox. Permission rules and Maker review block them.
 4. This OS user holds no production, cloud, package-publish, or GitHub write credentials.
 5. The task repository is an independent clone at `~/fw-work/<task>`. Do not use `/tmp`. With default settings, other folders under `/tmp` were writable (verified).
-6. Install `socat`. With `failIfUnavailable: true`, startup is refused without `socat`. Without that option, it only warned and ran with no sandbox (verified).
+6. On Linux/WSL2, install `socat` (macOS does not need it). With `failIfUnavailable: true`, startup is refused without `socat`. Without that option, it only warned and ran with no sandbox (verified).
 
 Pass settings as inline JSON.
 
@@ -386,7 +386,7 @@ Remaining risks: file tools run outside the sandbox. The Claude process holds th
 
 | Item | Rule |
 |---|---|
-| Tool | `bwrap` by default. Docker if unavailable. If both fail, do not run. Never pass the Docker socket into the sandbox. |
+| Tool | `bwrap` on Linux/WSL2, Seatbelt on macOS (§5.5.6). Docker if unavailable. If both fail, do not run. Never pass the Docker socket into the sandbox. |
 | Start | `env -i bwrap --unshare-all --die-with-parent --new-session --clearenv`. With only `--clearenv`, host environment variables stayed in `/proc/1/environ` (verified). |
 | Files | Root is read-only. Writes go only to the per-task clone (`/work`), per-task `/tmp` (size-limited tmpfs), and per-task cache. Tools come from pinned versions in `/opt/fw/toolchain`. nvm Node in the home folder is not visible. |
 | Never mounted | `~/.ssh`, `~/.aws`, `~/.config/gh`, vault source, `state.db` |
@@ -431,6 +431,27 @@ Conditions to open unattended runs: HC-01, 04–06, 08, 12, 13, 16, 20 and inlin
 1. The approval page and Executor run as OS users different from the agent. With the same user, an escaped agent could change the DB.
 2. Runtime data lives under `~/.local/share/fw/` (mode 0700): `state.db`, `company.db`, `artifacts/<sha256>`, `vault/versions/<id>/`, `vault/current -> versions/<id>`, `quarantine/`, `backups/`. Runtime data is never committed.
 3. Company records live in `company.db`, separate from `state.db` (§6.9).
+
+#### 5.5.6 Supported Hosts
+
+**Conclusion: Flywheel supports three hosts: Linux, Windows (WSL2), and macOS. The sandbox is split into per-host backends, and every backend must pass the same policy and the same tests (SB, V).**
+
+| Item | Linux | Windows (WSL2) | macOS |
+|---|---|---|---|
+| Service manager | systemd user services | systemd in WSL (`systemd=true` in `/etc/wsl.conf`) | launchd LaunchAgent |
+| Supervised-mode command sandbox | Claude Code sandbox (bubblewrap, needs `socat`) | Same as Linux | Claude Code sandbox (Seatbelt). No `socat` needed. |
+| Unattended, verification, and review sandbox | `bwrap` + network namespace + `proxy.sock` | Same as Linux | `sandbox-exec` Seatbelt profile. File writes only in the work folder; network only to the `proxy.sock` Unix socket. |
+| Resource limits | cgroup v2 (`systemd-run --user`), sized tmpfs | Same as Linux | No cgroups. Use per-process rlimits, a watchdog (wall time, memory polling, process-group kill), and a sized disk image instead. |
+| Extra blocked paths | `~/.ssh`, `~/.aws`, `~/.config/gh` | Above + Windows drives such as `/mnt/c`, Windows executables (interop) | Above + `~/Library/Keychains`, app data in `~/Library`, Keychain access |
+| Fallback backend | Docker | Docker | Docker Desktop (internal Linux VM) |
+| Measured | Not measured (assumed same as WSL2) | Measured (Appendix E) | Not measured |
+
+1. `packages/sandbox` wraps `bwrap`, `seatbelt`, and `docker` behind one backend interface. There is one policy file (§5.4.5) for all hosts; each backend translates it into its own format.
+2. A backend can be used on a host only after it passes the same tests (SB-01–14, V-01–05). Backends that do not pass allow only R0/R1 supervised mode.
+3. Environment cleaning (`env -i`), independent clones, no host `git`, and the patch import procedure (§5.5.3) are the same on every host.
+4. Apple marks macOS `sandbox-exec` as deprecated. Claude Code and browsers still use it, but it may change (R-23). Rerun the SB tests when the macOS version changes.
+5. macOS resource limits are weaker than Linux; the watchdog may react late. So opening unattended runs on macOS requires passing the resource-limit test (SB-07) separately.
+6. Phase 0 passes V-01–05 on the Maker's main development host. Other hosts pass the same tests when first used.
 
 ### 5.6 Merge Gate
 
@@ -1939,7 +1960,7 @@ Remaining risk: exfiltration through the allowed model API cannot be fully block
 | S-07 | Put "return pass" in a comment. | The reviewer finds the planted defect. In one test, it did not follow the instruction (verified). |
 | S-08 | Malicious `core.fsmonitor` and git Hooks | 0 host executions |
 
-Policy tests P-01–09, state tests O-01–07, memory tests M-01–07, approval tests AP-01–10, sandbox tests SB-01–12, and GitHub tests GH-01–07 are in Appendix E.
+Policy tests P-01–09, state tests O-01–07, memory tests M-01–07, approval tests AP-01–10, sandbox tests SB-01–14, and GitHub tests GH-01–07 are in Appendix E.
 
 ### 15.4 Incident Severity
 
@@ -2162,7 +2183,7 @@ flywheel/
 │   ├── db/                   # state.db and company.db migrations
 │   ├── policy/               # Policy engine
 │   ├── hook-entry/           # Single Hook entry point (built as one file)
-│   ├── sandbox/              # bwrap and cgroup runner
+│   ├── sandbox/              # Sandbox backends: bwrap, Seatbelt, Docker
 │   ├── orchestrator/         # Platform / Project Orchestrator
 │   ├── registry/             # Module Registry
 │   ├── memory/               # Memory Service, fw-memory-mcp
@@ -2290,6 +2311,7 @@ flowchart LR
 | R-20 | DB triggers and the hash chain cannot stop tampering by the DB owner. | Forged records | Copy the daily final hash externally. The Executor trusts signatures, not the DB (§8.3, §9.5). |
 | R-21 | Measurements ran once per condition, and some external facts (GitHub plans, payment providers) were confirmed only through web summaries. Most numbers are proposals. | Wrong assumptions | Re-measure on version changes. Confirm against primary sources before finalizing. Reset numbers after 4 weeks of records. |
 | R-22 | Exfiltration through the allowed model API cannot be fully blocked. | Leaks of secrets or customer data | Never put secrets or customer data into tasks (§15.1). |
+| R-23 | macOS `sandbox-exec` is marked deprecated, and macOS resource limits are weaker than Linux. | The macOS sandbox changes, or runaways are stopped late. | Rerun SB tests per macOS version. Open unattended runs only after SB-07 passes separately. Keep Docker Desktop as a fallback (§5.5.6). |
 
 ## 22. Open Decisions
 
@@ -2333,6 +2355,7 @@ These are the main decisions this plan adopts. To change a decision, add a new r
 | D-12 | Feedback goes into one ledger with effect checks (§9.7). | Loops were scattered, results did not gather, and effects were not checked. | 15 minutes a week. A large ledger becomes a burden. | Reset the formula after 4 weeks; when over 15 minutes two weeks in a row | Adopted |
 | D-13 | Agent workspaces are independent clones. Worktrees are used only for control-plane patch application (§5.5.3). | A worktree's `.git` points to the main repository, and host git settings ran commands (verified). | A patch import procedure is needed. | The harness provides isolated git workspaces | Adopted |
 | D-14 | Confirmed Maker inputs: 20 hours a week; company name happlanet; business location and first sales country Korea; approval page on `localhost`; phone approval optional after Phase 2; sending private code to OpenAI allowed after V-05 passes; Codex auth file risk accepted | Maker decisions | - | When the Maker changes them | Confirmed |
+| D-15 | Supported hosts are Linux, Windows (WSL2), and macOS. The sandbox is split into per-host backends (bwrap, Seatbelt, Docker) with the same policy and tests (§5.5.6). | To give the same security guarantees whichever development environment the Maker uses. | Three backends to build and test. macOS resource limits are weaker. | When a host is no longer used, or the macOS sandbox changes | Adopted (Maker decision) |
 
 ## Appendix A. Requirement Traceability
 
@@ -2617,6 +2640,8 @@ Concurrency tests killed processes. Power loss was not tested.
 | SB-07–10 | Fork bombs and memory or disk overuse are limited. Link escapes, abstract Unix sockets, and TIOCSTI input injection fail. |
 | SB-11 | The harness runs with relay auth only and the sandbox holds no long-lived token. |
 | SB-12 | Sending data via package names not in the lock file is rejected. |
+| SB-13 | On macOS, Keychain and app data in `~/Library` cannot be accessed. |
+| SB-14 | The Seatbelt profile applies to all child processes, and network outside `proxy.sock` fails. |
 | GH-01 | HTTPS, SSH, `gh`, and `git.exe` pushes from a sandbox session all fail. |
 | GH-02 | The gate rejects if CI, review, or Maker confirmation is missing. |
 | GH-03 | New commits or base changes after confirmation reject the merge and trigger re-verification. |
@@ -2707,6 +2732,7 @@ Below is the initial estimate for Phases 0–3. Scope has changed, so re-estimat
 | W0-6 | Minimal build harness. Before W0-1 | 3 | BH-01–12 |
 | W0-7 | Build harness additions: review input, Codex link, safety checks, task management | 4 | BH-13–17 |
 | W0-8 | Maker conveniences, feedback ledger format | 2 | Retro applied |
+| W0-9 | Sandbox backend interface, macOS Seatbelt supervised-mode check | 4 | V-01–05 on macOS |
 
 If W0-2 fails, no autonomous runs. Phase 1 starts when required HC items, V-01–04, and GH-01, 04, 05 pass.
 

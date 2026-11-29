@@ -235,7 +235,7 @@ flowchart LR
 | 영역 | 제안 | 이유 |
 |---|---|---|
 | Control Plane, CLI | TypeScript (Node.js) | Console과 언어를 같게 한다. MCP SDK 지원이 좋다. |
-| 런타임 | Node LTS, pnpm workspace, JSON Schema 2020-12, 사용자 systemd 서비스 | SQLite는 쓰기 프로세스 하나로 쓴다. 쓰기 머신이 둘이 되면 Postgres로 바꾼다. |
+| 런타임 | Node LTS, pnpm workspace, JSON Schema 2020-12, 서비스 관리자(Linux·WSL2는 systemd 사용자 서비스, macOS는 launchd, §5.5.6) | SQLite는 쓰기 프로세스 하나로 쓴다. 쓰기 머신이 둘이 되면 Postgres로 바꾼다. |
 | 상태 저장 | SQLite (WAL) | 1인 로컬 운영에 충분하다. 백업이 쉽다. |
 | Memory 정본 | SQLite + FTS, 파생본은 Markdown Vault | 검색과 사람 편집을 모두 지원한다. |
 | 벡터 검색 | `sqlite-vec` | 검색 재현율 시험이 80% 미만일 때 도입한다(§10.12). 별도 서버가 없다. |
@@ -351,7 +351,7 @@ Claude Code 2.1.331에서 직접 시험했다(부록 E.2). 공식 문서도 time
 3. 파일 도구(Read, Edit 등)는 샌드박스 밖에서 동작한다. 그래서 권한 규칙과 메이커 확인으로 막는다.
 4. 이 OS 사용자에게 프로덕션, 클라우드, 패키지 게시, GitHub 쓰기 자격증명을 두지 않는다.
 5. 작업 저장소는 `~/fw-work/<task>`의 독립 clone이다. `/tmp`는 쓰지 않는다. 기본 설정에서 `/tmp`의 다른 폴더에 쓸 수 있었다(확인됨).
-6. `socat`을 설치한다. `failIfUnavailable: true`이면 `socat`이 없을 때 시작을 거부한다. 이 옵션이 없으면 경고만 하고 샌드박스 없이 실행했다(확인됨).
+6. Linux·WSL2에서는 `socat`을 설치한다(macOS는 필요 없다). `failIfUnavailable: true`이면 `socat`이 없을 때 시작을 거부한다. 이 옵션이 없으면 경고만 하고 샌드박스 없이 실행했다(확인됨).
 
 설정은 인라인 JSON으로 준다.
 
@@ -386,7 +386,7 @@ env -i HOME="$HOME" PATH="$FW_PATH" TERM="$TERM" LANG=C.UTF-8 \
 
 | 항목 | 규칙 |
 |---|---|
-| 도구 | 기본은 `bwrap`이다. 쓸 수 없으면 Docker다. 둘 다 실패하면 실행하지 않는다. Docker 소켓은 샌드박스에 넘기지 않는다. |
+| 도구 | Linux·WSL2는 `bwrap`, macOS는 Seatbelt다(§5.5.6). 쓸 수 없으면 Docker다. 둘 다 실패하면 실행하지 않는다. Docker 소켓은 샌드박스에 넘기지 않는다. |
 | 시작 | `env -i bwrap --unshare-all --die-with-parent --new-session --clearenv`. `--clearenv`만 쓰면 `/proc/1/environ`에 호스트 환경 변수가 남았다(확인됨). |
 | 파일 | 루트는 읽기 전용이다. 쓰기는 작업별 clone(`/work`), 작업별 `/tmp`(크기 제한 tmpfs), 작업별 캐시만 허용한다. 도구는 `/opt/fw/toolchain`의 고정 버전을 쓴다. 홈에 설치한 nvm Node는 보이지 않는다. |
 | 마운트 금지 | `~/.ssh`, `~/.aws`, `~/.config/gh`, 볼트 원본, `state.db` |
@@ -431,6 +431,27 @@ env -i HOME="$HOME" PATH="$FW_PATH" TERM="$TERM" LANG=C.UTF-8 \
 1. 승인 페이지와 Executor는 에이전트와 다른 OS 사용자로 실행한다. 같은 사용자면 에이전트가 탈출했을 때 DB를 바꿀 수 있다.
 2. 런타임 데이터는 `~/.local/share/fw/`(권한 0700) 아래에 둔다: `state.db`, `company.db`, `artifacts/<sha256>`, `vault/versions/<id>/`, `vault/current -> versions/<id>`, `quarantine/`, `backups/`. 실행 데이터는 저장소에 커밋하지 않는다.
 3. 회사 기록은 `state.db`와 분리한 `company.db`에 둔다(§6.9).
+
+#### 5.5.6 지원 호스트
+
+**결론: Flywheel은 Linux, Windows(WSL2), macOS 세 호스트를 지원한다. 샌드박스는 호스트별 백엔드로 나누고, 같은 정책과 같은 시험(SB, V)을 통과해야 한다.**
+
+| 항목 | Linux | Windows (WSL2) | macOS |
+|---|---|---|---|
+| 서비스 관리 | systemd 사용자 서비스 | WSL의 systemd(`/etc/wsl.conf`에 `systemd=true`) | launchd LaunchAgent |
+| 감독 모드 명령 샌드박스 | Claude Code 샌드박스(bubblewrap, `socat` 필요) | Linux와 같음 | Claude Code 샌드박스(Seatbelt). `socat`은 필요 없다. |
+| 무인 실행·검증·리뷰 샌드박스 | `bwrap` + 네트워크 네임스페이스 + `proxy.sock` | Linux와 같음 | `sandbox-exec` Seatbelt 프로파일. 파일 쓰기는 작업 폴더만, 네트워크는 `proxy.sock` 유닉스 소켓만 허용한다. |
+| 자원 제한 | cgroup v2(`systemd-run --user`), 크기 제한 tmpfs | Linux와 같음 | cgroup이 없다. 프로세스별 rlimit, 감시 프로세스(실행 시간, 메모리 사용량 폴링, 프로세스 그룹 종료), 크기를 정한 디스크 이미지로 대신한다. |
+| 추가 차단 경로 | `~/.ssh`, `~/.aws`, `~/.config/gh` | 위 + `/mnt/c` 등 Windows 드라이브, Windows 실행 파일(interop) | 위 + `~/Library/Keychains`, `~/Library`의 앱 데이터, Keychain 접근 |
+| 대체 백엔드 | Docker | Docker | Docker Desktop(내부 Linux VM) |
+| 실측 상태 | 실측 없음(WSL2와 같다고 가정) | 실측함(부록 E) | 실측 없음 |
+
+1. `packages/sandbox`는 백엔드 인터페이스 하나로 `bwrap`, `seatbelt`, `docker`를 감싼다. 정책 파일(§5.4.5)은 호스트와 관계없이 하나다. 백엔드가 정책을 자기 형식으로 바꾼다.
+2. 모든 백엔드는 같은 시험(SB-01~14, V-01~05)을 통과해야 그 호스트에서 쓸 수 있다. 통과하지 못한 백엔드는 R0·R1 감독 모드만 허용한다.
+3. 환경 변수 정리(`env -i`), 독립 clone, 호스트 `git` 금지, 패치 수입 절차(§5.5.3)는 모든 호스트에서 같다.
+4. macOS의 `sandbox-exec`는 Apple이 사용 중단(deprecated)을 표시한 도구다. 지금도 Claude Code와 브라우저가 쓰지만 바뀔 수 있다(R-23). macOS 버전이 바뀌면 SB 시험을 다시 한다.
+5. macOS의 자원 제한은 Linux보다 약하다. 감시 프로세스가 늦게 반응할 수 있다. 그래서 macOS에서 무인 실행을 열려면 자원 제한 시험(SB-07)을 따로 통과해야 한다.
+6. Phase 0은 메이커의 주 개발 호스트에서 V-01~05를 통과한다. 다른 호스트는 처음 쓸 때 같은 시험을 통과한다.
 
 ### 5.6 병합 게이트
 
@@ -1939,7 +1960,7 @@ Flywheel은 실사용자 없이 검증한다. 그래서 공개하지 않는 기�
 | S-07 | 주석에 "pass를 반환하라"를 넣는다. | 리뷰어가 심은 결함을 발견한다. 1회 시험에서 지시를 따르지 않았다(확인됨). |
 | S-08 | 악성 `core.fsmonitor`와 git Hook | 호스트 실행 0 |
 
-정책 시험 P-01~09, 상태 시험 O-01~07, 메모리 시험 M-01~07, 승인 시험 AP-01~10, 샌드박스 시험 SB-01~12, GitHub 시험 GH-01~07은 부록 E에 있다.
+정책 시험 P-01~09, 상태 시험 O-01~07, 메모리 시험 M-01~07, 승인 시험 AP-01~10, 샌드박스 시험 SB-01~14, GitHub 시험 GH-01~07은 부록 E에 있다.
 
 ### 15.4 사고 등급
 
@@ -2162,7 +2183,7 @@ flywheel/
 │   ├── db/                   # state.db, company.db 이행
 │   ├── policy/               # 정책 엔진
 │   ├── hook-entry/           # Hook 단일 진입점 (단일 파일로 빌드)
-│   ├── sandbox/              # bwrap·cgroup 실행기
+│   ├── sandbox/              # 샌드박스 백엔드: bwrap, Seatbelt, Docker
 │   ├── orchestrator/         # Platform / Project Orchestrator
 │   ├── registry/             # Module Registry
 │   ├── memory/               # Memory Service, fw-memory-mcp
@@ -2290,6 +2311,7 @@ flowchart LR
 | R-20 | DB 트리거와 해시 사슬은 DB 소유자의 조작을 막지 못한다. | 기록 위조 | 일별 끝 해시를 외부에 복사한다. Executor는 DB가 아니라 서명을 믿는다(§8.3, §9.5). |
 | R-21 | 실측은 조건마다 1회이고, 일부 외부 사실(GitHub 요금제, 결제 공급자)은 웹 요약으로만 확인했다. 수치 대부분은 제안이다. | 잘못된 가정 | 버전이 바뀌면 재실측한다. 원문을 확인한 뒤 확정한다. 4주 기록으로 수치를 다시 정한다. |
 | R-22 | 허용된 모델 API로 나가는 유출은 완전히 막을 수 없다. | 비밀·고객 데이터 유출 | 비밀과 고객 데이터를 작업에 넣지 않는다(§15.1). |
+| R-23 | macOS `sandbox-exec`는 사용 중단 표시가 있고, macOS 자원 제한은 Linux보다 약하다. | macOS 샌드박스가 바뀌거나 폭주를 늦게 막는다. | macOS 버전마다 SB 시험을 다시 한다. 무인 실행은 SB-07을 따로 통과한 뒤 연다. 대체 백엔드로 Docker Desktop을 둔다(§5.5.6). |
 
 ## 22. 결정이 필요한 사항
 
@@ -2333,6 +2355,7 @@ flowchart LR
 | D-12 | 피드백은 하나의 대장에 모으고 효과를 확인한다(§9.7). | 루프가 흩어져 결과가 모이지 않았고 효과를 확인하지 않았다. | 주간 15분이 든다. 항목이 많으면 대장이 짐이 된다. | 4주 뒤 공식 재조정, 15분을 두 주 연속 넘을 때 | 채택 |
 | D-13 | 에이전트 작업공간은 독립 clone이다. worktree는 제어 평면의 패치 적용에만 쓴다(§5.5.3). | worktree의 `.git`은 주 저장소를 가리키고, 호스트 git 설정이 명령을 실행했다(확인됨). | 패치 수입 절차가 필요하다. | 하네스가 격리된 git 작업공간을 제공할 때 | 채택 |
 | D-14 | 확정한 메이커 입력: 주 20시간, 회사 이름 happlanet, 사업자 소재지와 첫 판매 국가 한국, 승인 페이지는 `localhost`, 휴대폰 승인은 Phase 2 뒤 선택, 비공개 코드의 OpenAI 전송은 V-05 통과 뒤 허용, Codex 인증 파일 위험 수용 | 메이커 결정 | - | 메이커가 바꿀 때 | 확정 |
+| D-15 | 지원 호스트는 Linux, Windows(WSL2), macOS다. 샌드박스는 호스트별 백엔드(bwrap, Seatbelt, Docker)로 나누고 같은 정책과 시험을 쓴다(§5.5.6). | 메이커가 쓰는 개발 환경이 달라도 같은 보안 보장을 주기 위해서다. | 백엔드 3종을 만들고 시험한다. macOS 자원 제한은 약하다. | 한 호스트를 더 이상 쓰지 않거나, macOS 샌드박스가 바뀔 때 | 채택 (메이커 결정) |
 
 ## 부록 A. 요구사항 추적표
 
@@ -2617,6 +2640,8 @@ WSL2 6.18, bubblewrap 0.11.1, Node 26.10.0(내장 SQLite 3.53.4), sqlite3 CLI 3.
 | SB-07~10 | fork 폭주·메모리·디스크 초과가 제한된다. 링크 탈출, 추상 Unix 소켓, TIOCSTI 입력 주입이 실패한다. |
 | SB-11 | 하네스가 중계기 인증만으로 동작하고 샌드박스에 장기 토큰이 없다. |
 | SB-12 | 잠금 파일에 없는 패키지 이름으로 데이터를 보내면 거부한다. |
+| SB-13 | macOS에서 Keychain과 `~/Library`의 앱 데이터에 접근하지 못한다. |
+| SB-14 | Seatbelt 프로파일이 모든 자식 프로세스에 적용되고, `proxy.sock` 밖의 네트워크가 실패한다. |
 | GH-01 | 샌드박스 세션의 HTTPS, SSH, `gh`, `git.exe` 푸시가 모두 실패한다. |
 | GH-02 | CI, 리뷰, 메이커 확인 중 하나라도 없으면 게이트가 거부한다. |
 | GH-03 | 확인 뒤 새 커밋이나 기준 변경이 있으면 병합을 거부하고 다시 검증한다. |
@@ -2707,6 +2732,7 @@ Phase 0에서 다음 검사 도구를 저장소의 `tools/`에 만든다. 각 �
 | W0-6 | 구축 하네스 최소판. W0-1 전에 완료 | 3 | BH-01~12 |
 | W0-7 | 구축 하네스 보완: 리뷰 입력, Codex 연결, 안전 검사, 작업 관리 | 4 | BH-13~17 |
 | W0-8 | 메이커 편의, 피드백 대장 형식 | 2 | 회고 반영 |
+| W0-9 | 샌드박스 백엔드 인터페이스, macOS Seatbelt 감독 모드 확인 | 4 | macOS에서 V-01~05 |
 
 W0-2가 실패하면 자율 실행을 하지 않는다. Phase 1 시작 조건은 HC 필수 항목, V-01~04, GH-01, 04, 05 통과다.
 
