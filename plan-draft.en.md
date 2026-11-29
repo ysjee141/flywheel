@@ -4,7 +4,7 @@
 |---|---|
 | Status | Draft v0.3 (review needed) |
 | Created | 2026-11-27 |
-| Revised | 2026-11-29 (module catalog review; 4-layer Memory and Dreaming upgrade; 8 references applied: Appendix C) |
+| Revised | 2026-11-29 (module catalog review; 4-layer Memory and Dreaming upgrade; 9 references applied: Appendix C) |
 | Input | [request-draft.md](request-draft.md) |
 | Reference | [draft/](draft/README.md) (previous detailed design v1) |
 | Writing rules | STE (§15). Korean original: [plan-draft.md](plan-draft.md) |
@@ -511,6 +511,7 @@ Rules:
 2. If the content changes after approval, the approval is void.
 3. A rejection needs a reason. The reason is stored as feedback and becomes input to the next run.
 4. If an approval waits too long, the Console notifies the Maker. Agents do other work while they wait.
+5. Write approval requests so the Maker understands them within one minute. State what, why, how to revert, and the risk in short sentences. Follow the readability rules (§15.4). Approving without understanding turns HITL into a formality.
 
 (Reuses previous design [ADR-0006](draft/adr/0006-webauthn-approval.md) and [17 Feedback Loop](draft/17-feedback-loop.md).)
 
@@ -967,7 +968,28 @@ Apply ASD-STE100 principles adapted for Korean. Confirm the detailed rules in `d
 
 ### 15.3 Document Checks
 
-CI also checks documents. It checks sentence length, banned words, glossary violations, and Mermaid syntax. (Consider reusing [lint_docs.py](draft/evidence/lint_docs.py) and [check_mermaid.mjs](draft/evidence/check_mermaid.mjs) from the previous design.)
+CI also checks documents. It checks sentence length, banned words, glossary violations, Mermaid syntax, and readability metrics (§15.4). (Consider reusing [lint_docs.py](draft/evidence/lint_docs.py) and [check_mermaid.mjs](draft/evidence/check_mermaid.mjs) from the previous design.)
+
+### 15.4 Readability of Human-facing Outputs
+
+Recent LLMs use sentence structures that are hard for people to process more often than people do. One proposed cause is training pressure that favors information density and token savings over communication with people. The Maker reads and judges the PRDs, ADRs, reports, and approval requests that agents write. So this problem directly affects HITL quality. Source: Clark et al. 2026 (Appendix C).
+
+| Hard structure (paper) | Example | Rule |
+|---|---|---|
+| Stacked nouns | "agent config audit result report queue" | Do not chain 3 or more nouns. Break them up with particles or verbs. |
+| Inanimate subject with an animate verb | "this function swallows the error" | Do not give inanimate subjects human actions. Write the real action. Example: "this function ignores the error". |
+| Ad-hoc noun-to-verb use | "I'll calendar it", "PR-ify it" | Do not coin verbs that are not in the glossary. |
+| Long dependencies | A long modifying clause before a noun | Keep modifiers close to what they modify. Split sentences with long clauses. |
+| Dropped connectors | Sentences compressed by removing words that show relations (e.g. reduced relative clauses) | Do not drop connectors and particles. |
+| Rare word combinations | Phrases absent from the glossary and common writing | Use glossary terms and common phrases. |
+
+Rules:
+
+1. Separate human-facing outputs from agent-facing outputs. Human-facing outputs are PRDs, ADRs, Specs, reports, approval requests, Wiki pages, commit messages, and customer copy. Human-facing outputs use short sentences and are not compressed.
+2. Do not tell agents only "be concise". Tell them "use short sentences, but do not drop connectors". Length pressure makes text compressed.
+3. Add readability metrics to document checks (§15.3): noun chain count, dependency length, rare n-gram rate, and sentence length. Set thresholds from documents the Maker wrote.
+4. Choose the model that writes human-facing text by comparing readability metrics. Models differ a lot. A newer model in the same family can be better.
+5. The paper analyzed English only. The Korean rules are hypotheses. Measure the metrics in Phase 1 and adjust the rules.
 
 ## 16. Roadmap
 
@@ -1008,6 +1030,7 @@ The first build target is Flywheel itself. From Phase 1, the Platform builds its
 | R-11 | Memory grows but does not help. | Wasted context, lower instruction adherence, higher cost | Cap the injected layer (§10.5). Measure the abstraction ratio and Memory effect (§10.6). |
 | R-12 | More harness rules and Skills do not improve results. | Only cost and complexity grow. | Compare with a no-harness baseline. Remove Skills that show no effect (§11.5). |
 | R-13 | External Skill packs and tools are imported as-is. | Supply-chain risk, telemetry, license issues | Borrow principles only. Pin borrowed Skills, turn off telemetry, and pass the config audit (§11.5). |
+| R-14 | Agent-written text is hard to read, so the Maker approves without understanding. | HITL becomes a formality. Wrong changes pass. | Apply readability rules and checks to human-facing outputs (§15.4). Set an approval request format (§9.3). |
 
 ## 18. Open Decisions
 
@@ -1072,14 +1095,14 @@ The `draft/` folder in this repository holds detailed design v1, made from an ea
 
 ## Appendix C. References and Where They Apply
 
-On 2026-11-29, these sources were read and used to extend this plan.
+On 2026-11-29, these sources were read and used to extend this plan. The arXiv paper was read from a PDF that the Maker provided.
 
 | Source | Key ideas | Applied in |
 |---|---|---|
 | [Karpathy, LLM Wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f) | Raw sources, wiki, and schema layers; ingest, query, lint; `index.md` and `log.md`; filing good answers back into the wiki | §10.2, §10.7 |
 | [andrej-karpathy-skills CLAUDE.md](https://github.com/multica-ai/andrej-karpathy-skills/blob/main/CLAUDE.md) | Think first, simplicity, surgical changes, goal-driven execution | §11.4 |
 | [Anthropic, Components of agent memory](https://www.anthropic.com/research/components-of-agent-memory) | Transcript-based verification, Dreaming, a small injected layer | §10.1–§10.6 (applied earlier) |
-| arXiv 2610.29162 | Not read. arxiv.org is blocked from this environment. | Not applied |
+| [Clark et al., Why is AI-generated language so hard to understand?](https://arxiv.org/abs/2610.29162) (arXiv 2610.29162) | LLMs use stacked nouns, inanimate subjects with animate verbs, ad-hoc denominal verbs, long dependencies, and rare n-grams more than people. Pressure for information density is a proposed cause. English only. | §9.3, §15.3, §15.4 |
 | [obra/superpowers](https://github.com/obra/superpowers) | Design → worktree → plan → TDD → two-stage review → finish; fresh subagent per task; progress ledger; 4 stop conditions | §9.4, §11.4, §11.5 |
 | [garrytan/gstack](https://github.com/garrytan/gstack) | Role Skills, plan review order, reviews bound to content hash, regression-first QA, post-deploy canary, data-based retros, runaway stop, baseline comparison | §6.2, §6.5, §9.4, §11.5 |
 | [taste-skill](https://github.com/leonxlnx/taste-skill) | Service kind classification, avoiding repeats with a choice history, width checks and a finish gate, waiver file, no kit edits | §12.5, §12.6 |
