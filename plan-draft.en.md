@@ -9,7 +9,7 @@
 | Evidence | Appendix C (external sources), Appendix D (data contracts), Appendix E (evidence), §23 (decision record) |
 | Writing rules | STE (§19). Korean original: [plan-draft.md](plan-draft.md) |
 
-**Conclusion: Flywheel is a platform that runs a one-person company as an organization of AI agents. It has 24 modules in 3 layers: Company, Project, and Memory. Each module owns a defined set of artifacts, so module boundaries do not overlap. All modules use the same contract to install, enable, disable, and remove. Two Orchestrators divide and run the work. Every workflow has a Feedback Loop and HITL gates. The build has 5 phases. The first phase is the Platform harness and the module contract.**
+**Conclusion: Flywheel is a platform that runs a one-person company as an organization of AI agents. It has 4 layers. The Platform layer is the core that runs modules; the 3 module layers, Company, Project, and Memory, hold 24 modules. Each module owns a defined set of artifacts, so module boundaries do not overlap. All modules use the same contract to install, enable, disable, and remove. Two Orchestrators divide and run the work. Every workflow has a Feedback Loop and HITL gates. The build has 5 phases. The first phase is the Platform harness and the module contract.**
 
 ---
 
@@ -108,7 +108,7 @@ Operating KPIs and counter-metrics are in §16.7. Also watch counter-metrics. Do
 
 ## 4. Concept Model
 
-Flywheel sees the company as 3 layers. Each layer is a set of modules.
+Flywheel has 4 layers. The Platform layer is the core that runs and manages modules (Orchestrators, Module Registry, HITL gate, Console, Core Services). It cannot be disabled or removed. The other layers, Company, Project, and Memory, are sets of modules. A module manifest's `layer` is one of these 3 module layers (§7.1).
 
 ```mermaid
 flowchart TB

@@ -9,7 +9,7 @@
 | 근거 자료 | 부록 C(외부 자료), 부록 D(데이터 계약), 부록 E(실측 근거), §23(결정 기록) |
 | 작성 규칙 | STE-KO (§19). 영어판: [plan-draft.en.md](plan-draft.en.md) |
 
-**결론: Flywheel은 1인 기업을 AI 에이전트 조직으로 운영하는 플랫폼이다. Company, Project, Memory의 3개 계층에 모듈 24개를 둔다. 모듈마다 소유하는 산출물을 정해 경계가 겹치지 않게 한다. 모든 모듈은 같은 계약으로 설치하고, 켜고, 끄고, 지운다. 2개의 Orchestrator가 작업을 나누어 실행한다. 모든 Workflow는 Feedback Loop와 HITL 관문을 가진다. 구축은 5단계로 진행한다. 첫 단계는 Platform 하네스와 모듈 계약이다.**
+**결론: Flywheel은 1인 기업을 AI 에이전트 조직으로 운영하는 플랫폼이다. 4개 계층으로 이루어진다. Platform 계층은 모듈을 실행하는 코어이고, Company, Project, Memory의 3개 모듈 계층에 모듈 24개를 둔다. 모듈마다 소유하는 산출물을 정해 경계가 겹치지 않게 한다. 모든 모듈은 같은 계약으로 설치하고, 켜고, 끄고, 지운다. 2개의 Orchestrator가 작업을 나누어 실행한다. 모든 Workflow는 Feedback Loop와 HITL 관문을 가진다. 구축은 5단계로 진행한다. 첫 단계는 Platform 하네스와 모듈 계약이다.**
 
 ---
 
@@ -108,7 +108,7 @@ flowchart LR
 
 ## 4. 개념 모델
 
-Flywheel은 회사를 3개 계층으로 본다. 각 계층은 모듈의 집합이다.
+Flywheel은 4개 계층으로 이루어진다. Platform 계층은 모듈을 실행하고 관리하는 코어다(Orchestrator, Module Registry, HITL 관문, Console, Core Services). 끄거나 지울 수 없다. 나머지 Company, Project, Memory 계층은 모듈의 집합이다. 모듈 매니페스트의 `layer`는 이 3개 모듈 계층 중 하나다(§7.1).
 
 ```mermaid
 flowchart TB
