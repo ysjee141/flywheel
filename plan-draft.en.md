@@ -2,9 +2,9 @@
 
 | Item | Value |
 |---|---|
-| Status | Draft v0.2 (review needed) |
+| Status | Draft v0.3 (review needed) |
 | Created | 2026-11-27 |
-| Revised | 2026-11-28 (module catalog review; 4-layer Memory and Dreaming upgrade) |
+| Revised | 2026-11-29 (module catalog review; 4-layer Memory and Dreaming upgrade; 8 references applied: Appendix C) |
 | Input | [request-draft.md](request-draft.md) |
 | Reference | [draft/](draft/README.md) (previous detailed design v1) |
 | Writing rules | STE (§15). Korean original: [plan-draft.md](plan-draft.md) |
@@ -263,7 +263,7 @@ v0.2 adds 4 modules. Added modules show **Added** in the "Origin" column. The ot
 
 | Module | Origin | Responsibility | Main artifacts | Main HITL gates | Priority |
 |---|---|---|---|---|---|
-| Project Manager | Request | Analyzes progress and risk. Keeps the project healthy. Records Maker decisions. | Milestones, task board, weekly status, risk register, decision log | Schedule or scope change | P1 |
+| Project Manager | Request | Analyzes progress and risk. Keeps the project healthy. Records Maker decisions. Runs retrospectives on data such as commits, test ratio, and PR size. | Milestones, task board, weekly status, risk register, decision log | Schedule or scope change | P1 |
 | Planning | Request | Analyzes and plans the service. | PRD | PRD approval | P1 |
 | Architecture | Request | Designs the structure that implements the plan. | ADR, Technical Spec | ADR and Spec approval | P1 |
 | UI/UX Design | Request | Designs usability and screens. Checks accessibility. | User flows, wireframes, HTML screen drafts, accessibility checklist | Screen draft approval | P2 |
@@ -272,8 +272,8 @@ v0.2 adds 4 modules. Added modules show **Added** in the "Origin" column. The ot
 | Frontend | Request | Develops web UI. Supports Next.js, React, and HTML+CSS. Sets up the i18n resource structure. | Web code, unit tests | Merge | P1 |
 | DBA | Request | Designs and builds data structures. | ERD, schema, migrations | Production migration | P2 |
 | Analytics | Request | Collects and analyzes data. | Event design, analysis reports | Collected fields (personal data) approval | P3 |
-| QA | **Added** | Designs and runs tests from acceptance criteria. Verifies independently from build modules. Keeps verification evidence. | Test plan, integration and E2E tests, visual regression results, verification report | Acceptance rejection | **P1** |
-| Release | **Added** | Manages versions, changelogs, store submission, staged rollout, and rollback. | Release notes, release checklist, store submission bundle, rollback record | Production deploy, store submission (L3) | P2 |
+| QA | **Added** | Designs and runs tests from acceptance criteria. Verifies independently from build modules. Keeps verification evidence. Handles defects in order: reproduce → failing regression test → fix → re-verify. Has a report-only mode that does not fix. Reports browser and functional results separately. | Test plan, integration and E2E tests, visual regression results, verification report | Acceptance rejection | **P1** |
+| Release | **Added** | Manages versions, changelogs, store submission, staged rollout, and rollback. Watches for errors and regressions after deploy (canary). Audits docs against changed behavior on every release. | Release notes, release checklist, store submission bundle, rollback record | Production deploy, store submission (L3) | P2 |
 | AI Features (LLM Engineering) | **Added** | Designs and improves AI features of the service. Owns prompts, eval sets, model choice, token cost, and safety controls. | Prompt definitions, eval sets and results, model and cost comparison, safety policy | Model change, prompt deploy | P2 |
 
 ### 6.3 Memory Modules
@@ -307,8 +307,8 @@ These functions are not modules. They are part of the Platform core. Disabling t
 
 | Service | Responsibility | Phase |
 |---|---|---|
-| Agent Config Audit | Finds risky changes to harness, Hook, MCP, and permission settings. Blocks merges of risky changes. | Phase 1 |
-| Budget Router | Selects a model per task. Applies per-task and monthly cost caps. Sends the ledger to the Finance module. | Phase 1 |
+| Agent Config Audit | Finds risky changes to harness, Hook, MCP, and permission settings. Blocks merges of risky changes. Blocks destructive commands and fixes the edit scope per task. | Phase 1 |
+| Budget Router | Selects a model per task. Applies per-task and monthly cost caps. Sends the ledger to the Finance module. Stops agent threads that exceed token or time caps (runaway stop). | Phase 1 |
 | Eval Manager | Manages eval sets for harnesses and modules. Compares scores before and after a change. | Phase 1 (minimal) |
 | Integration Manager | Manages MCP servers, external service connections, and secret paths. Does not give secrets to agents. | Phase 2 |
 
@@ -514,6 +514,37 @@ Rules:
 
 (Reuses previous design [ADR-0006](draft/adr/0006-webauthn-approval.md) and [17 Feedback Loop](draft/17-feedback-loop.md).)
 
+### 9.4 Development Workflow Gates
+
+Build work adds these gates on top of the §9.1 skeleton. Task state transitions enforce the gates, not prompts (§8.3). Sources: superpowers, gstack (Appendix C).
+
+```mermaid
+flowchart LR
+  B[Agreed design<br/>PRD and ADR approved] --> W[Prepare workspace<br/>worktree per task<br/>baseline tests pass]
+  W --> PL[Plan<br/>2–5 minute tasks<br/>verify step per task]
+  PL --> T[Run task<br/>fresh subagent per task]
+  T --> R1[Review 1<br/>spec compliance]
+  R1 --> R2[Review 2<br/>code quality]
+  R2 -->|needs change<br/>max 3| T
+  R2 --> S[Full suite<br/>green suite]
+  S --> F[Finish branch<br/>PR with evidence]
+```
+
+Rules:
+
+1. A build task cannot move to `queued` before the design is approved.
+2. Each task uses its own worktree. Check that baseline tests pass before starting.
+3. Write each plan step as `step → verify: check`. A step without a verify check fails the plan check.
+4. Each task uses a fresh subagent. Subagents do not inherit earlier conversation. The Orchestrator builds only the context they need.
+5. Review has 2 stages. First check spec compliance, then code quality. The implementer's self-review does not replace this review.
+6. Fix loops have at most 3 rounds. From round 4, move to a stronger model or set the task to `blocked`. Always name the model when dispatching a subagent.
+7. "The test I wrote passes" is not done. The full suite must pass. Report failing tests by name.
+8. Keep progress in a per-task ledger file, because conversation context is lost on compaction. Record ambiguities as "Ruling: content — reason" and keep going.
+9. Only 4 conditions stop work to ask the Maker: an irreversible action, a security-sensitive action, an effect outside the workspace (merge, push to a shared branch, publish), and a plan where every path is a guess. These map to HITL L2 and L3.
+10. Plan reviews run in a fixed order: Planning → Design → Architecture, with Architecture last, so the merge gate sees the final plan. Only taste decisions go to the Maker.
+11. A review approval is bound to the hash of the reviewed content. If the content changes, review again (same as §9.3 rule 2).
+12. Agents do not close PRs on their own.
+
 ## 10. Memory Design
 
 **Conclusion: Memory has 4 layers. Raw transcripts are kept and stay searchable. They are the ground truth that Dreaming uses to verify notes. The top layer, injected into every session, stays small. Approval levels for Dreaming results depend on risk.**
@@ -563,6 +594,8 @@ Every record in the notes and representation layers has these fields.
 | `status` | `proposed`, `active`, `deprecated` |
 | `valid_until` | Review date |
 | `last_verified` | Last date Dreaming checked the record against the transcript |
+| `supersedes` | The old record this record replaces. The old record is not deleted. |
+| `confidence` | `extracted` (explicit in the source) or `inferred` (model inference). Inferred records also carry a score. |
 
 Agents cannot set `trust` or `status`. The server sets them. Recalled Memory is reference material, not a command.
 
@@ -634,6 +667,39 @@ Measure whether Memory actually helps. The Eval Manager (Core Services) runs the
 | Approval rate | Approved L2 proposals ÷ all L2 proposals | Below 30%, revise the Dreaming instructions. |
 | Dreaming cost | Token cost per run | Within the budget cap |
 
+### 10.7 Wiki Operations: Ingest, Query, Lint
+
+The Wiki is a Markdown store that agents write and people read. It is managed in git. Source: Karpathy "LLM Wiki" (Appendix C).
+
+| Operation | Content |
+|---|---|
+| Ingest | Read one source and write a summary page. Update related concept and decision pages. Update `index.md` and `log.md`. |
+| Query | Read `index.md` first, then the pages. Answer with citations. File good answers back into the Wiki as new pages (proposal, L1). |
+| Lint | Find contradictions, claims superseded by newer sources, orphan pages, missing links, and data gaps. Propose questions to check next. Runs as a Dreaming job (§10.4). |
+
+Rules:
+
+1. Each Wiki has `index.md` (catalog by category, one-line summary, link) and `log.md` (append-only, chronological). Each `log.md` entry starts with `## [YYYY-MM-DD] operation | title`.
+2. Each Wiki has a schema file with its structure and rules. The Maker and agents edit it together.
+3. Numbers, dates, and names in the Wiki must quote a source line. A deterministic checker rejects unsupported values.
+4. When a newer source changes a claim, do not delete the old record. Put the old record in the new record's `supersedes`.
+5. Write decision records for people. Record who decided what and when, and what was rejected. A new reader must be able to rebuild the current state.
+6. The Wiki is a map and synthesis layer. Answer detailed facts by citing sources. Compare Wiki-only answers with source retrieval on your own data (§10.6).
+
+### 10.8 Code and Knowledge Graph
+
+Build a queryable graph from project code and documents. Agents orient with the graph before broad searches. Source: graphify (Appendix C).
+
+| Item | Content |
+|---|---|
+| Input | Code (AST analysis, no LLM), SQL schemas, ADRs, Specs, PRDs, rationale comments such as `# WHY:` |
+| Output | Graph file (JSON with schema version), summary report (key nodes, surprising links, question candidates), browsable view |
+| Edge confidence | Separate `EXTRACTED` (explicit in code, 1.0) from `INFERRED` (model inference, 0.55–0.95). A path's confidence is its weakest edge. |
+| Updates | A file hash cache re-analyzes only changed files. Updates run on commit and branch checkout. |
+| Use | Exposed as MCP tools (query, path, neighbors, impact). The summary report is read with the index at session start. |
+
+Pilot the external tool (graphify) in Phase 2. Decide whether to build our own after the evaluation (Q-13).
+
 ## 11. Growing Harness
 
 ### 11.1 Two Harnesses
@@ -673,6 +739,31 @@ Rules:
 1. Harnesses have versions. A running session stays on the version it started with.
 2. Merge a harness change only when eval results do not get worse.
 3. When shared parts of the Platform harness change, create a sync PR for each project. Do not overwrite project-specific parts.
+
+### 11.4 Default Agent Behavior Rules
+
+Put these rules in every harness's `AGENTS.md` by default. Sources: andrej-karpathy-skills CLAUDE.md, superpowers (Appendix C).
+
+| Rule | Content |
+|---|---|
+| Think first | State assumptions. If there are several interpretations, present them instead of picking one. If unclear, stop and ask. Say so when a simpler approach exists. |
+| Simplicity first | Build only what was asked. Do not abstract single-use code. Do not add unrequested options. |
+| Change only what is needed | Every changed line traces back to the request. Do not "improve" nearby code. Match existing style. Report unrelated dead code instead of deleting it. |
+| Goal-driven execution | Turn tasks into verifiable goals. Example: "fix the bug" → "write a test that reproduces the bug, then make it pass". |
+| Tests first | Code modules write a failing test first. Watch the test fail. Do not fix a bug without a reproducing test. |
+| Evidence over claims | Show verification results before saying a task is done. |
+
+Measure the effect of these rules: diff size, rewrites caused by over-engineering, and the share of questions asked before implementation.
+
+### 11.5 Skill Adoption Criteria and Evaluation
+
+Skills and rules are easy to add and hard to prove. Use these criteria. Sources: gstack, superpowers, impeccable (Appendix C).
+
+1. **Earn its place.** Merge a new Skill or rule only when evals show its effect. Compare with a no-harness baseline. Remove Skills that show no effect.
+2. **Behavior evals.** Each Skill has an eval set that tests "does this Skill actually work in this situation".
+3. **Session diagnosis.** A diagnosis Skill reads the transcript of a failed session and records the cause with evidence. Results become harness improvement candidates (§11.3).
+4. **Drift check.** `fw doctor` reports stale or broken context files, settings, and Hooks. It reports only and does not fix. Other tasks do not silently fix drift.
+5. **Do not install external Skill packs directly.** Borrow principles and selected Skills only. Pin the version of borrowed Skills, turn off telemetry, and pass them through the config audit (§6.5).
 
 ## 12. Design System
 
@@ -726,6 +817,40 @@ flowchart LR
 | Token files | CSS variables. The export tool converts them to each platform format. |
 | Screen drafts | HTML screens that the UI/UX module builds from catalog components |
 | Visual regression tests | Component screenshot comparison (Playwright) |
+
+### 12.5 Design Context and Surface Types
+
+Design work first sets its context files and surface type. Sources: impeccable, taste-skill (Appendix C).
+
+| Item | Content | Owner module |
+|---|---|---|
+| `PRODUCT.md` | Target users, what the product does, constraints. Built from the PRD. Every design task reads it first. | Planning |
+| `DESIGN.md` | Design principles and token summary. Generated from the HTML SSOT. Not edited by hand. | Design System |
+| Service kind | Software, game, hardware, physical product, service business, place. The kind sets the allowed layouts, effects, and palettes. | UI/UX |
+| Surface type | Persuade (landing), Operate (apps, dashboards), Read (docs, help), Experience (portfolio). Operate surfaces put consistency and scannability before expression. | UI/UX |
+
+Keep projects from converging on similar palettes and layouts. The palette generator reads the record of earlier choices and produces a different combination.
+
+### 12.6 Design Quality Gates
+
+Screen artifacts must pass these gates before an approval request.
+
+| Gate | Content | Method |
+|---|---|---|
+| Cliché pattern check | Finds common AI-made patterns by rule ID. Examples: one font everywhere, purple-to-blue gradients, cards in cards, gray text on colored backgrounds, an icon tile above every heading, fade-in on every section | Deterministic rules, no LLM |
+| Width check | At 1440, 1024, 768, 390, and 320 px, finds horizontal overflow, small tap targets, empty visuals, and uneven side margins. | Headless browser |
+| Copy check | Checks stock phrases, leftover placeholders, and button text (verb + object). | Deterministic rules |
+| Usability critique | Scores against usability heuristics and sets the fix order. | Review agent |
+| Technical audit | Ranks accessibility, performance, theming, and responsive issues from P0 (blocking) to P3 (polish). Any P0 fails the gate. | Tools + review agent |
+
+Rules:
+
+1. Fix loops have at most 3 rounds. If issues remain, escalate to the Maker.
+2. Exceptions are allowed only in a waiver file with the rule ID and a reason. Unused waivers fail CI.
+3. CI fails only on violations that are new in this PR.
+4. Agents cannot edit the design system kit or checker files. Do not change a checker to pass a check.
+5. Do not present stand-in photos, fake reviews, or fake figures as real. List stand-in assets in the report.
+6. Split UI/UX work into verb commands. Examples: critique, audit, polish, harden, adapt, clarify copy. Give narrow targets. One section gives better results than a whole screen.
 
 ## 13. Development Architecture Principles
 
@@ -858,9 +983,9 @@ flowchart LR
 
 | Phase | Scope | Exit criteria |
 |---|---|---|
-| Phase 0 Foundation | Minimal Platform harness, STE-KO rules, LOC checker, module manifest schema, repo and CI setup, sandbox check | The LOC checker blocks violating PRs in CI. Manifest schema checks work. |
-| Phase 1 Core and dev loop | Control Plane, task state machine, Module Registry (with `owns` check), HITL Gateway (L0–L2), minimal Project Orchestrator, Memory (transcript retention and search, per-agent notes, Knowledge and Wiki store and search, injected index and cap check), Core Services (config audit, budget router, minimal eval manager), 8 modules: PM, Planning, Architecture, Server, Frontend, QA, Security, Finance (cost ledger) | One project completes PRD → ADR/Spec → build → QA verification → merge with approval gates. |
-| Phase 2 Service factory | Platform Orchestrator, project creation template, Design System (HTML SSOT, token export), Integration Manager, modules: UI/UX, App, DBA, DevOps, Branding, Business, Legal & Privacy, Release, AI Features; HITL L3, Maker Console | A new project is ready within one day. One reference service deploys with legal documents and rolls back. |
+| Phase 0 Foundation | Minimal Platform harness, STE-KO rules, LOC checker, module manifest schema, repo and CI setup, sandbox check, default agent behavior rules (§11.4), Skill eval baseline (§11.5) | The LOC checker blocks violating PRs in CI. Manifest schema checks work. |
+| Phase 1 Core and dev loop | Control Plane, task state machine, Module Registry (with `owns` check), HITL Gateway (L0–L2), minimal Project Orchestrator, Memory (transcript retention and search, per-agent notes, Knowledge and Wiki store and search, injected index and cap check), Core Services (config audit, budget router, minimal eval manager), 8 modules: PM, Planning, Architecture, Server, Frontend, QA, Security, Finance (cost ledger), development workflow gates (§9.4), Wiki `index.md` and `log.md` (§10.7) | One project completes PRD → ADR/Spec → build → QA verification → merge with approval gates. |
+| Phase 2 Service factory | Platform Orchestrator, project creation template, Design System (HTML SSOT, token export), Integration Manager, modules: UI/UX, App, DBA, DevOps, Branding, Business, Legal & Privacy, Release, AI Features; HITL L3, Maker Console, design context and quality gates (§12.5–§12.6), code graph pilot (§10.8) | A new project is ready within one day. One reference service deploys with legal documents and rolls back. |
 | Phase 3 Company operations | Marketing and Analytics modules, multi-project operations, weekly company report, harness sync, minimal Dreaming (note verification and correction, duplicate merge, link and index cleanup, L1/L2 split), Memory evaluation (§10.6) | Two or more projects run at the same time. The weekly report is generated automatically. Memory effect is greater than 0. |
 | Phase 4 Learning and expansion | Extended Dreaming (cross-project patterns, Wiki building, injected layer trimming), vector search, automatic harness improvement candidates, CS module | Measure the approval rate of Dreaming candidates. Harness improvements raise eval scores. |
 
@@ -881,6 +1006,8 @@ The first build target is Flywheel itself. From Phase 1, the Platform builds its
 | R-09 | Module responsibilities overlap. | Agents make the same artifact differently. Two sources of truth appear. | One owner module per artifact (§6.6). The Registry rejects duplicate ownership. |
 | R-10 | AI-written legal documents are published as-is. | Legal disputes, store review rejection | Mark legal documents as "draft". Publish high-risk issues only after an external expert check (HITL L3). |
 | R-11 | Memory grows but does not help. | Wasted context, lower instruction adherence, higher cost | Cap the injected layer (§10.5). Measure the abstraction ratio and Memory effect (§10.6). |
+| R-12 | More harness rules and Skills do not improve results. | Only cost and complexity grow. | Compare with a no-harness baseline. Remove Skills that show no effect (§11.5). |
+| R-13 | External Skill packs and tools are imported as-is. | Supply-chain risk, telemetry, license issues | Borrow principles only. Pin borrowed Skills, turn off telemetry, and pass the config audit (§11.5). |
 
 ## 18. Open Decisions
 
@@ -897,6 +1024,8 @@ The first build target is Flywheel itself. From Phase 1, the Platform builds its
 | Q-09 | When do legal documents need an external expert review? | Always for payments, sensitive data, location data, and services for children. |
 | Q-10 | What is the default model provider for the AI Features module? | Claude API. Each service can switch after comparison evals. |
 | Q-11 | How long are raw transcripts kept? | 90 days raw, then compressed archive. Mask secrets and personal data before storing. |
+| Q-12 | Do we install external Skill packs (superpowers, gstack, impeccable, etc.) as-is? | No. Borrow principles and selected Skills only. |
+| Q-13 | Does the code graph use an external tool (graphify) or our own? | Pilot graphify in Phase 2 and decide after evaluation. |
 
 ## 19. Relation to the Previous Design
 
@@ -932,6 +1061,7 @@ The `draft/` folder in this repository holds detailed design v1, made from an ea
 | HTML design SSOT, atomic, project palettes | §12 |
 | Clean Architecture, DDD (optional) | §13.1, §13.2 |
 | 25/50 LOC function rule | §13.3 |
+| (References) development gates, agent rules, Wiki operations, code graph, design gates | Appendix C |
 
 ## Appendix B. Next Steps
 
@@ -939,3 +1069,21 @@ The `draft/` folder in this repository holds detailed design v1, made from an ea
 2. Review this plan and revise it to v0.3.
 3. Estimate the detailed task list and hours for Phase 0.
 4. Build the module manifest JSON Schema and the LOC checker first.
+
+## Appendix C. References and Where They Apply
+
+On 2026-11-29, these sources were read and used to extend this plan.
+
+| Source | Key ideas | Applied in |
+|---|---|---|
+| [Karpathy, LLM Wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f) | Raw sources, wiki, and schema layers; ingest, query, lint; `index.md` and `log.md`; filing good answers back into the wiki | §10.2, §10.7 |
+| [andrej-karpathy-skills CLAUDE.md](https://github.com/multica-ai/andrej-karpathy-skills/blob/main/CLAUDE.md) | Think first, simplicity, surgical changes, goal-driven execution | §11.4 |
+| [Anthropic, Components of agent memory](https://www.anthropic.com/research/components-of-agent-memory) | Transcript-based verification, Dreaming, a small injected layer | §10.1–§10.6 (applied earlier) |
+| arXiv 2610.29162 | Not read. arxiv.org is blocked from this environment. | Not applied |
+| [obra/superpowers](https://github.com/obra/superpowers) | Design → worktree → plan → TDD → two-stage review → finish; fresh subagent per task; progress ledger; 4 stop conditions | §9.4, §11.4, §11.5 |
+| [garrytan/gstack](https://github.com/garrytan/gstack) | Role Skills, plan review order, reviews bound to content hash, regression-first QA, post-deploy canary, data-based retros, runaway stop, baseline comparison | §6.2, §6.5, §9.4, §11.5 |
+| [taste-skill](https://github.com/leonxlnx/taste-skill) | Service kind classification, avoiding repeats with a choice history, width checks and a finish gate, waiver file, no kit edits | §12.5, §12.6 |
+| [impeccable](https://github.com/pbakaus/impeccable) | `PRODUCT.md` and `DESIGN.md`, surface types, deterministic cliché detection, critique and audit (P0–P3), fail only on new findings, `doctor` | §11.5, §12.5, §12.6 |
+| [graphify](https://github.com/Graphify-Labs/graphify) | Code and document knowledge graph, edge confidence, hash-based incremental updates, MCP queries | §10.2, §10.8 |
+
+Numbers from external sources are self-reported by each project. This plan borrows principles and checks their effect with its own evals (§11.5).
