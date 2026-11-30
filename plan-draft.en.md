@@ -525,7 +525,7 @@ v0.2 adds 4 modules. Added modules show **Added** in the "Origin" column. The ot
 | UI/UX Design | Request | Designs usability and screens. Checks accessibility. | User flows, wireframes, HTML screen drafts, accessibility checklist | Screen draft approval | P2 |
 | App | Request | Develops apps. Supports React Native, Android (Kotlin), and iOS (Swift). | App code, unit tests, builds | Merge | P2 |
 | Server | Request | Develops servers. Supports Kotlin, Go, Python, and Node. | API code, unit tests, API spec | Merge | P1 |
-| Frontend | Request | Develops web UI. Supports Next.js, React, and HTML+CSS. Sets up the i18n resource structure. | Web code, unit tests | Merge | P1 |
+| Frontend | Request | Develops web UI. Supports Next.js, React, and HTML+CSS. Sets up the i18n resource structure. Uses FSD when the frontend is large (§13.5). | Web code, unit tests | Merge | P1 |
 | DBA | Request | Designs and builds data structures. | ERD, schema, migrations | Production migration | P2 |
 | Analytics | Request | Collects and analyzes data. | Event design, analysis reports | Collected fields (personal data) approval | P3 |
 | QA | **Added** | Designs and runs tests from acceptance criteria. Verifies independently from build modules. Keeps verification evidence. Handles defects in order: reproduce → failing regression test → fix → re-verify. Has a report-only mode that does not fix. Reports browser and functional results separately. | Test plan, integration and E2E tests, visual regression results, verification report | Acceptance rejection | **P1** |
@@ -1861,6 +1861,41 @@ Tools per language (proposed). Languages without a tool use the shared checker (
 | Python | Shared checker (`ast`-based) |
 
 Set one LOC counting rule (blank lines, comments, signature) in Phase 0.
+
+### 13.4 SOLID Principles
+
+SOLID applies at module and layer boundaries. It is not applied mechanically to every class. Inside a module, the rule against abstracting single-use code (§11.4 "simplicity first") takes priority.
+
+| Principle | Meaning | Application in this plan | How it is checked |
+|---|---|---|---|
+| S. Single responsibility | A module has one reason to change. | One class or function per use case. Used together with the function length rule (§13.3). | Review. Splitting functions over 25 LOC |
+| O. Open/closed | Extend without modifying existing code. | Points that vary, such as service packs, stack packs, modules, and payment providers, extend through interfaces. The core does not know pack names (§14.2). | Zero core changes when adding a pack or module (L-01, B-01) |
+| L. Liskov substitution | Implementations keep the interface's promises. | Implementations of the same interface (sandbox backends, harness adapters, repository implementations) pass the same contract tests. | Shared contract tests per interface |
+| I. Interface segregation | Do not depend on methods you do not use. | Narrow interfaces per role. Examples: the limited `agent.sock` methods (§5.4.6), MCP profiles (§6.7.3) | Review |
+| D. Dependency inversion | High-level policy depends on abstractions, not low-level implementations. | Domain and Use Cases know repositories and external APIs only through interfaces. Same as the Clean Architecture dependency direction (§13.1). | Dependency direction checkers (§13.1 rule 3) |
+
+### 13.5 Frontend FSD (Feature-Sliced Design)
+
+**Conclusion: Apply FSD only when the architecture pays off. Small frontends use a simple structure. The Architecture module records the decision in an ADR.**
+
+| Service type | Level |
+|---|---|
+| Many independent business features (e.g. 5+). Many screens (e.g. 10+) and long operation. Several features share the same entities. | Full FSD |
+| 2–4 features, medium size. | Partial FSD: only the `shared`, `entities`, and `features` layers. |
+| Landing pages, single-screen tools, experiments, static sites | No FSD. A simple structure such as `app` (routing), `components`, `lib`. |
+
+The numbers are proposals. The deciding question is whether dependencies between features need to be controlled.
+
+Rules when FSD is applied:
+
+1. Layers from top to bottom: `app` → `pages` → `widgets` → `features` → `entities` → `shared`. Only higher layers import lower ones. Slices on the same layer never import each other directly.
+2. Split slices by business feature, and split each slice into segments (`ui`, `model`, `api`, `lib`, `config`).
+3. Outside a slice, import only its public API (`index.ts`). Direct references to internal files are banned.
+4. `shared/ui` wraps or reuses Design System components (§12). New shared components are requested from the Design System (§6.6).
+5. The Next.js App Router `app/` folder handles routing only. FSD layers live under `src/`, and routing files only re-export screens from the `pages` layer. This keeps the same-named `app` and `pages` folders from mixing.
+6. CI checks layer and public API rules with the FSD linter (Steiger) or dependency rule tools (dependency-cruiser, eslint-plugin-boundaries) (proposed).
+7. FSD is the frontend's screen-layer structure; domain rules follow Clean Architecture (§13.1). Business rules live in the `model` segments of `entities` and `features` and do not depend on the UI framework.
+8. The project structure rule document (§7.3 stack packs) offers two templates depending on whether FSD is applied.
 
 ## 14. Service Lifecycle and Service Packs
 
