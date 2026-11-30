@@ -15,8 +15,8 @@
 | ID | 문서 | 상태 | 선행 |
 |---|---|---|---|
 | DS-01 | [실행 격리](DS-01-execution-isolation.md) | 초안 | - |
-| DS-02 | 구축 하네스 `fwb` | 예정 | DS-01 |
-| DS-03 | Hook 진입점과 정책 엔진 | 예정 | DS-01 |
+| DS-02 | [구축 하네스 `fwb`](DS-02-build-harness-fwb.md) | 초안 | DS-01 |
+| DS-03 | [Hook 진입점과 정책 엔진](DS-03-hook-entry-and-policy.md) | 초안 | DS-01 |
 | DS-04 | [승인 시제품(WebAuthn)](DS-04-approval-prototype.md) | 초안 | - |
 | DS-05 | 검사 도구와 스키마 | 예정 | - |
 | DS-10 | 제어 평면 | 예정 | DS-05 |
