@@ -2433,31 +2433,31 @@ flowchart LR
 | R-22 | Exfiltration through the allowed model API cannot be fully blocked. | Leaks of secrets or customer data | Never put secrets or customer data into tasks (§15.1). |
 | R-23 | macOS `sandbox-exec` is marked deprecated, and macOS resource limits are weaker than Linux. | The macOS sandbox changes, or runaways are stopped late. | Rerun SB tests per macOS version. Open unattended runs only after SB-07 passes separately. Keep Docker Desktop as a fallback (§5.5.6). |
 | R-24 | Using the subscription for automated repeated runs may be judged beyond "ordinary, individual usage" in the terms. | Account limits, stopped runs | Run only per plan, never always-on. Features offered to users use API keys. Make the adapter switchable to an API key (§8.9). |
-| R-25 | Pro plan limits are small, so throughput is lower than planned. | Schedule delay | Token optimization, stop at 80% usage, decide on Max after measuring throughput in Phase 1 (Q-18). |
+| R-25 | Pro plan limits are small, so throughput is lower than planned. | Schedule delay | Token optimization, stop at 80% usage, after measuring throughput in Phase 1, only propose a plan change if needed; Pro stays by default (Q-18). |
 
 ## 22. Open Decisions
 
 | ID | Question | Default (proposed) |
 |---|---|---|
 | Q-01 | How many hours per week does the Maker have? | **Confirmed:** 20 hours a week (§16.6) |
-| Q-02 | Should we switch to the fully isolated sandbox (needs API)? | Not now. Revisit after a host incident or when API cost is accepted (§5.5.2). |
-| Q-03 | What is the command name? | `fw` (matches the product name Flywheel) |
-| Q-04 | Is the Platform implementation language TypeScript? | TypeScript |
+| Q-02 | Should we switch to the fully isolated sandbox (needs API)? | **Confirmed:** Not now. Revisit after a host incident or when API cost is accepted (§5.5.2). |
+| Q-03 | What is the command name? | **Confirmed:** `fw` (matches the product name Flywheel) |
+| Q-04 | Is the Platform implementation language TypeScript? | **Confirmed:** TypeScript |
 | Q-05 | What are the reference services and the first real service? | **Confirmed:** two reference services, `ref-stateless` and `ref-stateful` (§14.5). The first real service is decided by the Business module in discover. |
 | Q-06 | What is the monthly AI and infrastructure budget cap? | **Confirmed:** Claude Code subscription USD 20/month, LLM API 0. The infrastructure budget is set in the first service's define stage. |
-| Q-07 | Does it start on a single local machine? | Yes (D-01) |
-| Q-08 | Does LOC include blank lines and comments? | No. Count only code lines from the signature to the closing brace. |
-| Q-09 | When do legal documents need an external expert review? | Always for payments, sensitive data, location data, and services for children. |
-| Q-10 | What is the default model provider for the AI Features module? | Claude API. Each service can switch after comparison evals. |
-| Q-11 | How long are transcripts kept? | Raw: encrypted, 14 days. Checked copies: 90 days, then compressed archive (§10.11) |
-| Q-12 | Do we install external Skill packs (superpowers, gstack, impeccable, etc.) as-is? | No. Borrow principles and selected Skills only. |
-| Q-13 | Does the code graph use an external tool (graphify) or our own? | Pilot graphify in Phase 2 and decide after evaluation. |
-| Q-14 | How large should a plan be? | Start with 3–10 tasks that finish within 1–2 weeks (proposed). Adjust by autonomous completion rate after 4 weeks. |
+| Q-07 | Does it start on a single local machine? | **Confirmed:** Yes (D-01) |
+| Q-08 | Does LOC include blank lines and comments? | **Confirmed:** No. Count only code lines from the signature to the closing brace. |
+| Q-09 | When do legal documents need an external expert review? | **Confirmed:** Always for payments, sensitive data, location data, and services for children. |
+| Q-10 | What is the default model provider for the AI Features module? | **Confirmed:** Claude API. Each service can switch after comparison evals. |
+| Q-11 | How long are transcripts kept? | **Confirmed:** Raw: encrypted, 14 days. Checked copies: 90 days, then compressed archive (§10.11) |
+| Q-12 | Do we install external Skill packs (superpowers, gstack, impeccable, etc.) as-is? | **Confirmed:** No. Borrow principles and selected Skills only. |
+| Q-13 | Does the code graph use an external tool (graphify) or our own? | **Confirmed:** Pilot graphify in Phase 2 and decide after evaluation. |
+| Q-14 | How large should a plan be? | **Confirmed:** Start with 3–10 tasks that finish within 1–2 weeks (proposed). Adjust by autonomous completion rate after 4 weeks. |
 | Q-15 | Where are the two recovery key locations, and what is the breach-notification deadline? | The Maker chooses the two offline locations. Confirm the deadline with a lawyer and put it in the runbook. |
-| Q-16 | When do we check trademarks and name conflicts for happlanet? | Before public launch |
-| Q-17 | Which payment provider? | Decided in the define stage of a service with payments. For Korean customers, consider Toss Payments first. |
-| Q-18 | Switch to the Max plan (USD 100/month)? | Decide after measuring real throughput in Phase 1. |
-| Q-19 | Does automating personal work with a subscription fit the terms? | Check the Anthropic terms text; if unclear, ask support. Decide in Phase 0. |
+| Q-16 | When do we check trademarks and name conflicts for happlanet? | **Confirmed:** Before public launch |
+| Q-17 | Which payment provider? | **Confirmed:** Decided in the define stage of a service with payments. For Korean customers, consider Toss Payments first. |
+| Q-18 | Switch to the Max plan (USD 100/month)? | **Confirmed:** Plan changes are not considered by default. After measuring real throughput in Phase 1, only propose a change if needed. |
+| Q-19 | Does automating personal work with a subscription fit the terms? | **Confirmed:** Check the Anthropic terms text; if unclear, ask support. Decide in Phase 0. |
 
 ## 23. Decision Record
 
