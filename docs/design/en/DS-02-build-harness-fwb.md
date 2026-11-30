@@ -14,19 +14,19 @@
 
 ## 1. Conclusion
 
-`fwb` is a thin CLI used during Phases 0–1 to build Flywheel itself. It checks order and evidence. AI thinks and writes; the Maker decides. It is not a security boundary (§11.6).
+`fwb` is a thin CLI used during Phases 0–1 to build Flywheel itself. It checks order and evidence. AI thinks and writes; the Leader decides. It is not a security boundary (§11.6).
 
 1. A task moves through seven stages in order only (analysis, design, build, verify, review, merge, retro). Each stage needs its artifact before the next.
 2. Verification and review are bound to the commit content hash. If the content changes, both are void.
-3. Merge confirmation (`fwb confirm merge`) runs only in the Maker's terminal with the `fwb` from `main`. It verifies again, opens a PR, confirms CI passed, and squash-merges. After merging it confirms the `main` tree equals the re-verified tree (DS-06 section 5.5).
+3. Merge confirmation (`fwb confirm merge`) runs only in the Leader's terminal with the `fwb` from `main`. It verifies again, opens a PR, confirms CI passed, and squash-merges. After merging it confirms the `main` tree equals the re-verified tree (DS-06 section 5.5).
 4. Task records are files and a hash chain under `work/<task ID>/`. After the Phase 1 gate, the core (`state.db`) takes over the same format.
 
 ## 2. Context
 
 - Platform gates (state machine, Executor, cross review) arrive in Phase 1. The same procedure and evidence are needed before that (D-11).
 - Phases 0–1 are developed in sessions a human watches. No autonomous runs (§11.6 bootstrap 1).
-- An AI under the same OS user can forge both records and hashes. So the goal of `fwb` is preventing mistakes and detecting skipped steps, not preventing forgery. The answer to forgery is re-verification in the Maker's terminal.
-- Before DS-01's `fw-agent` environment is ready (before W0-2), AI sessions run as the Maker user. During that time, the Maker watching the session is the only control. After W0-2, AI sessions run in `fw-agent`'s task clone.
+- An AI under the same OS user can forge both records and hashes. So the goal of `fwb` is preventing mistakes and detecting skipped steps, not preventing forgery. The answer to forgery is re-verification in the Leader's terminal.
+- Before DS-01's `fw-agent` environment is ready (before W0-2), AI sessions run as the Leader user. During that time, the Leader watching the session is the only control. After W0-2, AI sessions run in `fw-agent`'s task clone.
 
 ## 3. Scope
 
@@ -73,10 +73,10 @@ stateDiagram-v2
 
 | Period | AI session | Task location | `fwb` runs |
 |---|---|---|---|
-| Before W0-2 | Maker user, interactive | Task branch of the Maker's checkout | Maker |
-| After W0-2 | `fw-agent`, interactive (Maker watching) | `fw-agent`'s task clone | `fwb` inside the AI session (records), `fwb` in the Maker's terminal (confirmation) |
+| Before W0-2 | Leader user, interactive | Task branch of the Leader's checkout | Leader |
+| After W0-2 | `fw-agent`, interactive (Leader watching) | `fw-agent`'s task clone | `fwb` inside the AI session (records), `fwb` in the Leader's terminal (confirmation) |
 
-After W0-2, results come in as a git bundle (section 5.6). The Maker user never runs `git` inside the task clone (D-13).
+After W0-2, results come in as a git bundle (section 5.6). The Leader user never runs `git` inside the task clone (D-13).
 
 ## 5. Decisions and Alternatives
 
@@ -88,10 +88,10 @@ After W0-2, results come in as a git bundle (section 5.6). The Maker user never 
 | `fwb spec check` | Analysis, design | Check `task.yaml` against the Appendix D.1 schema. Check prerequisites, ID format, risk grade (BH-10) |
 | `fwb advance` | All stages | Check the current stage's artifacts and move to the next stage |
 | `fwb back --to design|build --reason <reason>` | Verify, review | Roll back. Counts the rollbacks |
-| `fwb confirm design` | Design | Maker only. Records confirmation bound to both the design doc and task spec hashes |
+| `fwb confirm design` | Design | Leader only. Records confirmation bound to both the design doc and task spec hashes |
 | `fwb verify` | Verify | Section 5.5. Creates `verify.json` |
 | `fwb review [--context <path>…]` | Review | Section 5.7. Creates `review.json` |
-| `fwb confirm merge` | Merge | Maker only. Section 5.8 |
+| `fwb confirm merge` | Merge | Leader only. Section 5.8 |
 | `fwb retro` | Retro | Creates a `retro.md` template and moves improvement candidates to the feedback ledger |
 | `fwb cancel --reason <reason>` | Any stage | Cancel. Records are kept |
 | `fwb status [<ID>]`, `fwb log <ID>` | - | Queries |
@@ -109,7 +109,7 @@ work/
     ├── task.yaml             # Task spec (Appendix D.1)
     ├── analysis.md
     ├── design.md
-    ├── confirm-design.json   # Maker confirmation (R2, design change)
+    ├── confirm-design.json   # Leader confirmation (R2, design change)
     ├── verify.json
     ├── review/               # List and hashes of the review input folder only (originals are temporary)
     ├── review.json           # Review verdicts (array in Appendix D.4 format)
@@ -124,7 +124,7 @@ work/
 One line of `chain.jsonl`:
 
 ```json
-{ "seq": 7, "at": 1795000000000, "actor": "agent|maker",
+{ "seq": 7, "at": 1795000000000, "actor": "agent|leader",
   "stage": "verify", "action": "advance",
   "files": { "verify.json": "<sha256>" }, "content_hash": "<sha256>",
   "prev": "<hash of the previous line>", "hash": "<sha256(canonical JSON of this line without hash)>" }
@@ -140,7 +140,7 @@ content_hash = SHA-256( concatenation of sorted lines "<mode> <path> <blob-sha>\
 target: all files in the HEAD tree whose path does not start with "work/"
 ```
 
-- The list comes from `git ls-tree -r HEAD`. This command runs only in the Maker's checkout or in `fwb`'s temporary verification clone. In the `fw-agent` task clone, the `fwb` inside the AI session runs it (it is the same user's area, so this does not violate D-13).
+- The list comes from `git ls-tree -r HEAD`. This command runs only in the Leader's checkout or in `fwb`'s temporary verification clone. In the `fw-agent` task clone, the `fwb` inside the AI session runs it (it is the same user's area, so this does not violate D-13).
 - With uncommitted changes, `advance`, `verify`, and `review` are rejected (BH-02).
 
 ### 5.4 Build Stage Checks (BH-01–04)
@@ -168,21 +168,21 @@ target: all files in the HEAD tree whose path does not start with "work/"
   "ok": true, "at": 1795000000000 }
 ```
 
-- Verification runs as the Maker user inside bwrap. Test code is untrusted code, so bwrap without network or home is the boundary for this stage. From Phase 1, DS-12 runs verification as the `fw-agent` user.
+- Verification runs as the Leader user inside bwrap. Test code is untrusted code, so bwrap without network or home is the boundary for this stage. From Phase 1, DS-12 runs verification as the `fw-agent` user.
 - The initial version (W0-6) calls bwrap directly. After W0-9 it switches to DS-01's `packages/sandbox`. On macOS, the Docker backend is used until W0-9.
 - The first verification command is a self-check that home, environment canaries, and the network are not visible and that no git Hook runs (BH-12).
 
 | Alternative | Why not |
 |---|---|
 | Test directly in the task clone | Repository settings and Hooks can run host commands (D-13). Uncommitted files mix into the result |
-| Rely on CI (GitHub Actions) | Phase 0 has no merge gate. Local re-verification must be the basis of the Maker's confirmation |
+| Rely on CI (GitHub Actions) | Phase 0 has no merge gate. Local re-verification must be the basis of the Leader's confirmation |
 
 ### 5.6 Bringing Results In (after W0-2)
 
 1. Inside the AI session, `fwb` creates `git bundle create out/<ID>.bundle <base SHA>..HEAD`.
-2. `fwb confirm merge` in the Maker's terminal reads the bundle. It checks the base commit with `git bundle verify` and fetches only into `refs/fwb/<ID>` (`git fetch <bundle> HEAD:refs/fwb/<ID>`).
+2. `fwb confirm merge` in the Leader's terminal reads the bundle. It checks the base commit with `git bundle verify` and fetches only into `refs/fwb/<ID>` (`git fetch <bundle> HEAD:refs/fwb/<ID>`).
 3. This step runs with options that ignore repository settings (`-c core.hooksPath=/dev/null -c core.fsmonitor=false`). Fetching a bundle does not run remote Hooks.
-4. The verification in section 5.5 runs again on the Maker side with the fetched commit.
+4. The verification in section 5.5 runs again on the Leader side with the fetched commit.
 
 In Phase 1, the patch import (DS-12, §5.5.3) replaces this procedure.
 
@@ -202,18 +202,18 @@ In Phase 1, the patch import (DS-12, §5.5.3) replaces this procedure.
    - Standard input is not a terminal (`!process.stdin.isTTY`).
    - Environment variables set by Claude Code (`CLAUDECODE` etc.) are present. **Needs checking (W0-6):** the variable names the pinned version puts in the Bash tool environment.
    - The running user is `fw-agent`.
-2. **`fwb` from `main`:** Confirmation uses only the `fwb` on the `main` branch of the Maker's checkout. Even if the task branch changed `fwb`, that code is not used for confirmation (BH-06). `fwb` checks that its own path is `tools/fwb/dist/fwb.js` in the `main` worktree and that its content equals the `main` blob.
-3. **Re-verification:** Run the verification in section 5.5 again on the Maker side. Do not trust the results in `verify.json` (BH-07).
-4. **Maker confirmation input:** Show the task title, risk grade, number of changed files, the first 12 characters of the content hash, and a review summary. The Maker must type the first 12 characters of the content hash to continue.
+2. **`fwb` from `main`:** Confirmation uses only the `fwb` on the `main` branch of the Leader's checkout. Even if the task branch changed `fwb`, that code is not used for confirmation (BH-06). `fwb` checks that its own path is `tools/fwb/dist/fwb.js` in the `main` worktree and that its content equals the `main` blob.
+3. **Re-verification:** Run the verification in section 5.5 again on the Leader side. Do not trust the results in `verify.json` (BH-07).
+4. **Leader confirmation input:** Show the task title, risk grade, number of changed files, the first 12 characters of the content hash, and a review summary. The Leader must type the first 12 characters of the content hash to continue.
 5. **PR and merge:** Push the task branch and open a PR. `fwb confirm merge --finalize <ID>` checks that the PR head SHA equals the re-verified commit and that `checks` passed, then squash-merges. If the base changed, it rejects and asks for re-verification. The detailed procedure and the manual merge checklist are in DS-06 section 5.5. The `main` ruleset blocks direct pushes, so a local fast-forward followed by a push is not used.
 6. After merging, confirm the remote `main` tree equals the re-verified tree.
 7. Write the confirmer, time, content hash, re-verification result hash, PR number, and merge SHA to `confirm-merge.json` and append to the chain.
 
 ### 5.9 Experiment Mode
 
-- Created with `fwb new --experiment`. Stages are hypothesis → test → Maker verdict → retro (§11.6 rule 3).
+- Created with `fwb new --experiment`. Stages are hypothesis → test → Leader verdict → retro (§11.6 rule 3).
 - The hypothesis file (`hypothesis.md`) must have a pass condition before the test stage. It cannot change after the test stage.
-- The Maker verdict is `fwb confirm verdict --pass|--fail`. Without a verdict, the task cannot move to retro (BH-11).
+- The Leader verdict is `fwb confirm verdict --pass|--fail`. Without a verdict, the task cannot move to retro (BH-11).
 - Experiment code is not merged. To apply the result, create a normal task.
 
 ### 5.10 Feedback Ledger (Phases 0–1, W0-8)
@@ -298,10 +298,10 @@ export function buildReviewInput(task: TaskRecord, contextPaths: string[]): Resu
 
 ## 9. Security Considerations
 
-1. `fwb` is not a security boundary. AI can forge records, hashes, and verdict files (§11.6 limits 1, 2). The effective controls are three: the Maker watching the session, re-verification in the Maker's terminal, and the Maker reading review contents.
-2. `git` calls on the Maker side always turn off Hooks and fsmonitor. Even if the task branch changes `.gitattributes` or filter settings, they must not run on the Maker side, so clones are made with `-c filter.*` settings emptied. **Needs checking (W0-7):** the option combination that keeps filter and diff drivers from running.
-3. The Maker checks verification commands in the task spec. Weak commands are weak evidence (§11.6 limit 4).
-4. The Codex auth file is readable inside the wrapper. Verdicts showing auth values are dropped. The Maker accepted this risk (D-14).
+1. `fwb` is not a security boundary. AI can forge records, hashes, and verdict files (§11.6 limits 1, 2). The effective controls are three: the Leader watching the session, re-verification in the Leader's terminal, and the Leader reading review contents.
+2. `git` calls on the Leader side always turn off Hooks and fsmonitor. Even if the task branch changes `.gitattributes` or filter settings, they must not run on the Leader side, so clones are made with `-c filter.*` settings emptied. **Needs checking (W0-7):** the option combination that keeps filter and diff drivers from running.
+3. The Leader checks verification commands in the task spec. Weak commands are weak evidence (§11.6 limit 4).
+4. The Codex auth file is readable inside the wrapper. Verdicts showing auth values are dropped. The Leader accepted this risk (D-14).
 
 ## 10. Test Cases
 
@@ -347,7 +347,7 @@ Appendix E.5 of the plan defines BH as four groups (BH-01–04, 05–08, 09–12
 | `tools/fwb/schema/task.schema.json` | `task.yaml` schema | - |
 | `tools/fwb/test/*.test.ts` | BH-01–17, extra cases | - |
 | `tools/fwb/build.mjs` | Single-file build (`tools/fwb/dist/fwb.js`) | - |
-| `docs/runbooks/fwb.md` | Guide for the Maker | - |
+| `docs/runbooks/fwb.md` | Guide for the Leader | - |
 
 **Allowed directories:** `tools/fwb/`, `docs/runbooks/`, `work/`.
 
@@ -369,9 +369,9 @@ Appendix E.5 of the plan defines BH as four groups (BH-01–04, 05–08, 09–12
 
 ## 13. Do Not
 
-1. Do not describe `fwb` as a security boundary or allow a merge on `fwb` records alone. Maker re-verification is the basis.
+1. Do not describe `fwb` as a security boundary or allow a merge on `fwb` records alone. Leader re-verification is the basis.
 2. Do not confirm with the task branch's `fwb`.
-3. Do not run Maker-side `git` with Hooks or fsmonitor on.
+3. Do not run Leader-side `git` with Hooks or fsmonitor on.
 4. Do not run R3 tasks, deploys, or external sends through `fwb`.
 5. Do not trust the verification result file (`verify.json`) or review verdicts without re-verification.
 6. Do not include `work/` in the content hash. Do not let verification commands read `work/`.
@@ -379,7 +379,7 @@ Appendix E.5 of the plan defines BH as four groups (BH-01–04, 05–08, 09–12
 ## 14. Consequences
 
 - **Gains:** The same order, evidence, and reviews remain even before the Phase 1 gate. The record format connects to the Phase 1 state machine, so the history does not break.
-- **Costs:** Each task needs stage commands and Maker confirmation. Procedure time can exceed build time; that matches the revisit condition in §11.6 bootstrap 5.
+- **Costs:** Each task needs stage commands and Leader confirmation. Procedure time can exceed build time; that matches the revisit condition in §11.6 bootstrap 5.
 - **Revisit when:** Phase 0 ends, the work moves to Platform gates, or procedure time exceeds build time (D-11).
 
 ## 15. Open Questions
@@ -387,6 +387,6 @@ Appendix E.5 of the plan defines BH as four groups (BH-01–04, 05–08, 09–12
 | ID | Question | How to check | Work |
 |---|---|---|---|
 | OQ-01 | Which identifying variables does Claude Code put in the Bash tool environment? | Check `env` in the pinned version | W0-6 |
-| OQ-02 | Which `git` option combination reliably turns off filter and diff drivers for Maker-side clones and diffs? | Test with a malicious `.gitattributes` | W0-7 |
+| OQ-02 | Which `git` option combination reliably turns off filter and diff drivers for Leader-side clones and diffs? | Test with a malicious `.gitattributes` | W0-7 |
 | OQ-03 | How to pre-fill a verification dependency cache from the lock file (network-less verification) | Check pnpm `fetch` and offline install | W0-6 |
 | OQ-04 | Does committing `work/` to the repository make records too large? | Measure size at the end of Phase 0. If large, keep only `retro.md` and the chain, and archive the rest compressed | W0-8 |

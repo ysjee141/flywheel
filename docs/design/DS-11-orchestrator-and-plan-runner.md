@@ -23,9 +23,9 @@ Orchestrator는 `fw-core` 안의 결정론적 스케줄러다(§8.12). 다음 �
 
 ## 2. 맥락
 
-- 메이커는 계획을 한 번 승인한다. 그 뒤 AI가 구현 → 검증 → 리뷰 → 병합 → 다음 작업을 반복한다(§8.10).
+- 리더는 계획을 한 번 승인한다. 그 뒤 AI가 구현 → 검증 → 리뷰 → 병합 → 다음 작업을 반복한다(§8.10).
 - 계획 상태 전이는 §8.10 규칙 10이 정했다. 결정 요청 조건은 §8.10의 7가지다.
-- Phase 0~1 게이트 전에는 메이커가 병합을 확인한다(§8.10 규칙 6). 계획 실행기는 Phase 1 게이트 통과 뒤 켠다. 그 전에는 같은 코드를 "병합 전 정지" 설정으로 시험한다.
+- Phase 0~1 게이트 전에는 리더가 병합을 확인한다(§8.10 규칙 6). 계획 실행기는 Phase 1 게이트 통과 뒤 켠다. 그 전에는 같은 코드를 "병합 전 정지" 설정으로 시험한다.
 
 ## 3. 범위
 
@@ -43,7 +43,7 @@ Orchestrator는 `fw-core` 안의 결정론적 스케줄러다(§8.12). 다음 �
 
 ```mermaid
 flowchart TB
-  REQ[메이커 요청] --> PT[판단 작업: 계획 작성<br/>pm·architect, frontier]
+  REQ[리더 요청] --> PT[판단 작업: 계획 작성<br/>pm·architect, frontier]
   PT --> PD[(plan: draft)]
   PD -->|fw plan request-approval| AP{plan.approve<br/>패스키}
   AP --> PA[(plan: approved)]
@@ -53,7 +53,7 @@ flowchart TB
   RUN --> CHK[검사, 상태 전이]
   CHK -->|다음 단계 ready| TICK
   CHK -->|결정 요청 조건| DR[(decision_request)]
-  DR -->|메이커 답| TICK
+  DR -->|리더 답| TICK
   CHK -->|자동 정지 조건| ST[(plan: stopped)]
   ST -->|plan.resume| TICK
   TICK -->|모든 작업 끝| DONE["plan: done<br/>회고, 보고"]
@@ -112,7 +112,7 @@ design_refs: ["docs/adr/0007-memory-fts.md"]            # 승인된 ADR. 없으�
 3. 각 작업은 `plan_id`, `feature_id`, `step_id`, `role`, `model_tier`, `risk`(기능 위험 등급), `change_scope`, `acceptance`를 가진다.
 4. Workflow의 단계에 `run: checks`가 있으면 모델 없는 작업이다. DS-12의 검증 실행으로 처리한다.
 5. 위험 등급에 따라 플랫폼 공통 단계를 덧붙인다: R1은 리뷰 1회, R2는 리뷰 단계 뒤 Codex 리뷰 단계와 강화 검사(§9.6.1). 모듈 Workflow가 이것을 끌 수 없다(부록 D.8 규칙 2).
-6. R0 기능은 다른 모듈 역할을 부르는 수용 단계(`acceptance`)와 그 뒤 검사 단계를 만들지 않는다(DS-21 본문 5.2절, 메이커 결정).
+6. R0 기능은 다른 모듈 역할을 부르는 수용 단계(`acceptance`)와 그 뒤 검사 단계를 만들지 않는다(DS-21 본문 5.2절, 리더 결정).
 
 | 대안 | 채택하지 않은 이유 |
 |---|---|
@@ -134,7 +134,7 @@ design_refs: ["docs/adr/0007-memory-fts.md"]            # 승인된 ADR. 없으�
 |---|---|
 | 1 | 대기열 등급: 사고 > 보안 > 기한 운영 > 일반 개발(§14.6 규칙 8) |
 | 2 | 같은 서비스가 일반 슬롯을 3회 연속 썼으면 다른 서비스 우선(§14.6 규칙 8) |
-| 3 | 판단 작업(계획 작성, 재계획, 결정 요청 선택지) 먼저. 메이커의 대기 시간을 줄인다 |
+| 3 | 판단 작업(계획 작성, 재계획, 결정 요청 선택지) 먼저. 리더의 대기 시간을 줄인다 |
 | 4 | 계획 안 기능 순서, 단계 순서 |
 | 5 | 작업 ID |
 
@@ -157,8 +157,8 @@ design_refs: ["docs/adr/0007-memory-fts.md"]            # 승인된 ADR. 없으�
 
 - 4번은 AI가 스스로 올리는 유일한 조건이다. 질문이 있으면 멈추는 쪽이 안전하므로 허용한다.
 - 결정 요청은 그 작업만 `blocked`로 만든다. 독립 작업은 계속한다(§8.10 규칙 1, X-02).
-- 결정 요청이 생기면 판단 작업(선택지 초안, `frontier`)을 만든다. 결과는 `decision_request.options_json`에 들어가고 메이커에게 Discord로 알린다.
-- 메이커는 `fw decision answer`로 답한다. 결정이 설계 변경이면 `design.approve`(L3)가 필요하다. 답이 기록되면 작업을 `resume_state`로 되돌린다.
+- 결정 요청이 생기면 판단 작업(선택지 초안, `frontier`)을 만든다. 결과는 `decision_request.options_json`에 들어가고 리더에게 Discord로 알린다.
+- 리더는 `fw decision answer`로 답한다. 결정이 설계 변경이면 `design.approve`(L3)가 필요하다. 답이 기록되면 작업을 `resume_state`로 되돌린다.
 
 ### 5.6 루프 자동 정지
 
@@ -167,7 +167,7 @@ design_refs: ["docs/adr/0007-memory-fts.md"]            # 승인된 ADR. 없으�
 | `main` CI 실패 | GitHub check-run(outbox 폴링, 5분) | 계획 `stopped(main_ci)` |
 | `blocked` 작업 3건 | 계획 안 `blocked` 수 | `stopped(blocked_3)` |
 | 사용량 95% | DS-16 | `stopped(usage_95)` |
-| 병합 뒤 결함 | 병합 뒤 `main`의 CI 실패, 메이커 표본 감사의 결함 표시, 서비스 오류 신호 | `stopped(post_merge_defect)` + revert(본문 5.7절) |
+| 병합 뒤 결함 | 병합 뒤 `main`의 CI 실패, 리더 표본 감사의 결함 표시, 서비스 오류 신호 | `stopped(post_merge_defect)` + revert(본문 5.7절) |
 | 자율 완료율·결함 지표 악화 | 최근 10개 작업의 자율 완료율이 직전 10개보다 20%p 이상 낮음 | `stopped(metrics)` |
 | Hook·정책 해시 불일치 | DS-01 본문 9.1절 | `fw freeze`(정지보다 강함) |
 | 계획 상한 소진 | `caps` | `stopped(caps)`. 재개 불가, 새 계획 |

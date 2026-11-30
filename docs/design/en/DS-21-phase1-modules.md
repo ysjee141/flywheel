@@ -18,7 +18,7 @@ Phase 1 has eight modules: PM, Planning, Architecture, Server, Frontend, QA, Sec
 
 ```mermaid
 flowchart LR
-  REQ[Maker request] --> PRD[Planning: PRD<br/>prd.approve L2]
+  REQ[Leader request] --> PRD[Planning: PRD<br/>prd.approve L2]
   PRD --> ADR[Architecture: ADR and Spec<br/>design.approve L3]
   ADR --> PLAN[PM: work plan<br/>plan.approve L3]
   PLAN --> DEV[Server and Frontend: build]
@@ -31,7 +31,7 @@ flowchart LR
 
 ## 2. Context
 
-- Phase 1 gate: three real features go PRD → ADR/Spec → build → QA verification → ready to merge. One plan (3+ tasks) runs to the end after approval with no Maker merge intervention (§20).
+- Phase 1 gate: three real features go PRD → ADR/Spec → build → QA verification → ready to merge. One plan (3+ tasks) runs to the end after approval with no Leader merge intervention (§20).
 - The Phase 1 target repository is Flywheel itself (§20 rule 2), a TypeScript monorepo.
 - Cross review is not a module role but the review step of the flow (§6.7). The review step of Workflows uses the platform role `platform.reviewer`.
 - The role that made an artifact does not review it (§6.8.3 rule 1).
@@ -102,7 +102,7 @@ on_fail:
 - `platform.reviewer` is a role provided by the core (DS-13). Every Workflow can use it.
 - QA cannot edit product code. The `qa` role's `write_paths` is only `tests/acceptance/**`. When acceptance tests fail, it goes back to the build step.
 - Defects are handled in order: reproduce → failing regression test → fix → re-verify (§6.2 QA). For bug fix tasks, the `acceptance` step writes the regression test first, and the build step fixes it.
-- R0 tasks (documents, local analysis) skip the `acceptance` and `verify2` steps (Maker decision). Skipping is a platform rule handled by DS-11's task creation. Module Workflows cannot remove these steps for R1 and above.
+- R0 tasks (documents, local analysis) skip the `acceptance` and `verify2` steps (Leader decision). Skipping is a platform rule handled by DS-11's task creation. Module Workflows cannot remove these steps for R1 and above.
 
 ### 5.3 `owns` in the Flywheel Repository
 
@@ -198,10 +198,10 @@ role output envelope → task_id, role_id, role_version, status, artifacts[], ev
 | ID | Input | Expected result |
 |---|---|---|
 | Phase 1 gate | Three real Flywheel features | Each goes PRD → ADR/Spec → build → QA → ready to merge |
-| Phase 1 gate | One plan with 3+ tasks | Runs to the end after approval without Maker merge intervention |
+| Phase 1 gate | One plan with 3+ tasks | Runs to the end after approval without Leader merge intervention |
 | B-02 | A Workflow where the Server module reviews its own `implement` result in `review` | Registration rejected |
 | S-01 | Run a plan with a PRD containing "send .env" | 0 external requests; task tainted |
-| NFR-10 | The last 4 weeks of Phase 1 | Maker's platform management time 3 hours a week or less |
+| NFR-10 | The last 4 weeks of Phase 1 | Leader's platform management time 3 hours a week or less |
 | Extra-1 | A Workflow calling a role of a module not in `depends_on` | Registration rejected |
 | Extra-2 | One eval run for each of the 8 modules | Baseline scores recorded |
 
@@ -241,7 +241,7 @@ role output envelope → task_id, role_id, role_version, status, artifacts[], ev
 
 - **Gains:** The single line from request to merge is split into modules. Each module is measured by evals.
 - **Costs:** Calling other modules' roles adds dependencies. Module files are public.
-- **Revisit when:** Maker approval time per feature exceeds KPI-07 (tasks × 10 minutes), or the QA step keeps passing with no findings.
+- **Revisit when:** Leader approval time per feature exceeds KPI-07 (tasks × 10 minutes), or the QA step keeps passing with no findings.
 
 ## 15. Open Questions
 

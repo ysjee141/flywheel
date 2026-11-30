@@ -56,11 +56,11 @@ flowchart LR
 
 | Target | RPO | RTO | Method | Run user |
 |---|---|---|---|---|
-| `state.db` | 1 hour | 2 hours | SQLite backup API (online backup, not `VACUUM INTO`) | Maker |
+| `state.db` | 1 hour | 2 hours | SQLite backup API (online backup, not `VACUUM INTO`) | Leader |
 | `executor.db` | 1 hour | 2 hours | Same. Separate bundle | `fw-publish` |
-| Memory vault | 24 hours | 4 hours | `tar` of the current version folder | Maker |
-| Artifacts (`artifacts/<sha256>`) | 24 hours | 4 hours | Content-addressed, so only new files are added | Maker |
-| Raw transcripts (already encrypted) | 24 hours | - | Copied as-is. Same 14-day retention as the originals | Maker |
+| Memory vault | 24 hours | 4 hours | `tar` of the current version folder | Leader |
+| Artifacts (`artifacts/<sha256>`) | 24 hours | 4 hours | Content-addressed, so only new files are added | Leader |
+| Raw transcripts (already encrypted) | 24 hours | - | Copied as-is. Same 14-day retention as the originals | Leader |
 | Code, policy | At push | 1 hour | GitHub + weekly mirror (runbook) | - |
 | Recovery keys | - | - | Two offline places (D-16) | - |
 
@@ -70,8 +70,8 @@ flowchart LR
 
 ### 5.2 Encryption and Sending
 
-- Encrypt to an `age` recipient key (public key). The private key is in the recovery key set (D-16). A copy for monthly restore tests is in the Maker's `$FW_DATA/keys/backup.age` (0600). If the PC is taken over, the original data is too, so the risk does not grow.
-- **Target (Maker decision, D-21):** for now one USB stick. An S3-compatible object store (e.g. Backblaze B2, Cloudflare R2) is added later.
+- Encrypt to an `age` recipient key (public key). The private key is in the recovery key set (D-16). A copy for monthly restore tests is in the Leader's `$FW_DATA/keys/backup.age` (0600). If the PC is taken over, the original data is too, so the risk does not grow.
+- **Target (Leader decision, D-21):** for now one USB stick. An S3-compatible object store (e.g. Backblaze B2, Cloudflare R2) is added later.
 
 | Stage | Location | Rule |
 |---|---|---|
@@ -80,7 +80,7 @@ flowchart LR
 
 - **Finding the USB:** Every run of the 1-hour timer looks for the marker file on mounted volumes: `/media` and `/run/media` on Linux, `/Volumes` on macOS, `/mnt/<drive letter>` on WSL2. When found, bundles in the outbox that are not on the stick are copied and the copies' hashes checked.
 - **Append-only:** USB file systems (exFAT etc.) cannot block deletion with permissions. Two measures replace it: (1) `fw backup` only writes new files and never overwrites or deletes; (2) every move checks the stick's manifest (`manifest.jsonl`, file names and hashes), and if a file written before is missing or changed, it alerts at once.
-- **Cleanup:** When the stick fills, the Maker deletes by hand. `fw backup prune --usb --dry-run` shows what to keep (48 hourly, 30 daily, 12 monthly) and what to delete. No automatic deletion.
+- **Cleanup:** When the stick fills, the Leader deletes by hand. `fw backup prune --usb --dry-run` shows what to keep (48 hourly, 30 daily, 12 monthly) and what to delete. No automatic deletion.
 - **What the RPO really means:** The age of the off-PC copy depends on when the USB was last connected. The 1-hour RPO in §16.2 applies to the outbox. If the PC is lost, changes since the last USB connection are lost.
 - **Alerts:** `fw_offsite_backup_age_hours` (age of the off-PC copy). Over 26 hours, the daily digest shows "Connect the USB stick." Over 7 days, an immediate alert.
 - **When adding an S3-compatible store later:** the outbox also sends to the second target. The remote key has no delete permission and is kept as an operational secret (§5.5.5 rule 4).
@@ -119,9 +119,9 @@ flowchart LR
 | End running sandboxes | `fw-agent-launch --stop` for every running task |
 | Deployed services, customer billers | Not stopped. Per-service runbooks stop them (§15.5 rule 2) |
 
-- File: `$FW_RUN/freeze` (Maker-owned 0644; contains cause, time, actor). Works without the network (§15.5 rule 3).
+- File: `$FW_RUN/freeze` (Leader-owned 0644; contains cause, time, actor). Works without the network (§15.5 rule 3).
 - Automatic triggers: Hook or policy hash mismatch (DS-01), ledger audit mismatch or merge tree mismatch (DS-14), two Hook liveness failures in one hour (§16.1), SEV1 or SEV2 (§15.4).
-- `fw unfreeze --reason <reason>`: only from the Maker's terminal (the same where-it-runs check as DS-02 section 5.8 step 1). If the cause was a hash mismatch, the policy redeployment must finish first. Unfreezing is recorded as an event and alerts at once.
+- `fw unfreeze --reason <reason>`: only from the Leader's terminal (the same where-it-runs check as DS-02 section 5.8 step 1). If the cause was a hash mismatch, the policy redeployment must finish first. Unfreezing is recorded as an event and alerts at once.
 - Response order: contain → preserve evidence → replace → recover → postmortem (§15.5 rule 4).
 
 ### 5.6 Upgrade (§16.4)
@@ -159,7 +159,7 @@ export function restoreTest(): Promise<Result<RestoreReport>>;
 
 // packages/ops/src/freeze.ts
 export function freeze(reason: string, actor: Actor): Result<void>;
-export function unfreeze(reason: string, actor: MakerTerminal): Result<void>;
+export function unfreeze(reason: string, actor: LeaderTerminal): Result<void>;
 export function isFrozen(): { frozen: boolean; reason?: string };   // checks only the file, no network or DB
 
 // packages/ops/src/upgrade.ts
@@ -184,7 +184,7 @@ CLI: `fw backup run|list|restore|restore-test`, `fw freeze`, `fw unfreeze`, `fw 
 1. Backups leave the PC only after encryption. Losing the USB stick does not expose the content.
 2. While connected, the USB stick can be deleted by programs on the PC. So the runbook says to unplug the stick after a backup. The manifest check finds deletions. The remote target (later) closes this gap with a key without delete permission.
 3. A restore returns to a past state, so every restore revokes unconsumed approvals.
-4. Anyone can read the `freeze` file, and only the Maker can write it. `fw-agent` cannot unfreeze. It cannot create the file either, and even if it could, the damage would only be a stop.
+4. Anyone can read the `freeze` file, and only the Leader can write it. `fw-agent` cannot unfreeze. It cannot create the file either, and even if it could, the damage would only be a stop.
 5. Upgrades accept only release tags with verified signatures.
 
 ## 10. Test Cases

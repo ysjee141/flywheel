@@ -14,7 +14,7 @@
 
 ## 1. 결론
 
-승인 페이지는 `fw-approve` 사용자로 실행하는 작은 Node HTTP 서버다. 주소는 `http://localhost:7710`이다. 메이커는 승인 건마다 패스키로 서명한다. 서명 대상은 승인 내용의 해시와 1회용 nonce다.
+승인 페이지는 `fw-approve` 사용자로 실행하는 작은 Node HTTP 서버다. 주소는 `http://localhost:7710`이다. 리더는 승인 건마다 패스키로 서명한다. 서명 대상은 승인 내용의 해시와 1회용 nonce다.
 
 검증은 공용 라이브러리 `packages/approval-verify` 하나로 한다. 승인 페이지는 미리 검증하고, Executor는 실행 직전에 같은 라이브러리로 다시 검증한다. Executor의 검증만 효력이 있다.
 
@@ -42,8 +42,8 @@ Phase 0 시제품은 검증 라이브러리, 최소 승인 페이지, 변조 시
 
 ```mermaid
 sequenceDiagram
-  actor M as 메이커 (브라우저)
-  participant C as fw-core (메이커)
+  actor M as 리더 (브라우저)
+  participant C as fw-core (리더)
   participant A as 승인 페이지 (fw-approve)
   participant E as Executor (fw-publish)
   C->>C: 페이로드 정규화, payload_hash, nonce
@@ -64,14 +64,14 @@ sequenceDiagram
 | 대상 | 소유자:그룹 | 모드 | 설명 |
 |---|---|---|---|
 | 승인 페이지 프로세스 | `fw-approve` | - | systemd 시스템 서비스 `fw-approve.service`, macOS LaunchDaemon. `127.0.0.1:7710`에만 묶는다 |
-| `$FW_RUN/approvals/<id>/payload.json` | 메이커:`fw-approval` | 0640 | `fw-core`가 쓴다. 정규화 전 원본 페이로드와 화면 자료 |
+| `$FW_RUN/approvals/<id>/payload.json` | 리더:`fw-approval` | 0640 | `fw-core`가 쓴다. 정규화 전 원본 페이로드와 화면 자료 |
 | `$FW_RUN/approvals/<id>/assertion.json` | `fw-approve`:`fw-approval` | 0640 | 승인 페이지가 쓴다. 서명과 검증 결과 |
 | `$FW_RUN/approvals/<id>/denial.json` | `fw-approve`:`fw-approval` | 0640 | 거부 사유 |
 | `/var/lib/fw-approve/credentials.json` | `fw-approve` | 0600 | 미리 검증용 공개 키 사본 |
 | `/var/lib/fw-publish/credentials.json` | `fw-publish` | 0600 | 효력 있는 공개 키 목록. Executor만 읽는다 |
 | `$FW_RUN/approve/register/<id>.json` | `fw-approve`:`fw-approval` | 0640 | 등록 후보 |
 
-- 새 그룹 `fw-approval`을 둔다. 구성원은 메이커, `fw-approve`, `fw-publish`다. `fw-agent`는 넣지 않는다. DS-01 본문 4.2절의 그룹 표에 더한다.
+- 새 그룹 `fw-approval`을 둔다. 구성원은 리더, `fw-approve`, `fw-publish`다. `fw-agent`는 넣지 않는다. DS-01 본문 4.2절의 그룹 표에 더한다.
 - 승인 페이지는 `state.db`를 읽지도 쓰지도 않는다. 파일만 주고받는다. 그래서 `state.db`를 조작해도 승인 페이지 화면과 서명 대상이 바뀌지 않는다.
 
 ### 4.2 출처와 RP ID
@@ -125,9 +125,9 @@ challenge = SHA-256( "fw-approval-v1" || 0x00 || payload_hash_bytes(32) || UTF-8
 
 계획서는 공개 키를 Executor 소유 파일에서 읽으라고 정했다(§9.5.1 규칙 7). 승인 페이지가 그 파일을 쓸 수 있으면, 승인 페이지를 장악한 공격자가 키를 추가할 수 있다. 그래서 등록은 두 단계다.
 
-1. 메이커가 터미널에서 `fw approval register --label "<기기 이름>"`을 실행한다. `fw-core`가 10분 유효한 1회용 등록 토큰을 만들고 `http://localhost:7710/register/<토큰>`을 출력한다.
-2. 메이커가 브라우저에서 패스키를 만든다. 승인 페이지는 결과를 검증하고 등록 후보 파일을 쓴다. 이때 키는 아직 효력이 없다.
-3. 메이커가 `sudo -u fw-publish /usr/local/lib/fw/fw-executor credential accept <후보 ID>`를 실행한다. sudo가 메이커의 OS 비밀번호를 묻는다(NOPASSWD 아님). 명령은 공개 키 지문(SHA-256의 앞 16자)과 기기 이름을 보여 주고 확인을 받는다.
+1. 리더가 터미널에서 `fw approval register --label "<기기 이름>"`을 실행한다. `fw-core`가 10분 유효한 1회용 등록 토큰을 만들고 `http://localhost:7710/register/<토큰>`을 출력한다.
+2. 리더가 브라우저에서 패스키를 만든다. 승인 페이지는 결과를 검증하고 등록 후보 파일을 쓴다. 이때 키는 아직 효력이 없다.
+3. 리더가 `sudo -u fw-publish /usr/local/lib/fw/fw-executor credential accept <후보 ID>`를 실행한다. sudo가 리더의 OS 비밀번호를 묻는다(NOPASSWD 아님). 명령은 공개 키 지문(SHA-256의 앞 16자)과 기기 이름을 보여 주고 확인을 받는다.
 4. Executor가 키를 자기 `credentials.json`에 추가한다. 승인 페이지의 사본도 같은 명령이 갱신한다.
 
 `navigator.credentials.create()` 매개변수:
@@ -142,13 +142,13 @@ challenge = SHA-256( "fw-approval-v1" || 0x00 || payload_hash_bytes(32) || UTF-8
 | `timeout` | 120000 | |
 
 - 공개 키는 브라우저의 `response.getPublicKey()`(SPKI DER)와 `getAuthenticatorData()`로 받는다. 그래서 서버에 CBOR 해석기가 필요 없다. 서버는 `clientDataJSON`(type `webauthn.create`, origin, challenge), authenticatorData의 rpIdHash, UP·UV 플래그, 알고리즘이 ES256인지 확인한다.
-- **확인 필요(W0-5):** 메이커가 쓸 브라우저가 `getPublicKey()`를 지원하는지. 지원하지 않으면 attestationObject의 COSE 키를 해석하는 최소 CBOR 코드를 추가한다.
+- **확인 필요(W0-5):** 리더가 쓸 브라우저가 `getPublicKey()`를 지원하는지. 지원하지 않으면 attestationObject의 COSE 키를 해석하는 최소 CBOR 코드를 추가한다.
 
 | 대안 | 채택하지 않은 이유 |
 |---|---|
 | `@simplewebauthn/server` 같은 라이브러리 | 의존성이 커지고, 공급망 위험이 승인 경계로 들어온다. 우리가 쓰는 범위(ES256, attestation none)는 작다 |
 | 승인 페이지가 Executor 키 파일을 직접 쓰기 | 승인 페이지 장악이 곧 키 추가가 된다 |
-| 등록에 OS 비밀번호 없이 진행 | 메이커 사용자로 도는 악성 프로그램이 등록을 끝낼 수 있다 |
+| 등록에 OS 비밀번호 없이 진행 | 리더 사용자로 도는 악성 프로그램이 등록을 끝낼 수 있다 |
 
 ### 5.4 승인 검증 순서
 
@@ -228,7 +228,7 @@ Cache-Control: no-store
 - `sudo -u fw-publish fw-executor credential revoke <자격증명 ID>`. 효력 있는 목록에서 `revoked_at`을 기록한다. 대기와 승인 상태의 요청은 모두 `revoked`가 된다(§9.5.5 규칙 5). 이 연쇄 처리는 DS-14가 구현한다.
 - 기기 분실 런북(§16.3)은 이 명령을 쓴다.
 
-### 5.8 인증기 정책 (메이커 결정)
+### 5.8 인증기 정책 (리더 결정)
 
 | 구분 | 기기 | 패스키 저장소 | 사용 방식 |
 |---|---|---|---|
@@ -335,9 +335,9 @@ export function verifyRegistration(input: RegistrationInput, ctx: RegistrationCo
 
 ## 9. 보안 고려
 
-1. **승인 페이지 장악:** 공격자는 화면을 바꿔 메이커를 속일 수 있다. 하지만 서명 대상은 Executor가 가진 페이로드의 해시다. 화면과 다른 내용으로 서명을 받으면 Executor 검증(본문 5.4절 3번)에서 실패한다. 남는 위험은 "메이커가 원래 내용을 잘못 읽는 것"이다.
-2. **같은 PC의 다른 `localhost` 서버:** RP ID `localhost`로 서명을 요청할 수 있다. 출처 검사로 막는다. 메이커는 승인 페이지 주소가 아닌 곳의 패스키 요청을 거절해야 한다. 런북과 승인 화면 머리말에 적는다.
-3. **메이커 사용자의 악성 프로그램:** 브라우저를 조작할 수 있다. 하지만 UV(생체 또는 PIN)가 필수이고, 등록에는 OS 비밀번호가 필요하다.
+1. **승인 페이지 장악:** 공격자는 화면을 바꿔 리더를 속일 수 있다. 하지만 서명 대상은 Executor가 가진 페이로드의 해시다. 화면과 다른 내용으로 서명을 받으면 Executor 검증(본문 5.4절 3번)에서 실패한다. 남는 위험은 "리더가 원래 내용을 잘못 읽는 것"이다.
+2. **같은 PC의 다른 `localhost` 서버:** RP ID `localhost`로 서명을 요청할 수 있다. 출처 검사로 막는다. 리더는 승인 페이지 주소가 아닌 곳의 패스키 요청을 거절해야 한다. 런북과 승인 화면 머리말에 적는다.
+3. **리더 사용자의 악성 프로그램:** 브라우저를 조작할 수 있다. 하지만 UV(생체 또는 PIN)가 필수이고, 등록에는 OS 비밀번호가 필요하다.
 4. **인증기:** 승인 인증기는 PC 밖의 휴대폰 2대다(본문 5.8절). PC가 장악되어도 휴대폰의 생체 확인 없이는 서명할 수 없다.
 5. **로그:** 서명 원본은 남기되, 화면 자료의 본문(차이, 메시지 본문)은 로그에 남기지 않는다. 해시만 남긴다.
 
@@ -429,8 +429,8 @@ export function verifyRegistration(input: RegistrationInput, ctx: RegistrationCo
 
 | ID | 질문 | 확인 방법 | 작업 |
 |---|---|---|---|
-| OQ-01 | 메이커가 쓸 브라우저가 `getPublicKey()`, `getAuthenticatorData()`를 지원하는가? | 실제 브라우저에서 확인 | W0-5 |
+| OQ-01 | 리더가 쓸 브라우저가 `getPublicKey()`, `getAuthenticatorData()`를 지원하는가? | 실제 브라우저에서 확인 | W0-5 |
 | OQ-02 | WSL2에서 Windows 브라우저와 Windows Hello로 `localhost:7710`의 WSL 서비스에 서명할 수 있는가? | 실측 | W0-5 |
 | OQ-03 | 호스트별로 어떤 인증기를 쓰는가? | **결정:** iPhone(기본)과 Android(예비)의 휴대폰 패스키를 하이브리드로 쓴다. PC의 인증기는 등록하지 않는다(본문 5.8절, 계획서 D-20) | - |
-| OQ-04 | 포트 7710과 7700이 메이커 환경의 다른 프로그램과 겹치는가? | 설치 때 점검. 겹치면 설정으로 바꾼다 | W0-5 |
-| OQ-05 | iPhone과 Android에서 RP ID `localhost` 패스키를 하이브리드로 만들고 쓸 수 있는가? | 메이커의 두 휴대폰과 PC 브라우저로 실측. 안 되면 FIDO2 보안 키 2개로 바꾼다 | W0-5 |
+| OQ-04 | 포트 7710과 7700이 리더 환경의 다른 프로그램과 겹치는가? | 설치 때 점검. 겹치면 설정으로 바꾼다 | W0-5 |
+| OQ-05 | iPhone과 Android에서 RP ID `localhost` 패스키를 하이브리드로 만들고 쓸 수 있는가? | 리더의 두 휴대폰과 PC 브라우저로 실측. 안 되면 FIDO2 보안 키 2개로 바꾼다 | W0-5 |

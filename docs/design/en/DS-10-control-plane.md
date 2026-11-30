@@ -14,11 +14,11 @@
 
 ## 1. Conclusion
 
-The control plane is a single process, `fw-core`, running as the Maker user. The source of truth for task state, events, the external work queue (outbox), leases, and approval requests is one SQLite file, `state.db`. `fw-core` is the only writer process (D-01).
+The control plane is a single process, `fw-core`, running as the Leader user. The source of truth for task state, events, the external work queue (outbox), leases, and approval requests is one SQLite file, `state.db`. `fw-core` is the only writer process (D-01).
 
 1. Every state transition does three things in one transaction: a conditional `UPDATE`, an appended event, and an outbox row if needed (§8.3 rule 7).
 2. The 30 allowed transitions are enforced by the `task_transition` table and triggers. Triggers prevent code mistakes; they are not an attacker boundary (§8.3 rule 8).
-3. There are three external channels: `control.sock` (Maker CLI, Console), `agent.sock` (Hooks, Memory MCP, per task), and `proxy.sock` (fully isolated mode; not created in Phase 1).
+3. There are three external channels: `control.sock` (Leader CLI, Console), `agent.sock` (Hooks, Memory MCP, per task), and `proxy.sock` (fully isolated mode; not created in Phase 1).
 4. The HITL Gateway is a module inside `fw-core`. It checks approval proposals, writes approval files, and counts fatigue limits.
 
 ## 2. Context
@@ -61,7 +61,7 @@ Migrations for all tables live in one place, `packages/db`. Owner documents set 
 
 ```mermaid
 flowchart TB
-  subgraph MK["Maker user"]
+  subgraph MK["Leader user"]
     CLI[fw CLI] -->|control.sock| CORE
     CON[Console] -->|control.sock| CORE
     subgraph CORE["fw-core (single process)"]
@@ -89,7 +89,7 @@ flowchart TB
 
 ### 5.1 Process and Single Writer
 
-- `fw-core` is a systemd user service (Linux, WSL2) or LaunchAgent (macOS), running as the Maker user.
+- `fw-core` is a systemd user service (Linux, WSL2) or LaunchAgent (macOS), running as the Leader user.
 - At start it takes `flock(LOCK_EX|LOCK_NB)` on `$FW_DATA/core.lock`. On failure it exits with code 4 (PR 03 "duplicate run refused").
 - The CLI never opens the DB directly. All writes go to `fw-core` through `control.sock`. Read-only queries also use the socket. So does the Console (§17.1 rule 1).
 
@@ -202,8 +202,8 @@ ON CONFLICT(resource) DO UPDATE SET task_id = excluded.task_id, fence = excluded
 
 | Socket | Location | Permissions | Authentication | Methods |
 |---|---|---|---|---|
-| `control.sock` | `$FW_DATA/run/control.sock` | Directory 0700, file 0600 (Maker) | File permissions. Peer UID check with `SO_PEERCRED` (on hosts that support it) | All CLI commands, Console queries |
-| `agent.sock` | `$FW_RUN/tasks/<id>/agent.sock` | Maker:`fw-sock` 0660 | Task token (256 bits; only the hash is in the DB) | `hook.event`, `memory.search` (≤10), `memory.propose`, `checkpoint.put`, `artifact.put` (≤50 MiB), `approval.propose` |
+| `control.sock` | `$FW_DATA/run/control.sock` | Directory 0700, file 0600 (Leader) | File permissions. Peer UID check with `SO_PEERCRED` (on hosts that support it) | All CLI commands, Console queries |
+| `agent.sock` | `$FW_RUN/tasks/<id>/agent.sock` | Leader:`fw-sock` 0660 | Task token (256 bits; only the hash is in the DB) | `hook.event`, `memory.search` (≤10), `memory.propose`, `checkpoint.put`, `artifact.put` (≤50 MiB), `approval.propose` |
 
 - Messages are JSON with a 4-byte length prefix, at most 1 MiB (§5.4.6 rule 2).
 - `agent.sock` limits: `hook.event` 200/s, other methods 10/s each, 20 proposals per task, 8 connections, 30 s idle (§5.4.6 rule 4).
@@ -278,7 +278,7 @@ Commands (§8.6): `fw task create|ready|resume|cancel|stop`, `fw run`, `fw statu
 
 ## 9. Security Considerations
 
-1. `state.db` belongs to the Maker user, so programs under the same user can change it. That is why approval effect and merge decisions are made by the Executor with signatures and its own ledger (§9.5.2 rule 1).
+1. `state.db` belongs to the Leader user, so programs under the same user can change it. That is why approval effect and merge decisions are made by the Executor with signatures and its own ledger (§9.5.2 rule 1).
 2. Triggers stop mistakes, not attacks (§8.3 rule 8). Detection after the fact relies on the daily hash sent outside.
 3. `agent.sock` has no methods for state transitions, approval decisions, or risk changes. Agents only propose.
 4. A task token grants only that task's rights and is revoked when the task ends.

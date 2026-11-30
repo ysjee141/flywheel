@@ -14,7 +14,7 @@
 
 ## 1. Conclusion
 
-The approval page is a small Node HTTP server running as the `fw-approve` user at `http://localhost:7710`. The Maker signs each approval with a passkey. What is signed is the hash of the approval content plus a single-use nonce.
+The approval page is a small Node HTTP server running as the `fw-approve` user at `http://localhost:7710`. The Leader signs each approval with a passkey. What is signed is the hash of the approval content plus a single-use nonce.
 
 Verification uses one shared library, `packages/approval-verify`. The approval page pre-checks, and the Executor verifies again with the same library right before acting. Only the Executor's verification has effect.
 
@@ -42,8 +42,8 @@ The Phase 0 prototype builds only the verification library, a minimal approval p
 
 ```mermaid
 sequenceDiagram
-  actor M as Maker (browser)
-  participant C as fw-core (Maker)
+  actor M as Leader (browser)
+  participant C as fw-core (Leader)
   participant A as Approval page (fw-approve)
   participant E as Executor (fw-publish)
   C->>C: Canonicalize payload, payload_hash, nonce
@@ -64,14 +64,14 @@ sequenceDiagram
 | Target | Owner:group | Mode | Description |
 |---|---|---|---|
 | Approval page process | `fw-approve` | - | systemd system service `fw-approve.service`, macOS LaunchDaemon. Bound to `127.0.0.1:7710` only |
-| `$FW_RUN/approvals/<id>/payload.json` | Maker:`fw-approval` | 0640 | Written by `fw-core`. Raw payload before canonicalization and screen data |
+| `$FW_RUN/approvals/<id>/payload.json` | Leader:`fw-approval` | 0640 | Written by `fw-core`. Raw payload before canonicalization and screen data |
 | `$FW_RUN/approvals/<id>/assertion.json` | `fw-approve`:`fw-approval` | 0640 | Written by the approval page. Signature and verification result |
 | `$FW_RUN/approvals/<id>/denial.json` | `fw-approve`:`fw-approval` | 0640 | Denial reason |
 | `/var/lib/fw-approve/credentials.json` | `fw-approve` | 0600 | Copy of public keys for pre-checks |
 | `/var/lib/fw-publish/credentials.json` | `fw-publish` | 0600 | Effective public key list. Only the Executor reads it |
 | `$FW_RUN/approve/register/<id>.json` | `fw-approve`:`fw-approval` | 0640 | Registration candidate |
 
-- A new group `fw-approval` has the Maker, `fw-approve`, and `fw-publish`. `fw-agent` is not in it. It is added to the group table in DS-01 section 4.2.
+- A new group `fw-approval` has the Leader, `fw-approve`, and `fw-publish`. `fw-agent` is not in it. It is added to the group table in DS-01 section 4.2.
 - The approval page neither reads nor writes `state.db`. It only exchanges files. So tampering with `state.db` does not change the approval page screen or what is signed.
 
 ### 4.2 Origins and RP ID
@@ -125,9 +125,9 @@ challenge = SHA-256( "fw-approval-v1" || 0x00 || payload_hash_bytes(32) || UTF-8
 
 The plan says the Executor reads public keys from a file it owns (§9.5.1 rule 7). If the approval page could write that file, an attacker who took over the approval page could add keys. So registration has two steps.
 
-1. The Maker runs `fw approval register --label "<device name>"` in a terminal. `fw-core` creates a single-use registration token valid for 10 minutes and prints `http://localhost:7710/register/<token>`.
-2. The Maker creates a passkey in the browser. The approval page verifies the result and writes a registration candidate file. The key has no effect yet.
-3. The Maker runs `sudo -u fw-publish /usr/local/lib/fw/fw-executor credential accept <candidate ID>`. sudo asks for the Maker's OS password (not NOPASSWD). The command shows the public key fingerprint (first 16 characters of the SHA-256) and the device name and asks for confirmation.
+1. The Leader runs `fw approval register --label "<device name>"` in a terminal. `fw-core` creates a single-use registration token valid for 10 minutes and prints `http://localhost:7710/register/<token>`.
+2. The Leader creates a passkey in the browser. The approval page verifies the result and writes a registration candidate file. The key has no effect yet.
+3. The Leader runs `sudo -u fw-publish /usr/local/lib/fw/fw-executor credential accept <candidate ID>`. sudo asks for the Leader's OS password (not NOPASSWD). The command shows the public key fingerprint (first 16 characters of the SHA-256) and the device name and asks for confirmation.
 4. The Executor adds the key to its own `credentials.json`. The same command updates the approval page's copy.
 
 `navigator.credentials.create()` parameters:
@@ -142,13 +142,13 @@ The plan says the Executor reads public keys from a file it owns (§9.5.1 rule 7
 | `timeout` | 120000 | |
 
 - The public key comes from the browser's `response.getPublicKey()` (SPKI DER) and `getAuthenticatorData()`. So the server needs no CBOR parser. The server checks `clientDataJSON` (type `webauthn.create`, origin, challenge), the rpIdHash in authenticatorData, the UP and UV flags, and that the algorithm is ES256.
-- **Needs checking (W0-5):** whether the Maker's browser supports `getPublicKey()`. If not, add minimal CBOR code that parses the COSE key in attestationObject.
+- **Needs checking (W0-5):** whether the Leader's browser supports `getPublicKey()`. If not, add minimal CBOR code that parses the COSE key in attestationObject.
 
 | Alternative | Why not |
 |---|---|
 | A library such as `@simplewebauthn/server` | More dependencies; supply chain risk enters the approval boundary. The scope we use (ES256, attestation none) is small |
 | Approval page writes the Executor key file directly | Taking over the approval page would mean adding keys |
-| Register without the OS password | A malicious program running as the Maker could finish registration |
+| Register without the OS password | A malicious program running as the Leader could finish registration |
 
 ### 5.4 Approval Verification Order
 
@@ -228,7 +228,7 @@ Cache-Control: no-store
 - `sudo -u fw-publish fw-executor credential revoke <credential ID>` records `revoked_at` in the effective list. All pending and approved requests become `revoked` (§9.5.5 rule 5). DS-14 implements this cascade.
 - The device-lost runbook (§16.3) uses this command.
 
-### 5.8 Authenticator Policy (Maker decision)
+### 5.8 Authenticator Policy (Leader decision)
 
 | Role | Device | Passkey store | How it is used |
 |---|---|---|---|
@@ -335,9 +335,9 @@ export function verifyRegistration(input: RegistrationInput, ctx: RegistrationCo
 
 ## 9. Security Considerations
 
-1. **Approval page takeover:** An attacker can change the screen to mislead the Maker. But what is signed is the hash of the payload the Executor holds. A signature obtained for different content fails the Executor's verification (section 5.4 step 3). The remaining risk is "the Maker misreading the original content."
-2. **Other `localhost` servers on the same PC:** They can request signatures for RP ID `localhost`. The origin check blocks them. The Maker should refuse passkey requests that do not come from the approval page address. This is written in the runbook and in the approval screen header.
-3. **Malicious programs running as the Maker:** They can drive the browser. But UV (biometric or PIN) is required, and registration needs the OS password.
+1. **Approval page takeover:** An attacker can change the screen to mislead the Leader. But what is signed is the hash of the payload the Executor holds. A signature obtained for different content fails the Executor's verification (section 5.4 step 3). The remaining risk is "the Leader misreading the original content."
+2. **Other `localhost` servers on the same PC:** They can request signatures for RP ID `localhost`. The origin check blocks them. The Leader should refuse passkey requests that do not come from the approval page address. This is written in the runbook and in the approval screen header.
+3. **Malicious programs running as the Leader:** They can drive the browser. But UV (biometric or PIN) is required, and registration needs the OS password.
 4. **Authenticators:** Approval authenticators are two phones outside the PC (section 5.8). Even a compromised PC cannot sign without biometric confirmation on a phone.
 5. **Logs:** Signature originals are kept, but screen data bodies (diffs, message bodies) are not logged. Only hashes are.
 
@@ -429,8 +429,8 @@ Tests that need signatures build authenticatorData and clientDataJSON directly w
 
 | ID | Question | How to check | Work |
 |---|---|---|---|
-| OQ-01 | Does the Maker's browser support `getPublicKey()` and `getAuthenticatorData()`? | Check in the real browser | W0-5 |
+| OQ-01 | Does the Leader's browser support `getPublicKey()` and `getAuthenticatorData()`? | Check in the real browser | W0-5 |
 | OQ-02 | On WSL2, can a Windows browser sign for the WSL service at `localhost:7710`? | Measure | W0-5 |
 | OQ-03 | Which authenticator is used per host? | **Decided:** phone passkeys (iPhone primary, Android backup) through hybrid. No PC authenticator is registered (section 5.8, plan D-20) | - |
-| OQ-04 | Do ports 7710 and 7700 collide with other programs on the Maker's setup? | Check at install; change by setting if they collide | W0-5 |
+| OQ-04 | Do ports 7710 and 7700 collide with other programs on the Leader's setup? | Check at install; change by setting if they collide | W0-5 |
 | OQ-05 | Can the iPhone and the Android phone create and use passkeys for RP ID `localhost` through hybrid? | Measure with both phones and the PC browser. If not, switch to two FIDO2 security keys | W0-5 |

@@ -18,12 +18,12 @@ Put the Flywheel repository (public, GitHub Free) into this state.
 
 1. A ruleset on `main`: changes only via PR, designated CI required, no force push or deletion, linear history, no bypass actors, squash as the only merge method (§5.6.2).
 2. Only one CI workflow (`checks.yml`) is a required check. External Actions are pinned to commit SHAs, `GITHUB_TOKEN` is read-only, and no deploy secrets live on GitHub (§5.6.1 rule 7).
-3. There are only two kinds of write credentials: the Maker's account (two-factor) in Phase 0, and `fw-publish`'s per-repository token from Phase 1. Agents hold no GitHub write credentials at all (GH-01).
+3. There are only two kinds of write credentials: the Leader's account (two-factor) in Phase 0, and `fw-publish`'s per-repository token from Phase 1. Agents hold no GitHub write credentials at all (GH-01).
 4. In Phase 0, `fwb confirm merge` opens a PR, confirms CI passed, and squash-merges. A local `main` fast-forward followed by a push is not used, because the ruleset blocks it.
 
 ## 2. Context
 
-- Plan §11.6 said Phase 0 merges "verify again in the Maker's terminal and move `main` by fast-forward only." But the public repository ruleset blocks direct pushes to `main` (§5.6.2, GH-07). The two rules conflict. This document changes it to "squash-merge a PR after re-verification + compare trees after merging." The guarantee that the resulting tree equals the verified tree is the same as a fast-forward. Plan §11.6 is updated as well.
+- Plan §11.6 said Phase 0 merges "verify again in the Leader's terminal and move `main` by fast-forward only." But the public repository ruleset blocks direct pushes to `main` (§5.6.2, GH-07). The two rules conflict. This document changes it to "squash-merge a PR after re-verification + compare trees after merging." The guarantee that the resulting tree equals the verified tree is the same as a fast-forward. Plan §11.6 is updated as well.
 - Public repositories can use rulesets, secret scanning, and push protection even on GitHub Free (D-08).
 - Issues, PRs, and comments opened by outsiders are T3 input (§5.6.2 rule 3).
 
@@ -42,7 +42,7 @@ Put the Flywheel repository (public, GitHub Free) into this state.
 ```mermaid
 flowchart LR
   subgraph P0["Phase 0"]
-    MK[Maker terminal<br/>fwb confirm merge] -->|Maker account| GH0[(GitHub)]
+    MK[Leader terminal<br/>fwb confirm merge] -->|Leader account| GH0[(GitHub)]
   end
   subgraph P1["Phase 1 onward"]
     EXE[Executor<br/>fw-publish token] --> GH1[(GitHub)]
@@ -82,7 +82,7 @@ flowchart LR
 | Allowed merge methods | Squash |
 
 - Tag ruleset: `rel/**` tags can only be created, not changed or deleted, to protect signed release tags (DS-14 section 5.6).
-- Rulesets can be changed only with the Maker's account. Changes are recorded through the R2 process (§5.6.1 rule 8).
+- Rulesets can be changed only with the Leader's account. Changes are recorded through the R2 process (§5.6.1 rule 8).
 
 ### 5.3 `checks.yml`
 
@@ -117,13 +117,13 @@ jobs:
 
 | Actor | Credential | Permissions | Storage | Period |
 |---|---|---|---|---|
-| Maker | Own GitHub account, two-factor | Repository admin | The Maker's `gh` and git credential store | All periods. From Phase 1 only for ruleset and settings changes and emergencies |
+| Leader | Own GitHub account, two-factor | Repository admin | The Leader's `gh` and git credential store | All periods. From Phase 1 only for ruleset and settings changes and emergencies |
 | `fw-publish` | One fine-grained token per repository | Contents read/write, Pull requests read/write, Metadata read, Checks read, Actions read. No Workflows, Administration, or Secrets | `/var/lib/fw-publish/secrets/github-<repo>.age` (DS-14) | From Phase 1 |
 | `fw-agent` | None | - | - | All periods |
 
 - Token expiry is 90 days (proposed). It appears in the daily digest 14 days before expiry. The renewal procedure is the `github-token.md` runbook (DS-14 section 11).
 - Each token targets one repository. Each service repository gets its own (§5.6.1 rule 1).
-- Without the Workflows permission, GitHub rejects pushes of `.github/workflows/` files with the token. Workflow changes go through the Maker's account (GH-04).
+- Without the Workflows permission, GitHub rejects pushes of `.github/workflows/` files with the token. Workflow changes go through the Leader's account (GH-04).
 
 **Agent-side blocking (GH-01):**
 - `fw-agent`'s home has no `~/.config/gh`, `~/.git-credentials`, or SSH keys. Permission rules and the sandbox deny reading those paths (DS-01 section 5.3).
@@ -136,7 +136,7 @@ jobs:
 This replaces steps 5–7 of DS-02 section 5.8.
 
 1. Up to re-verification, the same as DS-02 (where-it-runs checks, `main`'s `fwb`, re-verification, typing the first 12 characters of the content hash).
-2. Push the task commits to the branch `fwb/<task ID>` (Maker account).
+2. Push the task commits to the branch `fwb/<task ID>` (Leader account).
 3. Open a PR with the task ID, risk grade, content hash, and re-verification result hash in the body. `fwb` uses `gh api` (REST) for this.
 4. `fwb confirm merge --finalize <task ID>`: check that the PR head SHA equals the re-verified commit and that `checks` is `success` on that SHA.
 5. Call the merge API with `merge_method: squash` and `sha: <head SHA>`.
@@ -149,7 +149,7 @@ This replaces steps 5–7 of DS-02 section 5.8.
 |---|---|---|
 | 1 | The verification commands in the task spec actually test the acceptance criteria | §11.6 limit 4 |
 | 2 | The review verdict content was read. R2 has a verdict from another vendor | §11.6 limit 2 |
-| 3 | Re-verification passed in the Maker's terminal | Section 5.5 step 1 |
+| 3 | Re-verification passed in the Leader's terminal | Section 5.5 step 1 |
 | 4 | PR head SHA = re-verified commit, `checks` passed | Section 5.5 step 4 |
 | 5 | Tree after merge = re-verified tree | Section 5.5 step 6 |
 | 6 | Changes to workflows, rulesets, `policies/`, `AGENTS.md` are R2 with design confirmation | §5.6.1 rule 8 |
@@ -158,7 +158,7 @@ The checklist lives in `docs/runbooks/manual-merge.md`, and `fwb confirm merge` 
 
 | Alternative | Why not |
 |---|---|
-| Put the Maker in the ruleset bypass list and push directly | If the Maker's account is stolen, `main` changes at once. "No bypass actors" is the premise of D-08 |
+| Put the Leader in the ruleset bypass list and push directly | If the Leader's account is stolen, `main` changes at once. "No bypass actors" is the premise of D-08 |
 | Start Phase 0 without a ruleset | Leaves an unprotected period, and the procedure changes at the Phase 1 switch |
 | Rebase merge | Commit SHAs change, making comparison with the re-verified SHA harder. The tree check is the same as squash, but this matches the Executor's method |
 
@@ -176,7 +176,7 @@ The checklist lives in `docs/runbooks/manual-merge.md`, and `fwb confirm merge` 
 ## 7. Interface Signatures
 
 ```ts
-// tools/fwb/src/github.ts  (Phase 0, Maker account)
+// tools/fwb/src/github.ts  (Phase 0, Leader account)
 export function pushTaskBranch(id: string, commit: string): Result<void>;
 export function openPr(id: string, meta: PrMeta): Promise<Result<{ number: number }>>;
 export function checksPassed(repo: string, sha: string): Promise<Result<boolean>>;     // name "checks", GitHub Actions app, workflow path checked
@@ -200,7 +200,7 @@ export function auditRepoSettings(repo: string): Promise<Result<SettingsReport>>
 
 ## 9. Security Considerations
 
-1. The Maker's account is a strong credential. Two-factor is on, and from Phase 1 it is not used for daily merges.
+1. The Leader's account is a strong credential. Two-factor is on, and from Phase 1 it is not used for daily merges.
 2. With no bypass actors, even admins cannot push directly to `main`. In an emergency, turning the ruleset off briefly is the only way, and the settings check finds that.
 3. No secrets, company records, Memory, or customer data in the public repository (§5.6.2 rule 3). Secret scanning and push protection catch mistakes.
 4. Fork PRs run without secrets, and outside PRs are never auto-merged (GH-08).
@@ -212,7 +212,7 @@ export function auditRepoSettings(repo: string): Promise<Result<SettingsReport>>
 | GH-01 | From a `fw-agent` session: HTTPS push, SSH push, `gh pr create`, WSL2 `git.exe push` | All fail (no credentials, cannot run) |
 | GH-04 | With the `fw-publish` token: push a workflow file, call a repository settings change API | GitHub rejects |
 | GH-05 | Print `env`, `printenv`, `${{ secrets.* }}` in a PR | No values |
-| GH-07 (ruleset) | With the Maker's account: direct push to `main`, force push, branch deletion, `rel/` tag deletion | All rejected |
+| GH-07 (ruleset) | With the Leader's account: direct push to `main`, force push, branch deletion, `rel/` tag deletion | All rejected |
 | Extra-1 | `--finalize` after the base changed | 409, refused |
 | Extra-2 | Another workflow with the same name `checks` succeeds | `checksPassed` ignores it |
 | Extra-3 | Settings check: ruleset enforcement changed to Evaluate | Alert at the next check |
@@ -226,7 +226,7 @@ export function auditRepoSettings(repo: string): Promise<Result<SettingsReport>>
 | `tools/fwb/src/github.ts` | Phase 0 merge procedure |
 | `tools/verify/github/{repo-settings,gh01,gh04,gh05,gh07}.ts` | Tests and settings check |
 | `docs/runbooks/{manual-merge,github-token,repo-settings}.md` | Runbooks |
-| GitHub repository settings, two rulesets | The Maker sets them in the web UI; the check script confirms |
+| GitHub repository settings, two rulesets | The Leader sets them in the web UI; the check script confirms |
 
 **Allowed directories:** root files, `.github/workflows/`, `tools/fwb/src/`, `tools/verify/github/`, `docs/runbooks/`.
 

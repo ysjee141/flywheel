@@ -22,7 +22,7 @@
 
 ## 2. 맥락
 
-- 메이커도 같은 구독 한도를 쓴다. 그래서 80%에서 루프를 멈추고 남은 20%는 메이커 직접 사용 몫이다(§8.9).
+- 리더도 같은 구독 한도를 쓴다. 그래서 80%에서 루프를 멈추고 남은 20%는 리더 직접 사용 몫이다(§8.9).
 - 여러 세션의 값이 섞이면 오래된 값이 새 값을 덮어쓴 일이 있었다(93% → 81%, §8.9 규칙 3). 그래서 창 안 최댓값을 쓴다(R-16).
 - Pro 요금제에서 Claude Code의 Opus 사용 몫은 문서에 없다(§8.11.1 규칙 3). Phase 1에서 재고, 요금제 변경은 제안만 한다(Q-18).
 
@@ -59,7 +59,7 @@ flowchart LR
 |---|---|---|
 | A. 상태 줄 | Claude Code는 상태 줄 명령에 `rate_limits.five_hour`, `rate_limits.seven_day`(`used_percentage`, `resets_at`)가 든 JSON을 준다. 첫 응답 뒤, 구독 요금제에서만 나온다(§8.9 규칙 3). 인라인 설정의 `statusLine`에 `fw-usage-tap`을 등록한다. 이 명령은 받은 JSON에서 두 값만 골라 `$FW_RUN/usage/<세션 ID>.json`에 쓴다 | 문서 확인됨 |
 | B. 스트림 이벤트 | `stream-json`에 한도 관련 이벤트가 있으면 DS-12가 `rate_limit` 표준 이벤트로 넘긴다 | 확인 필요(DS-12 OQ-01) |
-| C. 메이커 세션 | 메이커의 대화형 Claude Code 설정에도 `fw-usage-tap`을 선택적으로 등록한다. 메이커 사용분을 함께 볼 수 있다 | 선택 |
+| C. 리더 세션 | 리더의 대화형 Claude Code 설정에도 `fw-usage-tap`을 선택적으로 등록한다. 리더 사용분을 함께 볼 수 있다 | 선택 |
 
 - **확인 필요(OQ-01):** `-p` 비대화형 실행에서 상태 줄 명령이 호출되는가. 호출되지 않으면 B가 주 경로이고, B도 없으면 C와 "실행 중 세션 없음 → 마지막 값 유지" 규칙으로 버틴다. 이 경우 10분 신선도 규칙 때문에 루프가 자주 멈출 수 있다. 측정 뒤 규칙을 조정한다.
 - `fw-usage-tap`은 단일 빌드 파일이고 정책 배포본에 들어간다(DS-03과 같은 위치). 네트워크를 쓰지 않는다.
@@ -82,7 +82,7 @@ flowchart LR
 |---|---|---|
 | < 60% | `open` | - |
 | 60~79% | `open` | 창마다 1회 알림 |
-| 80~94% | `no_new_loop` — 새 루프 작업 금지, 판단 작업과 메이커 요청 작업은 허용 | 알림 |
+| 80~94% | `no_new_loop` — 새 루프 작업 금지, 판단 작업과 리더 요청 작업은 허용 | 알림 |
 | 95~99% | `no_new_tasks` — 실행 중 작업만 마무리 | 계획 `stopped(usage_95)`(DS-11) |
 | ≥ 100% | `reject` — 호출 거부, 실행 중 작업도 `blocked` | 즉시 알림 |
 | `stale` | `no_new_tasks` | 하루 요약에 관측 경로 점검 |
@@ -141,7 +141,7 @@ Dreaming의 기회 실행(§10.4)이 쓴다. Phase 1에는 함수와 시험만 �
 
 | 표 | 필드 |
 |---|---|
-| `usage_observation` | `id`, `source`(statusline·stream·maker), `session_id`, `window`(five_hour·seven_day), `used_percentage`(0~100 정수), `resets_at`, `observed_at` |
+| `usage_observation` | `id`, `source`(statusline·stream·leader), `session_id`, `window`(five_hour·seven_day), `used_percentage`(0~100 정수), `resets_at`, `observed_at` |
 | `token_usage` | `id`, `task_id`, `run_id`, `model_tier`, `model_id`, `input`, `output`, `cache_read`, `cache_write`, `at` |
 | `usage_alert` | `window`, `resets_at`, `level`(60·80·95·100), `sent_at` — 창마다 단계별 1회 |
 | `budget_entry` | 부록 D.2. API 모드 전까지 쓰지 않는다 |
@@ -222,7 +222,7 @@ export function main(stdin: Readable, outDir: string): Promise<0>;              
 
 ## 14. 결과
 
-- **얻는 것:** 메이커 몫 20%를 지키면서 남는 한도에서 루프를 돌린다. 모델별 사용과 작업당 토큰이 보인다.
+- **얻는 것:** 리더 몫 20%를 지키면서 남는 한도에서 루프를 돌린다. 모델별 사용과 작업당 토큰이 보인다.
 - **대가:** 관측 경로가 Claude Code 내부 동작(상태 줄, 스트림)에 기대므로 버전마다 다시 확인해야 한다.
 - **다시 검토할 조건:** API 모드를 도입할 때(달러 원장 사용), 관측 경로가 바뀔 때.
 

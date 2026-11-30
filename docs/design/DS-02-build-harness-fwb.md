@@ -14,19 +14,19 @@
 
 ## 1. 결론
 
-`fwb`는 Phase 0~1 동안 Flywheel 자신을 만드는 얇은 CLI다. 순서와 증거를 검사한다. AI가 생각하고 쓰고, 메이커가 결정한다. 보안 경계가 아니다(§11.6).
+`fwb`는 Phase 0~1 동안 Flywheel 자신을 만드는 얇은 CLI다. 순서와 증거를 검사한다. AI가 생각하고 쓰고, 리더가 결정한다. 보안 경계가 아니다(§11.6).
 
 1. 작업은 7단계(분석, 설계, 구현, 검증, 리뷰, 병합, 회고)를 순서대로만 지난다. 단계마다 산출물이 있어야 다음으로 간다.
 2. 검증과 리뷰는 커밋 내용 해시에 묶인다. 내용이 바뀌면 둘 다 무효다.
-3. 병합 확인(`fwb confirm merge`)은 메이커 터미널에서 `main`의 `fwb`로만 한다. 검증을 다시 하고, PR을 열어 CI 통과를 확인한 뒤 squash 병합한다. 병합 뒤 `main`의 트리가 재검증한 트리와 같은지 확인한다(DS-06 본문 5.5절).
+3. 병합 확인(`fwb confirm merge`)은 리더 터미널에서 `main`의 `fwb`로만 한다. 검증을 다시 하고, PR을 열어 CI 통과를 확인한 뒤 squash 병합한다. 병합 뒤 `main`의 트리가 재검증한 트리와 같은지 확인한다(DS-06 본문 5.5절).
 4. 작업 기록은 `work/<작업 ID>/`의 파일과 해시 사슬이다. Phase 1 게이트 뒤에는 같은 형식을 코어(`state.db`)가 넘겨받는다.
 
 ## 2. 맥락
 
 - Platform의 게이트(상태 머신, Executor, 교차 리뷰)는 Phase 1에서 생긴다. 그 전에도 같은 절차와 증거가 필요하다(D-11).
 - Phase 0~1은 사람이 지켜보는 세션으로 개발한다. 자율 실행은 하지 않는다(§11.6 부트스트랩 1).
-- 같은 OS 사용자의 AI는 기록과 해시를 함께 위조할 수 있다. 그래서 `fwb`는 위조 방지가 아니라 실수 방지와 건너뛰기 탐지가 목적이다. 위조 대응은 메이커 터미널의 재검증이다.
-- DS-01의 `fw-agent` 실행 환경이 완성되기 전(W0-2 이전)에는 AI 세션을 메이커 사용자로 실행한다. 이때는 메이커가 세션을 지켜보는 것이 유일한 통제다. W0-2가 끝나면 AI 세션은 `fw-agent`의 작업 clone에서 돈다.
+- 같은 OS 사용자의 AI는 기록과 해시를 함께 위조할 수 있다. 그래서 `fwb`는 위조 방지가 아니라 실수 방지와 건너뛰기 탐지가 목적이다. 위조 대응은 리더 터미널의 재검증이다.
+- DS-01의 `fw-agent` 실행 환경이 완성되기 전(W0-2 이전)에는 AI 세션을 리더 사용자로 실행한다. 이때는 리더가 세션을 지켜보는 것이 유일한 통제다. W0-2가 끝나면 AI 세션은 `fw-agent`의 작업 clone에서 돈다.
 
 ## 3. 범위
 
@@ -73,10 +73,10 @@ stateDiagram-v2
 
 | 시기 | AI 세션 | 작업 위치 | `fwb` 실행 |
 |---|---|---|---|
-| W0-2 이전 | 메이커 사용자, 대화형 | 메이커 checkout의 작업 브랜치 | 메이커 |
-| W0-2 이후 | `fw-agent`, 대화형(메이커가 지켜봄) | `fw-agent`의 작업 clone | AI 세션 안의 `fwb`(기록), 메이커 터미널의 `fwb`(확인) |
+| W0-2 이전 | 리더 사용자, 대화형 | 리더 checkout의 작업 브랜치 | 리더 |
+| W0-2 이후 | `fw-agent`, 대화형(리더가 지켜봄) | `fw-agent`의 작업 clone | AI 세션 안의 `fwb`(기록), 리더 터미널의 `fwb`(확인) |
 
-W0-2 이후 결과는 git 번들로 가져온다(본문 5.6절). 메이커 사용자는 작업 clone 안에서 `git`을 실행하지 않는다(D-13).
+W0-2 이후 결과는 git 번들로 가져온다(본문 5.6절). 리더 사용자는 작업 clone 안에서 `git`을 실행하지 않는다(D-13).
 
 ## 5. 결정과 대안
 
@@ -88,10 +88,10 @@ W0-2 이후 결과는 git 번들로 가져온다(본문 5.6절). 메이커 사�
 | `fwb spec check` | 분석·설계 | `task.yaml`을 부록 D.1 스키마로 검사. 선행 작업, ID 형식, 위험 등급 검사(BH-10) |
 | `fwb advance` | 모든 단계 | 현재 단계의 산출물을 검사하고 다음 단계로 간다 |
 | `fwb back --to design|build --reason <사유>` | 검증·리뷰 | 되돌리기. 횟수를 센다 |
-| `fwb confirm design` | 설계 | 메이커만. 설계서와 작업 명세의 해시를 함께 묶어 확인 기록 |
+| `fwb confirm design` | 설계 | 리더만. 설계서와 작업 명세의 해시를 함께 묶어 확인 기록 |
 | `fwb verify` | 검증 | 본문 5.5절. `verify.json` 생성 |
 | `fwb review [--context <경로>…]` | 리뷰 | 본문 5.7절. `review.json` 생성 |
-| `fwb confirm merge` | 병합 | 메이커만. 본문 5.8절 |
+| `fwb confirm merge` | 병합 | 리더만. 본문 5.8절 |
 | `fwb retro` | 회고 | `retro.md` 양식 생성, 개선 후보를 피드백 대장으로 옮김 |
 | `fwb cancel --reason <사유>` | 아무 단계 | 취소. 기록은 남긴다 |
 | `fwb status [<ID>]`, `fwb log <ID>` | - | 조회 |
@@ -109,7 +109,7 @@ work/
     ├── task.yaml             # 작업 명세 (부록 D.1)
     ├── analysis.md
     ├── design.md
-    ├── confirm-design.json   # 메이커 확인 (R2·설계 변경)
+    ├── confirm-design.json   # 리더 확인 (R2·설계 변경)
     ├── verify.json
     ├── review/               # 리뷰 입력 폴더의 목록과 해시만 (원본은 임시 폴더)
     ├── review.json           # 리뷰 판정 묶음 (부록 D.4 형식의 배열)
@@ -124,7 +124,7 @@ work/
 `chain.jsonl`의 한 줄:
 
 ```json
-{ "seq": 7, "at": 1795000000000, "actor": "agent|maker",
+{ "seq": 7, "at": 1795000000000, "actor": "agent|leader",
   "stage": "verify", "action": "advance",
   "files": { "verify.json": "<sha256>" }, "content_hash": "<sha256>",
   "prev": "<이전 줄의 hash>", "hash": "<sha256(이 줄에서 hash를 뺀 정규화 JSON)>" }
@@ -140,7 +140,7 @@ content_hash = SHA-256( 정렬된 각 줄 "<mode> <path> <blob-sha>\n" 의 연�
 대상: HEAD 트리의 모든 파일 중 경로가 "work/"로 시작하지 않는 것
 ```
 
-- `git ls-tree -r HEAD`로 목록을 얻는다. 이 명령은 메이커 checkout 또는 `fwb`의 검증용 임시 clone에서만 실행한다. `fw-agent` 작업 clone에서는 AI 세션 안의 `fwb`가 실행한다(같은 사용자 영역이므로 D-13 위반이 아니다).
+- `git ls-tree -r HEAD`로 목록을 얻는다. 이 명령은 리더 checkout 또는 `fwb`의 검증용 임시 clone에서만 실행한다. `fw-agent` 작업 clone에서는 AI 세션 안의 `fwb`가 실행한다(같은 사용자 영역이므로 D-13 위반이 아니다).
 - 커밋되지 않은 변경이 있으면 `advance`, `verify`, `review`를 거부한다(BH-02).
 
 ### 5.4 구현 단계의 검사 (BH-01~04)
@@ -168,21 +168,21 @@ content_hash = SHA-256( 정렬된 각 줄 "<mode> <path> <blob-sha>\n" 의 연�
   "ok": true, "at": 1795000000000 }
 ```
 
-- 검증은 메이커 사용자가 bwrap 안에서 실행한다. 시험 코드는 비신뢰 코드이므로 네트워크·홈이 없는 bwrap이 이 단계의 경계다. Phase 1부터는 DS-12가 `fw-agent` 사용자로 검증을 실행한다.
+- 검증은 리더 사용자가 bwrap 안에서 실행한다. 시험 코드는 비신뢰 코드이므로 네트워크·홈이 없는 bwrap이 이 단계의 경계다. Phase 1부터는 DS-12가 `fw-agent` 사용자로 검증을 실행한다.
 - 초기판(W0-6)은 bwrap을 직접 부른다. W0-9 뒤에는 DS-01의 `packages/sandbox`로 바꾼다. macOS에서는 W0-9 전까지 Docker 백엔드를 쓴다.
 - 검증 안에서 홈, 환경 변수 카나리, 네트워크가 보이지 않는지, git Hook이 실행되지 않는지 확인하는 자체 점검 명령을 첫 명령으로 넣는다(BH-12).
 
 | 대안 | 채택하지 않은 이유 |
 |---|---|
 | 작업 clone에서 바로 시험 | 저장소 설정과 Hook이 호스트 명령을 실행할 수 있다(D-13). 커밋되지 않은 파일이 결과에 섞인다 |
-| CI(GitHub Actions)에 맡기기 | Phase 0에는 병합 게이트가 없다. 로컬 재검증이 메이커 확인의 근거여야 한다 |
+| CI(GitHub Actions)에 맡기기 | Phase 0에는 병합 게이트가 없다. 로컬 재검증이 리더 확인의 근거여야 한다 |
 
 ### 5.6 결과 가져오기 (W0-2 이후)
 
 1. AI 세션 안에서 `fwb`가 `git bundle create out/<ID>.bundle <기준 SHA>..HEAD`를 만든다.
-2. 메이커 터미널의 `fwb confirm merge`가 번들을 읽는다. `git bundle verify`로 기준 커밋을 확인하고, `refs/fwb/<ID>`로만 가져온다(`git fetch <번들> HEAD:refs/fwb/<ID>`).
+2. 리더 터미널의 `fwb confirm merge`가 번들을 읽는다. `git bundle verify`로 기준 커밋을 확인하고, `refs/fwb/<ID>`로만 가져온다(`git fetch <번들> HEAD:refs/fwb/<ID>`).
 3. 이 단계는 저장소 설정을 읽지 않는 옵션(`-c core.hooksPath=/dev/null -c core.fsmonitor=false`)으로 실행한다. 번들 가져오기는 원격 저장소의 Hook을 실행하지 않는다.
-4. 가져온 커밋으로 본문 5.5절의 검증을 메이커 쪽에서 다시 한다.
+4. 가져온 커밋으로 본문 5.5절의 검증을 리더 쪽에서 다시 한다.
 
 Phase 1의 패치 가져오기(DS-12, §5.5.3)는 이 절차를 대체한다.
 
@@ -202,18 +202,18 @@ Phase 1의 패치 가져오기(DS-12, §5.5.3)는 이 절차를 대체한다.
    - 표준 입력이 터미널이 아니다(`!process.stdin.isTTY`).
    - Claude Code가 만든 환경 변수(`CLAUDECODE` 등)가 있다. **확인 필요(W0-6):** 고정 버전이 Bash 도구 환경에 넣는 변수 이름.
    - 실행 사용자가 `fw-agent`다.
-2. **`main`의 `fwb`:** 확인은 메이커 checkout의 `main` 브랜치에 있는 `fwb`로만 한다. 작업 브랜치가 `fwb`를 바꿨더라도 그 코드는 확인에 쓰이지 않는다(BH-06). `fwb`는 자기 파일 경로가 `main` 작업 트리의 `tools/fwb/dist/fwb.js`인지, 그 내용이 `main`의 blob과 같은지 확인한다.
-3. **재검증:** 본문 5.5절의 검증을 메이커 쪽에서 다시 실행한다. `verify.json`의 결과를 믿지 않는다(BH-07).
-4. **메이커 확인 입력:** 화면에 작업 제목, 위험 등급, 바뀐 파일 수, 내용 해시의 앞 12자, 리뷰 요약을 보인다. 메이커가 내용 해시 앞 12자를 직접 입력해야 진행한다.
+2. **`main`의 `fwb`:** 확인은 리더 checkout의 `main` 브랜치에 있는 `fwb`로만 한다. 작업 브랜치가 `fwb`를 바꿨더라도 그 코드는 확인에 쓰이지 않는다(BH-06). `fwb`는 자기 파일 경로가 `main` 작업 트리의 `tools/fwb/dist/fwb.js`인지, 그 내용이 `main`의 blob과 같은지 확인한다.
+3. **재검증:** 본문 5.5절의 검증을 리더 쪽에서 다시 실행한다. `verify.json`의 결과를 믿지 않는다(BH-07).
+4. **리더 확인 입력:** 화면에 작업 제목, 위험 등급, 바뀐 파일 수, 내용 해시의 앞 12자, 리뷰 요약을 보인다. 리더가 내용 해시 앞 12자를 직접 입력해야 진행한다.
 5. **PR과 병합:** 작업 브랜치를 푸시하고 PR을 연다. `fwb confirm merge --finalize <ID>`가 PR 머리 SHA = 재검증 커밋, `checks` 통과를 확인하고 squash 병합한다. 기준이 바뀌었으면 거부하고 다시 검증한다. 세부 절차와 수동 병합 확인표는 DS-06 본문 5.5절이다. `main` ruleset이 직접 푸시를 막으므로 로컬 fast-forward 뒤 푸시는 쓰지 않는다.
 6. 병합 뒤 원격 `main`의 트리가 재검증한 트리와 같은지 확인한다.
 7. `confirm-merge.json`에 확인자, 시각, 내용 해시, 재검증 결과 해시, PR 번호, 병합 SHA를 쓰고 사슬에 더한다.
 
 ### 5.9 실험 모드
 
-- `fwb new --experiment`로 만든다. 단계는 가설 → 시험 → 메이커 판정 → 회고다(§11.6 규칙 3).
+- `fwb new --experiment`로 만든다. 단계는 가설 → 시험 → 리더 판정 → 회고다(§11.6 규칙 3).
 - 가설 파일(`hypothesis.md`)에 통과 조건이 있어야 시험 단계로 간다. 시험 단계 뒤에는 가설 파일을 바꿀 수 없다.
-- 메이커 판정은 `fwb confirm verdict --pass|--fail`이다. 판정 없이 회고로 가지 못한다(BH-11).
+- 리더 판정은 `fwb confirm verdict --pass|--fail`이다. 판정 없이 회고로 가지 못한다(BH-11).
 - 실험의 코드는 병합하지 않는다. 결과를 반영하려면 일반 작업을 새로 만든다.
 
 ### 5.10 피드백 대장 (Phase 0~1, W0-8)
@@ -298,10 +298,10 @@ export function buildReviewInput(task: TaskRecord, contextPaths: string[]): Resu
 
 ## 9. 보안 고려
 
-1. `fwb`는 보안 경계가 아니다. AI는 기록, 해시, 판정 파일을 위조할 수 있다(§11.6 한계 1·2). 효력 있는 통제는 세 가지다: 메이커가 세션을 지켜보는 것, 메이커 터미널의 재검증, 메이커가 리뷰 내용을 읽는 것.
-2. 메이커 쪽 `git` 호출은 언제나 Hook과 fsmonitor를 끈다. 작업 브랜치가 `.gitattributes`나 필터 설정을 바꿔도 메이커 쪽에서 실행되지 않도록 `-c filter.*` 설정을 비운 상태로 clone한다. **확인 필요(W0-7):** 필터·diff 드라이버가 실행되지 않는 옵션 조합.
-3. 검증 명령은 메이커가 작업 명세에서 확인한다. 약한 명령은 약한 증거다(§11.6 한계 4).
-4. Codex 인증 파일은 래퍼 안에서 읽을 수 있다. 판정에서 인증 값이 보이면 버린다. 메이커가 받아들인 위험이다(D-14).
+1. `fwb`는 보안 경계가 아니다. AI는 기록, 해시, 판정 파일을 위조할 수 있다(§11.6 한계 1·2). 효력 있는 통제는 세 가지다: 리더가 세션을 지켜보는 것, 리더 터미널의 재검증, 리더가 리뷰 내용을 읽는 것.
+2. 리더 쪽 `git` 호출은 언제나 Hook과 fsmonitor를 끈다. 작업 브랜치가 `.gitattributes`나 필터 설정을 바꿔도 리더 쪽에서 실행되지 않도록 `-c filter.*` 설정을 비운 상태로 clone한다. **확인 필요(W0-7):** 필터·diff 드라이버가 실행되지 않는 옵션 조합.
+3. 검증 명령은 리더가 작업 명세에서 확인한다. 약한 명령은 약한 증거다(§11.6 한계 4).
+4. Codex 인증 파일은 래퍼 안에서 읽을 수 있다. 판정에서 인증 값이 보이면 버린다. 리더가 받아들인 위험이다(D-14).
 
 ## 10. 시험 사례
 
@@ -347,7 +347,7 @@ export function buildReviewInput(task: TaskRecord, contextPaths: string[]): Resu
 | `tools/fwb/schema/task.schema.json` | `task.yaml` 스키마 | - |
 | `tools/fwb/test/*.test.ts` | BH-01~17, 추가 사례 | - |
 | `tools/fwb/build.mjs` | 단일 파일 빌드(`tools/fwb/dist/fwb.js`) | - |
-| `docs/runbooks/fwb.md` | 메이커 사용 안내 | - |
+| `docs/runbooks/fwb.md` | 리더 사용 안내 | - |
 
 **허용 디렉터리:** `tools/fwb/`, `docs/runbooks/`, `work/`.
 
@@ -369,9 +369,9 @@ export function buildReviewInput(task: TaskRecord, contextPaths: string[]): Resu
 
 ## 13. 하지 말 것
 
-1. `fwb`를 보안 경계로 설명하거나, `fwb` 기록만으로 병합을 허용하지 않는다. 메이커 재검증이 근거다.
+1. `fwb`를 보안 경계로 설명하거나, `fwb` 기록만으로 병합을 허용하지 않는다. 리더 재검증이 근거다.
 2. 작업 브랜치의 `fwb`로 확인하지 않는다.
-3. 메이커 쪽 `git`을 Hook·fsmonitor를 켠 채 실행하지 않는다.
+3. 리더 쪽 `git`을 Hook·fsmonitor를 켠 채 실행하지 않는다.
 4. R3 작업, 배포, 외부 발송을 `fwb`로 하지 않는다.
 5. 검증 결과 파일(`verify.json`)이나 리뷰 판정을 재검증 없이 믿지 않는다.
 6. `work/`를 내용 해시에 넣지 않는다. 검증 명령이 `work/`를 읽게 두지 않는다.
@@ -379,7 +379,7 @@ export function buildReviewInput(task: TaskRecord, contextPaths: string[]): Resu
 ## 14. 결과
 
 - **얻는 것:** Phase 1 게이트 전에도 같은 순서, 증거, 리뷰가 남는다. 기록 형식이 Phase 1의 상태 머신과 이어지므로 이력이 끊기지 않는다.
-- **대가:** 작업마다 단계 명령과 메이커 확인이 필요하다. 절차 시간이 구현 시간보다 길어질 수 있다. 그 경우 §11.6 부트스트랩 5의 재검토 조건에 해당한다.
+- **대가:** 작업마다 단계 명령과 리더 확인이 필요하다. 절차 시간이 구현 시간보다 길어질 수 있다. 그 경우 §11.6 부트스트랩 5의 재검토 조건에 해당한다.
 - **다시 검토할 조건:** Phase 0이 끝날 때, Platform 게이트로 옮길 때, 절차 시간이 구현 시간을 넘을 때(D-11).
 
 ## 15. 열린 질문
@@ -387,6 +387,6 @@ export function buildReviewInput(task: TaskRecord, contextPaths: string[]): Resu
 | ID | 질문 | 확인 방법 | 작업 |
 |---|---|---|---|
 | OQ-01 | Claude Code가 Bash 도구 환경에 넣는 식별 변수 이름은 무엇인가? | 고정 버전에서 `env` 확인 | W0-6 |
-| OQ-02 | 메이커 쪽 clone과 diff에서 필터·diff 드라이버를 확실히 끄는 `git` 옵션 조합은? | 악성 `.gitattributes` 시험 | W0-7 |
+| OQ-02 | 리더 쪽 clone과 diff에서 필터·diff 드라이버를 확실히 끄는 `git` 옵션 조합은? | 악성 `.gitattributes` 시험 | W0-7 |
 | OQ-03 | 검증용 의존성 캐시를 잠금 파일 기준으로 미리 채우는 방법(네트워크 없는 검증) | pnpm `fetch`와 오프라인 설치로 확인 | W0-6 |
 | OQ-04 | `work/`를 저장소에 커밋할 때 기록이 너무 커지지 않는가? | Phase 0 종료 때 크기 측정. 크면 `retro.md`와 사슬만 남기고 나머지는 압축 보관 | W0-8 |

@@ -14,13 +14,13 @@
 
 ## 1. 결론
 
-Console은 메이커 사용자로 도는 Next.js 앱이다. 주소는 `http://127.0.0.1:7700`이다. 브라우저는 Console 서버와만 통신하고, Console 서버는 `control.sock`으로만 `fw-core`와 통신한다. DB 파일을 열지 않는다(§17.1 규칙 1).
+Console은 리더 사용자로 도는 Next.js 앱이다. 주소는 `http://127.0.0.1:7700`이다. 브라우저는 Console 서버와만 통신하고, Console 서버는 `control.sock`으로만 `fw-core`와 통신한다. DB 파일을 열지 않는다(§17.1 규칙 1).
 
 Phase 1 화면은 5개다: 작업, 진행, 결과, 승인(링크만), 지식(검색과 레코드 보기). Console은 승인할 수 없다. 승인은 승인 페이지(DS-04)로 넘긴다.
 
 ## 2. 맥락
 
-- 메이커는 실행을 지켜볼 필요가 없다. Console은 대기 중인 결정과 결과를 보여 주고, 진행은 필요할 때만 연다(§17.1 규칙 4).
+- 리더는 실행을 지켜볼 필요가 없다. Console은 대기 중인 결정과 결과를 보여 주고, 진행은 필요할 때만 연다(§17.1 규칙 4).
 - Console이 꺼져도 작업과 서비스는 계속 돈다. 모든 조회와 동작은 `fw` 명령으로도 된다(§17.1 규칙 3).
 - Console 화면이 탈취되면 PC 명령 실행으로 이어질 수 있다. 그래서 브라우저 안 터미널을 두지 않는다(§17.3 규칙 5).
 - Console을 IP 주소(`127.0.0.1`)로 여는 것은 의도다. IP 출처에서는 `localhost` 패스키 서명을 요청할 수 없다(DS-04 본문 4.2절).
@@ -34,14 +34,14 @@ Phase 1 화면은 5개다: 작업, 진행, 결과, 승인(링크만), 지식(검
 | 진행 화면: 단계, 활동, 시간, 턴, 사용량, 중지, 다음 시도 피드백 | 휴대폰 조회 (Phase 2 뒤 선택) |
 | 결과 화면: 3열 요약, 변경, 증거, 변경 요청, 승인 페이지 열기 | |
 | 승인 화면: 대기 중 계획·설계·배포 승인 목록과 만료, 승인 페이지 열기 | |
-| 지식 화면: 검색, 레코드 보기, 메이커 노트 추가, 검토 요청, 은퇴 제안 | |
+| 지식 화면: 검색, 레코드 보기, 리더 노트 추가, 검토 요청, 은퇴 제안 | |
 | 표준 이벤트 SSE | |
 
 ## 4. 구조
 
 ```mermaid
 flowchart LR
-  BR[브라우저] -->|HTTP 127.0.0.1:7700<br/>쿠키 + CSRF| NX[Console 서버<br/>Next.js, 메이커]
+  BR[브라우저] -->|HTTP 127.0.0.1:7700<br/>쿠키 + CSRF| NX[Console 서버<br/>Next.js, 리더]
   NX -->|control.sock| CORE[fw-core]
   CORE -->|이벤트| NX
   NX -->|SSE| BR
@@ -52,7 +52,7 @@ flowchart LR
 
 ### 5.1 로그인과 세션 (§17.6)
 
-1. 메이커가 터미널에서 `fw console open`을 실행한다. `fw-core`가 60초 유효한 1회용 토큰(256비트)을 만들고 브라우저로 `http://127.0.0.1:7700/login?t=<토큰>`을 연다.
+1. 리더가 터미널에서 `fw console open`을 실행한다. `fw-core`가 60초 유효한 1회용 토큰(256비트)을 만들고 브라우저로 `http://127.0.0.1:7700/login?t=<토큰>`을 연다.
 2. Console 서버가 토큰을 `fw-core`에 확인받는다. 확인되면 토큰은 즉시 무효다.
 3. 세션 쿠키: `fw_console=<임의 256비트>; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800`. 세션 정보는 `fw-core`가 가진다. Console 서버는 저장소를 두지 않는다.
 4. `Secure` 속성은 붙이지 않는다. `http://127.0.0.1`이기 때문이다. 대신 `127.0.0.1`에만 묶고 `Host`를 검사한다.
@@ -89,7 +89,7 @@ Cache-Control: no-store
 | 진행 | 단계, 활동(도구 이름과 결과), 시간, 턴, 사용량 | 중지 `task.stop`, 다음 시도 피드백 `feedback.add`(DS-22) |
 | 결과 | 3열 요약(본문 5.5절), 변경 파일, 시험·리뷰 증거 | 변경 요청 `task.request_changes`, 승인 페이지 열기(링크) |
 | 승인 | 대기 중 승인: 종류, 대상, 만료까지 남은 시간 | 승인 페이지 열기(링크)만 |
-| 지식 | 본문 5.6절 | 노트 추가 `memory.save_maker`, 검토 요청 `memory.request_review`, 은퇴 제안 `memory.propose_retire` |
+| 지식 | 본문 5.6절 | 노트 추가 `memory.save_leader`, 검토 요청 `memory.request_review`, 은퇴 제안 `memory.propose_retire` |
 
 - Console 서버의 `control.sock` 호출은 허용 목록 메서드만 쓴다. 승인, 정책 변경, 위험 등급 낮추기, 자격증명 조회 메서드는 목록에 없다(§17.1 규칙 2, C-05).
 - 위험 등급은 화면에서 올릴 수만 있다. 낮추기 버튼이 없다.
@@ -119,14 +119,14 @@ Cache-Control: no-store
 | 검색 | 전문 검색(`fw memory search`와 같은 함수). 필터: 프로젝트, 범위, 종류, 신뢰 수준, 상태. 한국어 조사 변형 검색(trigram) |
 | 레코드 보기 | 본문, 신뢰 수준과 상태, 원문 인용, 증거 링크(작업, PR, 기록 위치), 승격 점수와 증거 내역, 대체 관계(이전 → 새 버전) |
 
-- 허용 동작은 조회, 메이커 노트 추가(새 `maker` 레코드), 검토 요청, 은퇴 제안뿐이다. 수정, 삭제, 승인은 없다(C-12).
+- 허용 동작은 조회, 리더 노트 추가(새 `leader` 레코드), 검토 요청, 은퇴 제안뿐이다. 수정, 삭제, 승인은 없다(C-12).
 - `external`, `agent` 레코드는 색이 아니라 문자 표시와 경고로 구분한다.
 - 개인정보 형식은 가려서 보인다(DS-15 검사기와 같은 규칙).
 
 ### 5.7 표시 규칙
 
 1. AI와 외부 텍스트는 일반 텍스트다. React의 기본 이스케이프만 쓰고 `dangerouslySetInnerHTML`을 쓰지 않는다(C-04).
-2. 링크와 이미지를 자동으로 열지 않는다. 링크는 주소를 문자로 보이고, 메이커가 복사해 연다. 예외는 승인 페이지 링크(`http://localhost:7710/a/<id>`)뿐이다.
+2. 링크와 이미지를 자동으로 열지 않는다. 링크는 주소를 문자로 보이고, 리더가 복사해 연다. 예외는 승인 페이지 링크(`http://localhost:7710/a/<id>`)뿐이다.
 3. 제어 문자, 양방향 문자는 DS-04 본문 5.6절과 같은 경고를 쓴다.
 4. 실제·예측·모의 값은 색이 아니라 문자와 모양으로 구분한다(Phase 2 대시보드에서 C-08로 시험).
 5. 접근성: WCAG 2.2 AA(§12.6 규칙 7). 모든 동작은 키보드로 된다. 1080px, 1440px 너비에서 가로 넘침이 없다(C-11).
@@ -153,7 +153,7 @@ Console은 자기 저장소가 없다. `fw-core`에 더하는 것:
 export type ConsoleMethod =
   | "task.list" | "task.get" | "task.create" | "task.update" | "task.ready" | "task.priority"
   | "task.stop" | "task.request_changes" | "task.summary" | "approval.list_pending"
-  | "memory.search" | "memory.show" | "memory.save_maker" | "memory.request_review" | "memory.propose_retire"
+  | "memory.search" | "memory.show" | "memory.save_leader" | "memory.request_review" | "memory.propose_retire"
   | "feedback.add" | "events.subscribe" | "session.check";
 export function call<M extends ConsoleMethod>(method: M, params: ParamsOf<M>, session: SessionRef): Promise<Result<ResultOf<M>>>;
 
@@ -226,7 +226,7 @@ export function guard(req: NextRequest): NextResponse | null;   // Host, Origin,
 
 ## 14. 결과
 
-- **얻는 것:** 메이커가 한 화면에서 보고 결정한다. 화면이 탈취되어도 승인과 명령 실행은 막힌다.
+- **얻는 것:** 리더가 한 화면에서 보고 결정한다. 화면이 탈취되어도 승인과 명령 실행은 막힌다.
 - **대가:** Next.js 앱과 별도 승인 페이지를 함께 운영한다. 보안 시험이 늘어난다.
 - **다시 검토할 조건:** 휴대폰 조회를 열 때, 실시간 표시가 C-01을 넘을 때(D-10).
 

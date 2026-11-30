@@ -67,7 +67,7 @@ sequenceDiagram
 
 ### 5.1 Review Input Folder (§9.6.2 rule 1)
 
-`fw-core` creates it at `$TASK_RUN/review-input/<round>/` (Maker:`fw-sock` 0750; reviewers read-only).
+`fw-core` creates it at `$TASK_RUN/review-input/<round>/` (Leader:`fw-sock` 0750; reviewers read-only).
 
 | Included | Not included |
 |---|---|
@@ -110,7 +110,7 @@ bwrap --unshare-all --die-with-parent --new-session --clearenv \
 - On macOS, a Seatbelt profile with the same rules is used (DS-01 section 5.6 backends). Codex installed through npm is not supported (§9.6.2 rule 4).
 - OpenAI settings: turn off ChatGPT's "Improve the model for everyone" and Codex's "Include environments" separately (§9.6.2 rule 14). Checked in W0-11.
 
-**Auth value scan (§9.6.2 rule 5):** Commands can read the auth file. So Codex's standard output, the verdict in `/out`, and logs are searched for auth values: raw, JSON-escaped, base64, and fragments of 12+ characters. If found, the verdict is dropped and an event recorded. The Maker accepted this risk (D-14).
+**Auth value scan (§9.6.2 rule 5):** Commands can read the auth file. So Codex's standard output, the verdict in `/out`, and logs are searched for auth values: raw, JSON-escaped, base64, and fragments of 12+ characters. If found, the verdict is dropped and an event recorded. The Leader accepted this risk (D-14).
 
 ### 5.4 Gemini CLI Fallback (D-18)
 
@@ -131,10 +131,10 @@ bwrap --unshare-all --die-with-parent --new-session --clearenv \
 |---|---|
 | All pass | `reviewing → merging` (R0, R1, R2 inside the plan) |
 | Findings, rounds left | `reviewing → ready` (fix). In the next round both reviewers look at the new SHA (§9.6.2 rule 11) |
-| No agreement within 3 rounds | Decision request (the Maker decides, §9.6.2 rule 10) |
+| No agreement within 3 rounds | Decision request (the Leader decides, §9.6.2 rule 10) |
 | No reviewer, limits used up | `blocked` |
 
-- Critical and high findings have no exception approval. They are fixed or shown false with a reproduction test. The refuting test and the Maker's reason are recorded as events (§9.6.2 rule 10).
+- Critical and high findings have no exception approval. They are fixed or shown false with a reproduction test. The refuting test and the Leader's reason are recorded as events (§9.6.2 rule 10).
 - If the base branch changes, earlier reviews are void (O-06, DS-10 section 5.3).
 - Every finding (fixed or refuted) is passed to the feedback ledger as a candidate (DS-22).
 

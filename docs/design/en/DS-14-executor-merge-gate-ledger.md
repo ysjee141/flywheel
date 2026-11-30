@@ -24,9 +24,9 @@ The Executor is a resident service running as the `fw-publish` user. It is the o
 ## 2. Context
 
 - Agents and `fw-core` have no GitHub write credentials (§5.6.1 rule 1).
-- The Maker user can change `state.db`. So approval effect and consumption are judged only by the Executor's own ledger and signature verification (§9.5.2 rule 1).
+- The Leader user can change `state.db`. So approval effect and consumption are judged only by the Executor's own ledger and signature verification (§9.5.2 rule 1).
 - Private repositories (GitHub Free) have no server protection. If a token or account is stolen, `main` can be polluted. Signed releases and the ledger audit block deploys (D-08, R-15).
-- After plan approval, merges are automatic, with no Maker merge confirmation (§5.6.1 rule 3). Before the Phase 1 gate, though, the Maker confirms (§8.10 rule 6).
+- After plan approval, merges are automatic, with no Leader merge confirmation (§5.6.1 rule 3). Before the Phase 1 gate, though, the Leader confirms (§8.10 rule 6).
 
 ## 3. Scope
 
@@ -44,7 +44,7 @@ The Executor is a resident service running as the `fw-publish` user. It is the o
 
 ```mermaid
 flowchart LR
-  CORE[fw-core<br/>Maker] -->|executor.sock<br/>requests| EXE
+  CORE[fw-core<br/>Leader] -->|executor.sock<br/>requests| EXE
   subgraph PUB["fw-publish"]
     EXE[Executor] --> VER[approval-verify]
     EXE --> EDB[(executor.db<br/>consumption and merge ledgers)]
@@ -62,13 +62,13 @@ flowchart LR
 | Target | Owner:group | Mode | Description |
 |---|---|---|---|
 | Executor process | `fw-publish` | - | systemd system service `fw-executor.service`, macOS LaunchDaemon |
-| `$FW_RUN/executor.sock` | `fw-publish`:`fw-exec` | 0660 | Group `fw-exec` has only the Maker and `fw-publish`. Added to DS-01 section 4.2 |
-| `$FW_RUN/exec/<id>.bundle` | Maker:`fw-exec` | 0640 | Task commit bundle written by `fw-core` |
+| `$FW_RUN/executor.sock` | `fw-publish`:`fw-exec` | 0660 | Group `fw-exec` has only the Leader and `fw-publish`. Added to DS-01 section 4.2 |
+| `$FW_RUN/exec/<id>.bundle` | Leader:`fw-exec` | 0640 | Task commit bundle written by `fw-core` |
 | `/var/lib/fw-publish/executor.db` | `fw-publish` | 0600 | Consumption ledger, merge ledger, audit records |
 | `/var/lib/fw-publish/repos/<repo>.git` | `fw-publish` | 0700 | Own bare mirror. No Hooks |
 | `/var/lib/fw-publish/secrets/*.age` | `fw-publish` | 0600 | Per-repository tokens, signing key (§5.5.5 rule 4) |
 | `/var/lib/fw-publish/credentials.json` | `fw-publish` | 0600 | Effective passkey public keys (DS-04 section 6.2) |
-| `$FW_RUN/freeze` | Maker | 0644 | If present, every action is refused (§15.5 rule 3) |
+| `$FW_RUN/freeze` | Leader | 0644 | If present, every action is refused (§15.5 rule 3) |
 
 ## 5. Decisions and Alternatives
 
@@ -118,7 +118,7 @@ Checks the conditions of §5.6.1 rule 2 in order. Stops at the first failure and
 4. Create a signed release tag (section 5.6).
 5. Return the result to `fw-core`, which moves the task `merging → done`.
 
-**Before the Phase 1 gate:** the setting `auto_merge=false`. `merge.request` checks the gate only and stops at `pending_maker`. The Maker checks the SHA in the `fw-publish` terminal and merges with `fw-executor merge confirm <PR>` (§9.5.5 rule 6). Switching to `auto_merge=true` after the gate passes needs a `policy.change` approval.
+**Before the Phase 1 gate:** the setting `auto_merge=false`. `merge.request` checks the gate only and stops at `pending_leader`. The Leader checks the SHA in the `fw-publish` terminal and merges with `fw-executor merge confirm <PR>` (§9.5.5 rule 6). Switching to `auto_merge=true` after the gate passes needs a `policy.change` approval.
 
 ### 5.5 Revert
 
@@ -144,7 +144,7 @@ Checks the conditions of §5.6.1 rule 2 in order. Stops at the first failure and
 - Runs every 10 minutes and right before deploys (§5.6.1 rule 5).
 - For each repository, fetch `main` commits since the last checkpoint and compare them with merge SHAs in the merge ledger.
 - If a commit is not in the ledger: create `$FW_RUN/freeze` (the Executor asks `fw-core`), alert at once, and record the audit. In public repositories the ruleset blocks direct pushes, so this should not happen normally (GH-07).
-- While the PC is off, the audit stops. This gap is accepted by the Maker. When the Executor starts, it audits once at once and compares all commits made while it was off.
+- While the PC is off, the audit stops. This gap is accepted by the Leader. When the Executor starts, it audits once at once and compares all commits made while it was off.
 - GitHub API failures retry 3 times and are then recorded as "audit unavailable" in the daily digest. If the audit is unavailable for 2 hours in a row, deploys are blocked.
 
 ### 5.8 Approval Consumption (L3 actions)
@@ -235,7 +235,7 @@ CLI (run as the `fw-publish` user): `fw-executor credential accept|revoke`, `fw-
 | GH-08 | A PR opened by an outsider | Not auto-merged |
 | GH-09 | Unsigned commit, wrongly signed tag, direct push to a private repository | `verifyRelease` fails |
 | Extra-1 | Revert after another merge came in between | Not auto-merged; decision request |
-| Extra-2 | `merge.request` with `auto_merge=false` | `pending_maker` |
+| Extra-2 | `merge.request` with `auto_merge=false` | `pending_leader` |
 
 ## 11. Change Scope
 
@@ -269,7 +269,7 @@ CLI (run as the `fw-publish` user): `fw-executor credential accept|revoke`, `fw-
 
 1. No arbitrary command execution method in the Executor.
 2. Do not merge on the basis of `state.db` or `fw-core` judgments. The basis is signatures, GitHub queries, and its own diff.
-3. Do not keep the signing key on GitHub, in the Maker's home, or in plaintext backups.
+3. Do not keep the signing key on GitHub, in the Leader's home, or in plaintext backups.
 4. Do not automatically re-run actions whose consumption result is `unknown`.
 5. Do not auto-merge PRs opened by outsiders.
 
@@ -285,4 +285,4 @@ CLI (run as the `fw-publish` user): `fw-executor credential accept|revoke`, `fw-
 |---|---|---|---|
 | OQ-01 | After a squash merge, is the tree always the same as the head commit's tree (when the base is unchanged)? | Measure | W1-11 |
 | OQ-02 | Which API combination reliably gives the workflow file path from a check-run? | Measure | W1-11 |
-| OQ-03 | Is the pause of the 10-minute audit while the Maker's PC is off acceptable? | **Decided:** accepted. The Executor audits once at once when it starts (section 5.7) | - |
+| OQ-03 | Is the pause of the 10-minute audit while the Leader's PC is off acceptable? | **Decided:** accepted. The Executor audits once at once when it starts (section 5.7) | - |

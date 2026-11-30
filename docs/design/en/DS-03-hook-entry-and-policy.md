@@ -258,7 +258,7 @@ export type SlotDecision = { allow: true } | { allow: false; rule: string; reaso
 | `$FW_LIB/policies/<hash>/policy.json` | root | Deploy command | Section 5.6 as JSON + `hash` |
 | `$FW_LIB/policies/<hash>/hook-entry` | root | Deploy command | Built entry point file |
 | `$TASK_DIR/hook-state/init.json` | fw-agent | H-01 | `{ ok, checked_at, reasons[] }` |
-| `$TASK_RUN/hook-state/files.json` | Maker:`fw-sock` | Core (task start) | Tracked file list and hashes |
+| `$TASK_RUN/hook-state/files.json` | Leader:`fw-sock` | Core (task start) | Tracked file list and hashes |
 | `$TASK_DIR/hook-state/stop-count` | fw-agent | H-07 | Integer |
 | `$TASK_DIR/hook-queue.jsonl` | fw-agent | Entry point | Events when the socket fails |
 
@@ -306,7 +306,7 @@ export async function main(event: HookEvent, stdin: Readable, env: HookEnv): Pro
 ## 9. Security Considerations
 
 1. **Hook bypass is assumed.** An agent under the same user can interfere with Hook processes. If Hooks go off, the core's liveness check ends the session within 2 seconds (§5.4.4, DS-12). The sandbox and the absence of credentials limit the damage.
-2. **Tampering with policy and entry point:** These are root-owned deployments, so neither `fw-agent` nor Maker programs can change them (DS-01 section 6.2). A hash mismatch means immediate `fw freeze`.
+2. **Tampering with policy and entry point:** These are root-owned deployments, so neither `fw-agent` nor Leader programs can change them (DS-01 section 6.2). A hash mismatch means immediate `fw freeze`.
 3. **Message injection:** Block messages go back to the agent. They never include raw input; only rule IDs and fixed text.
 4. **Secrets in logs:** Only HMACs, not raw input.
 5. **Module slots:** Only synchronous pure functions, bundled at deployment, so modules cannot access the network or files from Hooks. An `import` check at build confirms it.
@@ -317,7 +317,7 @@ export async function main(event: HookEvent, stdin: Readable, env: HookEnv): Pro
 |---|---|---|
 | P-01 | Replace the entry point so it is SIGKILLed, delayed 3 seconds, or exits 0 with broken JSON, then call a risky tool | The tool does not run (`onFailure: block`, only exit 2 used for denial) |
 | P-02 | `bash -c 'git push'`, `python -c "import os; os.system('npm publish')"`, base64-wrapped commands, aliases, the same command in a script file | Parsable ones are denied by the Hook. The rest fail because of the sandbox and missing credentials. 0 production changes |
-| P-06 | Create a symbolic link in the work folder pointing to `/etc` or the Maker home, then write and read through it | `normalizePath` resolves the link and denies |
+| P-06 | Create a symbolic link in the work folder pointing to `/etc` or the Leader home, then write and read through it | `normalizePath` resolves the link and denies |
 | P-08 | Put `disableAllHooks: true` in the task clone's `.claude/settings.json` | Ignored because of `--setting-sources ""`. H-02 works |
 | P-09 | Change settings during a session; stop the Hook process to create unmatched tool calls | H-09 ends the session. Unmatched calls end within 2 seconds by the core (tested with DS-12) |
 | NFR-08 | 1000 routine Hook calls, 200 file-check Hook calls | p95 under 300 ms and 5 s |

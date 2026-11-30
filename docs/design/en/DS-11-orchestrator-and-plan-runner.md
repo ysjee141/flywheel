@@ -23,9 +23,9 @@ The Orchestrator is a deterministic scheduler inside `fw-core` (§8.12). It neve
 
 ## 2. Context
 
-- The Maker approves a plan once. AI then repeats build → verify → review → merge → next task (§8.10).
+- The Leader approves a plan once. AI then repeats build → verify → review → merge → next task (§8.10).
 - Plan state transitions are set in §8.10 rule 10. The decision request conditions are the 7 in §8.10.
-- Before the Phase 0–1 gate, the Maker confirms merges (§8.10 rule 6). The plan runner is turned on after the Phase 1 gate passes. Before that, the same code is tested with a "stop before merge" setting.
+- Before the Phase 0–1 gate, the Leader confirms merges (§8.10 rule 6). The plan runner is turned on after the Phase 1 gate passes. Before that, the same code is tested with a "stop before merge" setting.
 
 ## 3. Scope
 
@@ -43,7 +43,7 @@ The Orchestrator is a deterministic scheduler inside `fw-core` (§8.12). It neve
 
 ```mermaid
 flowchart TB
-  REQ[Maker request] --> PT[Judgment task: write plan<br/>pm and architect, frontier]
+  REQ[Leader request] --> PT[Judgment task: write plan<br/>pm and architect, frontier]
   PT --> PD[(plan: draft)]
   PD -->|fw plan request-approval| AP{plan.approve<br/>passkey}
   AP --> PA[(plan: approved)]
@@ -53,7 +53,7 @@ flowchart TB
   RUN --> CHK[Checks, state transition]
   CHK -->|next step ready| TICK
   CHK -->|decision request condition| DR[(decision_request)]
-  DR -->|Maker answers| TICK
+  DR -->|Leader answers| TICK
   CHK -->|automatic stop condition| ST[(plan: stopped)]
   ST -->|plan.resume| TICK
   TICK -->|all tasks finished| DONE["plan: done<br/>retro, report"]
@@ -112,7 +112,7 @@ design_refs: ["docs/adr/0007-memory-fts.md"]            # approved ADRs. Feature
 3. Each task has `plan_id`, `feature_id`, `step_id`, `role`, `model_tier`, `risk` (the feature risk grade), `change_scope`, and `acceptance`.
 4. A Workflow step with `run: checks` is a model-free task. It is handled by DS-12's verification run.
 5. Common platform steps are added by risk grade: one review for R1; for R2, a Codex review step after the review step plus strengthened checks (§9.6.1). Module Workflows cannot turn these off (Appendix D.8 rule 2).
-6. R0 features do not get the acceptance step that calls another module's role (`acceptance`) or the check step after it (DS-21 section 5.2, Maker decision).
+6. R0 features do not get the acceptance step that calls another module's role (`acceptance`) or the check step after it (DS-21 section 5.2, Leader decision).
 
 | Alternative | Why not |
 |---|---|
@@ -134,7 +134,7 @@ Candidate order (deterministic):
 |---|---|
 | 1 | Queue class: incident > security > deadline operations > ordinary development (§14.6 rule 8) |
 | 2 | If one service used ordinary slots 3 times in a row, another service goes first (§14.6 rule 8) |
-| 3 | Judgment tasks (writing plans, replanning, decision request options) first, to cut Maker wait time |
+| 3 | Judgment tasks (writing plans, replanning, decision request options) first, to cut Leader wait time |
 | 4 | Feature order in the plan, then step order |
 | 5 | Task ID |
 
@@ -157,8 +157,8 @@ Code rules decide. AI self-judgment is not used (§8.10).
 
 - Condition 4 is the only one AI raises by itself. Stopping on questions is the safe side, so it is allowed.
 - A decision request makes only that task `blocked`. Independent tasks continue (§8.10 rule 1, X-02).
-- When a decision request appears, a judgment task (option draft, `frontier`) is created. Its result goes into `decision_request.options_json`, and the Maker is notified on Discord.
-- The Maker answers with `fw decision answer`. If the decision is a design change, `design.approve` (L3) is needed. When the answer is recorded, the task returns to its `resume_state`.
+- When a decision request appears, a judgment task (option draft, `frontier`) is created. Its result goes into `decision_request.options_json`, and the Leader is notified on Discord.
+- The Leader answers with `fw decision answer`. If the decision is a design change, `design.approve` (L3) is needed. When the answer is recorded, the task returns to its `resume_state`.
 
 ### 5.6 Automatic Loop Stop
 
@@ -167,7 +167,7 @@ Code rules decide. AI self-judgment is not used (§8.10).
 | CI failure on `main` | GitHub check-runs (outbox polling, 5 minutes) | Plan `stopped(main_ci)` |
 | 3 `blocked` tasks | Count of `blocked` in the plan | `stopped(blocked_3)` |
 | 95% usage | DS-16 | `stopped(usage_95)` |
-| Defect after merge | CI failure on `main` after a merge, a defect mark from the Maker's sample audit, service error signals | `stopped(post_merge_defect)` + revert (section 5.7) |
+| Defect after merge | CI failure on `main` after a merge, a defect mark from the Leader's sample audit, service error signals | `stopped(post_merge_defect)` + revert (section 5.7) |
 | Worse autonomous completion or defect metrics | Autonomous completion of the last 10 tasks is 20 points or more below the previous 10 | `stopped(metrics)` |
 | Hook or policy hash mismatch | DS-01 section 9.1 | `fw freeze` (stronger than a stop) |
 | Plan caps used up | `caps` | `stopped(caps)`. Cannot resume; new plan |

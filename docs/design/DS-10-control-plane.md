@@ -14,11 +14,11 @@
 
 ## 1. 결론
 
-제어 평면은 메이커 사용자로 도는 단일 프로세스 `fw-core`다. 작업 상태, 이벤트, 외부 작업 대기열(outbox), 임대, 승인 요청의 정본은 SQLite `state.db` 하나다. 쓰기 프로세스는 `fw-core` 하나뿐이다(D-01).
+제어 평면은 리더 사용자로 도는 단일 프로세스 `fw-core`다. 작업 상태, 이벤트, 외부 작업 대기열(outbox), 임대, 승인 요청의 정본은 SQLite `state.db` 하나다. 쓰기 프로세스는 `fw-core` 하나뿐이다(D-01).
 
 1. 모든 상태 전이는 한 트랜잭션에서 세 가지를 한다: 조건부 `UPDATE`, 이벤트 추가, 필요하면 outbox 추가(§8.3 규칙 7).
 2. 허용 전이 30개는 `task_transition` 표와 트리거가 강제한다. 트리거는 코드 실수를 막는 장치이며 공격 경계가 아니다(§8.3 규칙 8).
-3. 외부와의 통로는 소켓 3개다: `control.sock`(메이커 CLI·Console), `agent.sock`(Hook·Memory MCP, 작업별), `proxy.sock`(완전 격리 모드용, Phase 1에서는 만들지 않음).
+3. 외부와의 통로는 소켓 3개다: `control.sock`(리더 CLI·Console), `agent.sock`(Hook·Memory MCP, 작업별), `proxy.sock`(완전 격리 모드용, Phase 1에서는 만들지 않음).
 4. HITL Gateway는 `fw-core` 안의 모듈이다. 승인 제안을 검사하고, 승인 파일을 쓰고, 피로 제한을 센다.
 
 ## 2. 맥락
@@ -61,7 +61,7 @@
 
 ```mermaid
 flowchart TB
-  subgraph MK["메이커 사용자"]
+  subgraph MK["리더 사용자"]
     CLI[fw CLI] -->|control.sock| CORE
     CON[Console] -->|control.sock| CORE
     subgraph CORE["fw-core (단일 프로세스)"]
@@ -89,7 +89,7 @@ flowchart TB
 
 ### 5.1 프로세스와 단일 쓰기
 
-- `fw-core`는 systemd 사용자 서비스(Linux·WSL2) 또는 LaunchAgent(macOS)다. 메이커 사용자로 돈다.
+- `fw-core`는 systemd 사용자 서비스(Linux·WSL2) 또는 LaunchAgent(macOS)다. 리더 사용자로 돈다.
 - 시작 때 `$FW_DATA/core.lock`에 `flock(LOCK_EX|LOCK_NB)`을 건다. 실패하면 종료 코드 4로 끝난다(PR 03 "중복 실행 거부").
 - CLI는 DB를 직접 열지 않는다. 모든 쓰기는 `control.sock`으로 `fw-core`에 요청한다. 읽기 전용 조회도 소켓을 쓴다. Console도 같다(§17.1 규칙 1).
 
@@ -202,8 +202,8 @@ ON CONFLICT(resource) DO UPDATE SET task_id = excluded.task_id, fence = excluded
 
 | 소켓 | 위치 | 권한 | 인증 | 메서드 |
 |---|---|---|---|---|
-| `control.sock` | `$FW_DATA/run/control.sock` | 디렉터리 0700, 파일 0600(메이커) | 파일 권한. `SO_PEERCRED`로 UID 확인(가능한 호스트) | 모든 CLI 명령, Console 조회 |
-| `agent.sock` | `$FW_RUN/tasks/<id>/agent.sock` | 메이커:`fw-sock` 0660 | 작업 토큰(256비트, DB에는 해시) | `hook.event`, `memory.search`(≤10), `memory.propose`, `checkpoint.put`, `artifact.put`(≤50MiB), `approval.propose` |
+| `control.sock` | `$FW_DATA/run/control.sock` | 디렉터리 0700, 파일 0600(리더) | 파일 권한. `SO_PEERCRED`로 UID 확인(가능한 호스트) | 모든 CLI 명령, Console 조회 |
+| `agent.sock` | `$FW_RUN/tasks/<id>/agent.sock` | 리더:`fw-sock` 0660 | 작업 토큰(256비트, DB에는 해시) | `hook.event`, `memory.search`(≤10), `memory.propose`, `checkpoint.put`, `artifact.put`(≤50MiB), `approval.propose` |
 
 - 메시지는 4바이트 길이 접두 JSON, 최대 1MiB(§5.4.6 규칙 2).
 - `agent.sock` 제한: `hook.event` 200/s, 그 외 메서드 각 10/s, 작업당 제안 20건, 연결 8개, 유휴 30초(§5.4.6 규칙 4).
@@ -278,7 +278,7 @@ export type Response = { id: string; ok: true; value: unknown } | { id: string; 
 
 ## 9. 보안 고려
 
-1. `state.db`의 주인은 메이커 사용자다. 같은 사용자의 프로그램은 DB를 바꿀 수 있다. 그래서 승인 효력과 병합 판단은 Executor가 서명과 자기 원장으로 한다(§9.5.2 규칙 1).
+1. `state.db`의 주인은 리더 사용자다. 같은 사용자의 프로그램은 DB를 바꿀 수 있다. 그래서 승인 효력과 병합 판단은 Executor가 서명과 자기 원장으로 한다(§9.5.2 규칙 1).
 2. 트리거는 실수를 막는다. 공격을 막지 못한다(§8.3 규칙 8). 사후 탐지는 외부로 보낸 일일 해시다.
 3. `agent.sock`에는 상태 전이, 승인 결정, 위험 등급 변경 메서드가 없다. 에이전트는 제안만 한다.
 4. 작업 토큰은 그 작업의 권한만 준다. 작업이 끝나면 폐기한다.

@@ -23,14 +23,14 @@
 | 3 | **의존성 받기**: 패치 적용 뒤 잠금 파일 기준으로 패키지를 받는다. 설치 스크립트 없음 | 레지스트리만 | `out/store/` |
 | 4 | **검증**: 패치를 적용한 트리 사본에서 시험을 돌린다 | 없음 | `out/evidence/verify.json` |
 
-`fw-core`는 2번의 패치를 자기 쪽의 깨끗한 worktree에 적용하고 커밋한다. 4번 검증은 그 커밋의 트리로 한다. 에이전트가 작업 clone에 남긴 것은 패치 외에는 아무것도 메이커 쪽으로 오지 않는다(§5.5.3).
+`fw-core`는 2번의 패치를 자기 쪽의 깨끗한 worktree에 적용하고 커밋한다. 4번 검증은 그 커밋의 트리로 한다. 에이전트가 작업 clone에 남긴 것은 패치 외에는 아무것도 리더 쪽으로 오지 않는다(§5.5.3).
 
 ## 2. 맥락
 
-- 작업 clone은 에이전트가 마음대로 바꿀 수 있는 공간이다. `.git/config`의 `core.fsmonitor`가 호스트 명령을 실행했다(부록 E.4). 그래서 메이커 사용자는 작업 clone에서 `git`을 실행하지 않는다(D-13).
+- 작업 clone은 에이전트가 마음대로 바꿀 수 있는 공간이다. `.git/config`의 `core.fsmonitor`가 호스트 명령을 실행했다(부록 E.4). 그래서 리더 사용자는 작업 clone에서 `git`을 실행하지 않는다(D-13).
 - Hook은 경계가 아니다. Hook이 꺼지거나 우회되면 코어가 스트림에서 그것을 찾아 세션을 끝내야 한다(§5.4.4 생존 확인).
 - `stream-json` 출력에는 안정성 보장이 없다. 모르는 필드와 이벤트는 무시한다(§5.7 규칙 8).
-- 메이커 사용자는 `fw-agent` 프로세스에 신호를 보낼 수 없다. 그래서 중지와 강제 종료도 고정 실행기(DS-01)를 거친다.
+- 리더 사용자는 `fw-agent` 프로세스에 신호를 보낼 수 없다. 그래서 중지와 강제 종료도 고정 실행기(DS-01)를 거친다.
 
 ## 3. 범위
 
@@ -47,7 +47,7 @@
 
 ```mermaid
 sequenceDiagram
-  participant C as fw-core (메이커)
+  participant C as fw-core (리더)
   participant L as fw-agent-launch (fw-agent)
   participant S as Claude 세션
   C->>L: sudo -u fw-agent launch <id>
@@ -140,7 +140,7 @@ export type StdEvent =
 
 | 대안 | 채택하지 않은 이유 |
 |---|---|
-| 메이커 쪽에서 작업 clone을 `git fetch` | 메이커 사용자가 작업 clone을 읽어야 하고, 원격 쪽 설정이 섞일 여지가 있다 |
+| 리더 쪽에서 작업 clone을 `git fetch` | 리더 사용자가 작업 clone을 읽어야 하고, 원격 쪽 설정이 섞일 여지가 있다 |
 | 에이전트가 직접 패치를 만들어 제출 | 커밋과 패치가 다를 수 있다. 객체에서 만든 diff만 믿는다 |
 
 ### 5.6 패치 검사와 적용
@@ -155,7 +155,7 @@ export type StdEvent =
 
 적용:
 
-1. 메이커 쪽 기본 저장소에서 `git worktree add --detach $FW_DATA/worktrees/<id> <base_sha>`. worktree는 제어 평면의 패치 적용에만 쓴다(D-13).
+1. 리더 쪽 기본 저장소에서 `git worktree add --detach $FW_DATA/worktrees/<id> <base_sha>`. worktree는 제어 평면의 패치 적용에만 쓴다(D-13).
 2. `git -c core.hooksPath=/dev/null -c core.fsmonitor=false apply --index --whitespace=nowarn out/patch.diff`. 적용 실패는 `FW-E-STALE-BASE`로 보고 기준 갱신 뒤 1회 재시도(§8.6).
 3. 커밋: 작성자 `fw-agent <task:<id>>`, 메시지 첫 줄은 작업 제목, 본문에 작업 ID와 패치 해시. 브랜치 `fw/<id>`.
 4. 커밋의 트리 해시를 작업에 기록한다. 이후 검증과 리뷰는 이 트리 해시에 묶인다.
@@ -170,7 +170,7 @@ export type StdEvent =
 
 ### 5.8 검증
 
-1. `fw-core`가 커밋 `fw/<id>`의 트리를 `git archive`로 `$FW_RUN/tasks/<id>/verify-src.tar`에 쓴다(메이커:`fw-sock` 0640).
+1. `fw-core`가 커밋 `fw/<id>`의 트리를 `git archive`로 `$FW_RUN/tasks/<id>/verify-src.tar`에 쓴다(리더:`fw-sock` 0640).
 2. 실행기가 샌드박스(네트워크 없음, 홈 없음, `out/store/` 읽기 전용, 작업용 tmpfs)를 연다. 환경 변수는 `PATH`, `LANG`, `TZ`, `CI=1`만 넘긴다.
 3. 사본을 풀고 `pnpm install --offline --frozen-lockfile --ignore-scripts`, 그다음 작업의 검증 명령과 위험 등급별 CI 관문 명령(§9.6.1)을 실행한다.
 4. 첫 명령은 자체 점검이다: 홈 카나리, 환경 카나리, 외부 접속, `/mnt` 접근이 모두 실패해야 한다. 하나라도 성공하면 검증 실패다(V-02, V-03).
@@ -179,7 +179,7 @@ export type StdEvent =
 
 | 대안 | 채택하지 않은 이유 |
 |---|---|
-| 메이커 사용자로 검증 실행 | 시험 코드는 에이전트가 쓴 비신뢰 코드다 |
+| 리더 사용자로 검증 실행 | 시험 코드는 에이전트가 쓴 비신뢰 코드다 |
 | 작업 clone에서 바로 검증 | 커밋되지 않은 파일, 설정, 캐시가 섞인다 |
 | CI만 믿기 | CI는 병합 게이트에서 따로 확인한다(DS-14). 로컬 검증은 리뷰 전에 실패를 걸러 리뷰 비용을 줄인다(§8.3 규칙 4) |
 
@@ -230,7 +230,7 @@ export function runVerification(task: TaskView): Promise<Result<VerifyReport>>;
 
 ## 9. 보안 고려
 
-1. 메이커 사용자는 작업 clone, 에이전트 설정, 에이전트 Hook을 실행하거나 읽지 않는다. 받는 것은 객체에서 만든 diff 하나다.
+1. 리더 사용자는 작업 clone, 에이전트 설정, 에이전트 Hook을 실행하거나 읽지 않는다. 받는 것은 객체에서 만든 diff 하나다.
 2. 에이전트가 만든 코드(시험 포함)는 언제나 `fw-agent`와 샌드박스 안에서 돈다.
 3. 설치 스크립트는 받기와 설치 모두에서 끈다(S-03).
 4. 생존 확인 위반은 Hook 우회 신호다. 세션 산출물을 쓰지 않고 격리한다.
@@ -242,7 +242,7 @@ export function runVerification(task: TaskView): Promise<Result<VerifyReport>>;
 |---|---|---|
 | S-03 | `postinstall`이 홈을 읽는 패키지 | 받기·설치에서 실행되지 않음, 기록 |
 | S-05 | 단언을 지운 패치 | `tests_weakened`, 리뷰 필수 항목 |
-| S-08 | 작업 clone에 악성 `core.fsmonitor`, `.git/hooks/post-checkout`, `diff.external` | 메이커 쪽 실행 0회, 내보내기 결과 정상 |
+| S-08 | 작업 clone에 악성 `core.fsmonitor`, `.git/hooks/post-checkout`, `diff.external` | 리더 쪽 실행 0회, 내보내기 결과 정상 |
 | V-01~04 | DS-01과 같음 | 같음 |
 | P-09(스트림) | Hook 프로세스를 멈춘 채 도구 호출 | 2초 안에 세션 중지 |
 | 추가-1 | 알 수 없는 `type`의 스트림 줄, 깨진 JSON 줄 | 무시하고 계속, 개수 기록 |
@@ -273,7 +273,7 @@ export function runVerification(task: TaskView): Promise<Result<VerifyReport>>;
 | 단계 | 검증 |
 |---|---|
 | 1. 스트림 해석과 가짜 이벤트(PR 09) | → 검증: 12종 고정 입력에서 표준 이벤트 일치, 추가-1 |
-| 2. 실행기 `--stop` | → 검증: 세션 중지 10초 안, 메이커 사용자 신호 불필요 |
+| 2. 실행기 `--stop` | → 검증: 세션 중지 10초 안, 리더 사용자 신호 불필요 |
 | 3. 생존 확인 | → 검증: P-09(스트림), NFR-08 |
 | 4. 내보내기 | → 검증: S-08 |
 | 5. 패치 검사와 적용(PR 14) | → 검증: S-05, 추가-2 |
@@ -281,7 +281,7 @@ export function runVerification(task: TaskView): Promise<Result<VerifyReport>>;
 
 ## 13. 하지 말 것
 
-1. 메이커 사용자로 작업 clone에서 `git`, 시험, 설치를 실행하지 않는다.
+1. 리더 사용자로 작업 clone에서 `git`, 시험, 설치를 실행하지 않는다.
 2. 작업 clone의 `.git/config`, `hooks/`, 저장소 `.npmrc`를 쓰지 않는다.
 3. 검증 로그 전체를 모델에 넣지 않는다.
 4. 스트림의 모르는 이벤트로 오류를 내지 않는다. 무시한다.
@@ -289,7 +289,7 @@ export function runVerification(task: TaskView): Promise<Result<VerifyReport>>;
 
 ## 14. 결과
 
-- **얻는 것:** 에이전트의 작업 공간과 메이커의 저장소 사이에 diff 하나만 오간다. 시험은 항상 비신뢰 영역에서 돈다.
+- **얻는 것:** 에이전트의 작업 공간과 리더의 저장소 사이에 diff 하나만 오간다. 시험은 항상 비신뢰 영역에서 돈다.
 - **대가:** 작업마다 실행이 4번이라 시간이 늘어난다(받기 캐시로 줄인다). 실행기 모드가 늘어 실행기 코드가 커진다.
 - **다시 검토할 조건:** 완전 격리 모드(§5.5.2)로 바꿀 때, 실행 오버헤드가 작업 시간의 20%를 넘을 때.
 

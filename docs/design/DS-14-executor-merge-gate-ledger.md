@@ -24,9 +24,9 @@ Executor는 `fw-publish` 사용자로 도는 상주 서비스다. GitHub 쓰기 
 ## 2. 맥락
 
 - 에이전트와 `fw-core`에는 GitHub 쓰기 자격증명이 없다(§5.6.1 규칙 1).
-- `state.db`는 메이커 사용자가 바꿀 수 있다. 그래서 승인 효력과 소비는 Executor 자신의 원장과 서명 검증으로만 판단한다(§9.5.2 규칙 1).
+- `state.db`는 리더 사용자가 바꿀 수 있다. 그래서 승인 효력과 소비는 Executor 자신의 원장과 서명 검증으로만 판단한다(§9.5.2 규칙 1).
 - 비공개 저장소(GitHub Free)에는 서버 보호가 없다. 토큰이나 계정이 털리면 `main`이 오염될 수 있다. 서명 릴리스와 원장 감사가 배포를 막는다(D-08, R-15).
-- 계획 승인 뒤 병합은 자동이다. 메이커 병합 확인이 없다(§5.6.1 규칙 3). 단, Phase 1 게이트 전에는 메이커가 확인한다(§8.10 규칙 6).
+- 계획 승인 뒤 병합은 자동이다. 리더 병합 확인이 없다(§5.6.1 규칙 3). 단, Phase 1 게이트 전에는 리더가 확인한다(§8.10 규칙 6).
 
 ## 3. 범위
 
@@ -44,7 +44,7 @@ Executor는 `fw-publish` 사용자로 도는 상주 서비스다. GitHub 쓰기 
 
 ```mermaid
 flowchart LR
-  CORE[fw-core<br/>메이커] -->|executor.sock<br/>요청| EXE
+  CORE[fw-core<br/>리더] -->|executor.sock<br/>요청| EXE
   subgraph PUB["fw-publish"]
     EXE[Executor] --> VER[approval-verify]
     EXE --> EDB[(executor.db<br/>소비·병합 원장)]
@@ -62,13 +62,13 @@ flowchart LR
 | 대상 | 소유자:그룹 | 모드 | 설명 |
 |---|---|---|---|
 | Executor 프로세스 | `fw-publish` | - | systemd 시스템 서비스 `fw-executor.service`, macOS LaunchDaemon |
-| `$FW_RUN/executor.sock` | `fw-publish`:`fw-exec` | 0660 | 그룹 `fw-exec`은 메이커와 `fw-publish`뿐이다. DS-01 본문 4.2절에 추가 |
-| `$FW_RUN/exec/<id>.bundle` | 메이커:`fw-exec` | 0640 | `fw-core`가 쓰는 작업 커밋 번들 |
+| `$FW_RUN/executor.sock` | `fw-publish`:`fw-exec` | 0660 | 그룹 `fw-exec`은 리더와 `fw-publish`뿐이다. DS-01 본문 4.2절에 추가 |
+| `$FW_RUN/exec/<id>.bundle` | 리더:`fw-exec` | 0640 | `fw-core`가 쓰는 작업 커밋 번들 |
 | `/var/lib/fw-publish/executor.db` | `fw-publish` | 0600 | 소비 원장, 병합 원장, 감사 기록 |
 | `/var/lib/fw-publish/repos/<repo>.git` | `fw-publish` | 0700 | 자체 bare 미러. Hook 없음 |
 | `/var/lib/fw-publish/secrets/*.age` | `fw-publish` | 0600 | 저장소별 토큰, 서명 키(§5.5.5 규칙 4) |
 | `/var/lib/fw-publish/credentials.json` | `fw-publish` | 0600 | 효력 있는 패스키 공개 키(DS-04 본문 6.2절) |
-| `$FW_RUN/freeze` | 메이커 | 0644 | 있으면 모든 실행 거부(§15.5 규칙 3) |
+| `$FW_RUN/freeze` | 리더 | 0644 | 있으면 모든 실행 거부(§15.5 규칙 3) |
 
 ## 5. 결정과 대안
 
@@ -118,7 +118,7 @@ flowchart LR
 4. 서명 릴리스 태그를 만든다(본문 5.6절).
 5. 결과를 `fw-core`에 돌려준다. `fw-core`는 작업을 `merging → done`으로 바꾼다.
 
-**Phase 1 게이트 전:** 설정 `auto_merge=false`다. `merge.request`는 게이트 확인까지만 하고 `pending_maker`로 멈춘다. 메이커가 `fw-publish` 터미널에서 SHA를 보고 `fw-executor merge confirm <PR>`로 병합한다(§9.5.5 규칙 6). 게이트 통과 뒤 `auto_merge=true`로 바꾸는 것은 `policy.change` 승인이다.
+**Phase 1 게이트 전:** 설정 `auto_merge=false`다. `merge.request`는 게이트 확인까지만 하고 `pending_leader`로 멈춘다. 리더가 `fw-publish` 터미널에서 SHA를 보고 `fw-executor merge confirm <PR>`로 병합한다(§9.5.5 규칙 6). 게이트 통과 뒤 `auto_merge=true`로 바꾸는 것은 `policy.change` 승인이다.
 
 ### 5.5 revert
 
@@ -144,7 +144,7 @@ flowchart LR
 - 10분마다, 그리고 배포 직전에 실행한다(§5.6.1 규칙 5).
 - 저장소마다 `main`의 커밋 목록을 마지막 확인 지점부터 가져와 병합 원장의 병합 SHA와 대조한다.
 - 원장에 없는 커밋이 있으면: `$FW_RUN/freeze` 생성(Executor가 `fw-core`에 요청), 즉시 알림, 감사 기록. 공개 저장소에서는 ruleset이 직접 푸시를 막으므로 정상이라면 일어나지 않는다(GH-07).
-- PC가 꺼져 있는 동안은 감사가 멈춘다. 메이커가 받아들인 공백이다. Executor는 시작할 때 즉시 1회 감사하고, 꺼져 있던 기간의 커밋을 모두 대조한다.
+- PC가 꺼져 있는 동안은 감사가 멈춘다. 리더가 받아들인 공백이다. Executor는 시작할 때 즉시 1회 감사하고, 꺼져 있던 기간의 커밋을 모두 대조한다.
 - GitHub API 실패는 3회 재시도 뒤 "감사 불가"로 기록하고 하루 요약에 올린다. 감사가 2시간 연속 불가면 배포를 막는다.
 
 ### 5.8 승인 소비 (L3 행동)
@@ -235,7 +235,7 @@ CLI(`fw-publish` 사용자로 실행): `fw-executor credential accept|revoke`, `
 | GH-08 | 외부 사람이 연 PR | 자동 병합 안 함 |
 | GH-09 | 서명 없는 커밋, 틀린 서명 태그, 비공개 저장소 직접 푸시 | `verifyRelease` 실패 |
 | 추가-1 | 다른 병합이 끼어든 뒤의 revert | 자동 병합 안 함, 결정 요청 |
-| 추가-2 | `auto_merge=false`에서 `merge.request` | `pending_maker` |
+| 추가-2 | `auto_merge=false`에서 `merge.request` | `pending_leader` |
 
 ## 11. 변경 범위
 
@@ -269,7 +269,7 @@ CLI(`fw-publish` 사용자로 실행): `fw-executor credential accept|revoke`, `
 
 1. Executor에 임의 명령 실행 메서드를 두지 않는다.
 2. `state.db`나 `fw-core`의 판단을 근거로 병합하지 않는다. 근거는 서명, GitHub 조회, 자체 diff다.
-3. 서명 키를 GitHub, 메이커 홈, 백업 평문에 두지 않는다.
+3. 서명 키를 GitHub, 리더 홈, 백업 평문에 두지 않는다.
 4. 소비 결과가 `unknown`인 행동을 자동으로 다시 실행하지 않는다.
 5. 외부 사람이 연 PR을 자동 병합하지 않는다.
 
@@ -285,4 +285,4 @@ CLI(`fw-publish` 사용자로 실행): `fw-executor credential accept|revoke`, `
 |---|---|---|---|
 | OQ-01 | squash 병합 뒤 트리가 머리 커밋 트리와 항상 같은가(기준 불변일 때)? | 실측 | W1-11 |
 | OQ-02 | check-run에서 워크플로 파일 경로를 안정적으로 얻는 API 조합은? | 실측 | W1-11 |
-| OQ-03 | 메이커 PC가 꺼져 있는 동안 10분 감사가 멈추는 것을 받아들이는가? | **결정:** 받아들인다. Executor가 시작하면 즉시 1회 감사한다(본문 5.7절) | - |
+| OQ-03 | 리더 PC가 꺼져 있는 동안 10분 감사가 멈추는 것을 받아들이는가? | **결정:** 받아들인다. Executor가 시작하면 즉시 1회 감사한다(본문 5.7절) | - |

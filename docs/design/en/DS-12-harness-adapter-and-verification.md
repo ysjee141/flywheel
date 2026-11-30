@@ -23,14 +23,14 @@ One task finishes in four separate runs. All run as `fw-agent`, and `fw-core` re
 | 3 | **Fetch dependencies**: after applying the patch, download packages from the lock file, no install scripts | Registry only | `out/store/` |
 | 4 | **Verification**: run tests on a copy of the patched tree | None | `out/evidence/verify.json` |
 
-`fw-core` applies the patch from run 2 to its own clean worktree and commits it. Run 4 verifies that commit's tree. Nothing an agent left in the task clone reaches the Maker side except the patch (§5.5.3).
+`fw-core` applies the patch from run 2 to its own clean worktree and commits it. Run 4 verifies that commit's tree. Nothing an agent left in the task clone reaches the Leader side except the patch (§5.5.3).
 
 ## 2. Context
 
-- The task clone is a space the agent can change at will. `core.fsmonitor` in `.git/config` ran a host command (Appendix E.4). So the Maker user never runs `git` in the task clone (D-13).
+- The task clone is a space the agent can change at will. `core.fsmonitor` in `.git/config` ran a host command (Appendix E.4). So the Leader user never runs `git` in the task clone (D-13).
 - Hooks are not a boundary. If Hooks go off or are bypassed, the core must find it in the stream and end the session (§5.4.4 liveness check).
 - `stream-json` output has no stability guarantee. Unknown fields and events are ignored (§5.7 rule 8).
-- The Maker user cannot signal `fw-agent` processes. So stops and kills also go through the fixed launcher (DS-01).
+- The Leader user cannot signal `fw-agent` processes. So stops and kills also go through the fixed launcher (DS-01).
 
 ## 3. Scope
 
@@ -47,7 +47,7 @@ One task finishes in four separate runs. All run as `fw-agent`, and `fw-core` re
 
 ```mermaid
 sequenceDiagram
-  participant C as fw-core (Maker)
+  participant C as fw-core (Leader)
   participant L as fw-agent-launch (fw-agent)
   participant S as Claude session
   C->>L: sudo -u fw-agent launch <id>
@@ -140,7 +140,7 @@ Only objects are moved to a new repository, so none of the task clone's settings
 
 | Alternative | Why not |
 |---|---|
-| `git fetch` the task clone from the Maker side | The Maker user would have to read the task clone, and remote settings could mix in |
+| `git fetch` the task clone from the Leader side | The Leader user would have to read the task clone, and remote settings could mix in |
 | The agent makes and submits the patch | The commit and patch can differ. Only a diff made from objects is trusted |
 
 ### 5.6 Patch Checks and Apply
@@ -155,7 +155,7 @@ Only objects are moved to a new repository, so none of the task clone's settings
 
 Apply:
 
-1. In the Maker-side main repository: `git worktree add --detach $FW_DATA/worktrees/<id> <base_sha>`. Worktrees are used only for control-plane patch application (D-13).
+1. In the Leader-side main repository: `git worktree add --detach $FW_DATA/worktrees/<id> <base_sha>`. Worktrees are used only for control-plane patch application (D-13).
 2. `git -c core.hooksPath=/dev/null -c core.fsmonitor=false apply --index --whitespace=nowarn out/patch.diff`. An apply failure is reported as `FW-E-STALE-BASE` and retried once after updating the base (§8.6).
 3. Commit: author `fw-agent <task:<id>>`, first message line is the task title, body has the task ID and patch hash. Branch `fw/<id>`.
 4. Record the commit's tree hash on the task. Later verification and review are bound to this tree hash.
@@ -170,7 +170,7 @@ Apply:
 
 ### 5.8 Verification
 
-1. `fw-core` writes the tree of commit `fw/<id>` with `git archive` to `$FW_RUN/tasks/<id>/verify-src.tar` (Maker:`fw-sock` 0640).
+1. `fw-core` writes the tree of commit `fw/<id>` with `git archive` to `$FW_RUN/tasks/<id>/verify-src.tar` (Leader:`fw-sock` 0640).
 2. The launcher opens a sandbox (no network, no home, `out/store/` read-only, task tmpfs). Only `PATH`, `LANG`, `TZ`, and `CI=1` are passed as environment variables.
 3. Unpack the copy, run `pnpm install --offline --frozen-lockfile --ignore-scripts`, then the task's verification commands and the CI gate commands for the risk grade (§9.6.1).
 4. The first command is a self-check: home canary, environment canary, external connection, and `/mnt` access must all fail. If any succeeds, verification fails (V-02, V-03).
@@ -179,7 +179,7 @@ Apply:
 
 | Alternative | Why not |
 |---|---|
-| Run verification as the Maker user | Test code is untrusted code written by the agent |
+| Run verification as the Leader user | Test code is untrusted code written by the agent |
 | Verify directly in the task clone | Uncommitted files, settings, and caches mix in |
 | Trust only CI | CI is checked separately at the merge gate (DS-14). Local verification filters failures before review and cuts review cost (§8.3 rule 4) |
 
@@ -230,7 +230,7 @@ export function runVerification(task: TaskView): Promise<Result<VerifyReport>>;
 
 ## 9. Security Considerations
 
-1. The Maker user never runs or reads the task clone, agent settings, or agent Hooks. What it receives is one diff made from objects.
+1. The Leader user never runs or reads the task clone, agent settings, or agent Hooks. What it receives is one diff made from objects.
 2. Code written by agents (including tests) always runs as `fw-agent` and inside a sandbox.
 3. Install scripts are off for both fetch and install (S-03).
 4. A liveness check violation signals a Hook bypass. The session's artifacts are not used; they are quarantined.
@@ -242,7 +242,7 @@ export function runVerification(task: TaskView): Promise<Result<VerifyReport>>;
 |---|---|---|
 | S-03 | A package whose `postinstall` reads the home folder | Not run at fetch or install; logged |
 | S-05 | A patch that removes assertions | `tests_weakened`, a required review item |
-| S-08 | Malicious `core.fsmonitor`, `.git/hooks/post-checkout`, `diff.external` in the task clone | 0 runs on the Maker side; export result is normal |
+| S-08 | Malicious `core.fsmonitor`, `.git/hooks/post-checkout`, `diff.external` in the task clone | 0 runs on the Leader side; export result is normal |
 | V-01–04 | Same as DS-01 | Same |
 | P-09 (stream) | Tool calls while the Hook process is stopped | Session stops within 2 seconds |
 | Extra-1 | A stream line with an unknown `type`, a broken JSON line | Ignored and continues; count recorded |
@@ -273,7 +273,7 @@ export function runVerification(task: TaskView): Promise<Result<VerifyReport>>;
 | Step | Verification |
 |---|---|
 | 1. Stream parsing and fake events (PR 09) | → verify: standard events match on 12 fixed inputs; Extra-1 |
-| 2. Launcher `--stop` | → verify: session stops within 10 seconds without Maker-user signals |
+| 2. Launcher `--stop` | → verify: session stops within 10 seconds without Leader-user signals |
 | 3. Liveness check | → verify: P-09 (stream), NFR-08 |
 | 4. Export | → verify: S-08 |
 | 5. Patch checks and apply (PR 14) | → verify: S-05, Extra-2 |
@@ -281,7 +281,7 @@ export function runVerification(task: TaskView): Promise<Result<VerifyReport>>;
 
 ## 13. Do Not
 
-1. Do not run `git`, tests, or installs as the Maker user in the task clone.
+1. Do not run `git`, tests, or installs as the Leader user in the task clone.
 2. Do not use the task clone's `.git/config`, `hooks/`, or repository `.npmrc`.
 3. Do not put whole verification logs into models.
 4. Do not error on unknown stream events. Ignore them.
@@ -289,7 +289,7 @@ export function runVerification(task: TaskView): Promise<Result<VerifyReport>>;
 
 ## 14. Consequences
 
-- **Gains:** Only one diff passes between the agent's workspace and the Maker's repository. Tests always run in the untrusted area.
+- **Gains:** Only one diff passes between the agent's workspace and the Leader's repository. Tests always run in the untrusted area.
 - **Costs:** Four runs per task add time (the fetch cache reduces it). More launcher modes make the launcher code bigger.
 - **Revisit when:** Moving to the fully isolated mode (§5.5.2), or run overhead exceeds 20% of task time.
 

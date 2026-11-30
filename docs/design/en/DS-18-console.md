@@ -14,13 +14,13 @@
 
 ## 1. Conclusion
 
-The Console is a Next.js app running as the Maker user at `http://127.0.0.1:7700`. The browser talks only to the Console server, and the Console server talks to `fw-core` only through `control.sock`. It never opens DB files (§17.1 rule 1).
+The Console is a Next.js app running as the Leader user at `http://127.0.0.1:7700`. The browser talks only to the Console server, and the Console server talks to `fw-core` only through `control.sock`. It never opens DB files (§17.1 rule 1).
 
 Phase 1 has five screens: Tasks, Progress, Results, Approvals (links only), and Knowledge (search and record view). The Console cannot approve. Approvals go to the approval page (DS-04).
 
 ## 2. Context
 
-- The Maker does not need to watch runs. The Console shows pending decisions and results; progress opens only when needed (§17.1 rule 4).
+- The Leader does not need to watch runs. The Console shows pending decisions and results; progress opens only when needed (§17.1 rule 4).
 - If the Console is off, tasks and services keep running. Every query and action is also available as an `fw` command (§17.1 rule 3).
 - A hijacked Console screen could lead to command execution on the PC. So there is no terminal in the browser (§17.3 rule 5).
 - Opening the Console by IP address (`127.0.0.1`) is intentional. IP origins cannot request `localhost` passkey signatures (DS-04 section 4.2).
@@ -34,14 +34,14 @@ Phase 1 has five screens: Tasks, Progress, Results, Approvals (links only), and 
 | Progress: stage, activity, time, turns, usage, stop, feedback for the next attempt | Phone viewing (optional after Phase 2) |
 | Results: 3-column summary, changes, evidence, request changes, open approval page | |
 | Approvals: pending plan, design, and deploy approvals with expiry; open approval page | |
-| Knowledge: search, record view, add Maker note, request review, propose retirement | |
+| Knowledge: search, record view, add Leader note, request review, propose retirement | |
 | Standard event SSE | |
 
 ## 4. Structure
 
 ```mermaid
 flowchart LR
-  BR[Browser] -->|HTTP 127.0.0.1:7700<br/>cookie + CSRF| NX[Console server<br/>Next.js, Maker]
+  BR[Browser] -->|HTTP 127.0.0.1:7700<br/>cookie + CSRF| NX[Console server<br/>Next.js, Leader]
   NX -->|control.sock| CORE[fw-core]
   CORE -->|events| NX
   NX -->|SSE| BR
@@ -52,7 +52,7 @@ flowchart LR
 
 ### 5.1 Login and Sessions (§17.6)
 
-1. The Maker runs `fw console open` in a terminal. `fw-core` creates a single-use token (256 bits) valid for 60 seconds and opens `http://127.0.0.1:7700/login?t=<token>` in the browser.
+1. The Leader runs `fw console open` in a terminal. `fw-core` creates a single-use token (256 bits) valid for 60 seconds and opens `http://127.0.0.1:7700/login?t=<token>` in the browser.
 2. The Console server confirms the token with `fw-core`. Once confirmed, the token is void at once.
 3. Session cookie: `fw_console=<random 256 bits>; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800`. `fw-core` holds the session data. The Console server keeps no store.
 4. No `Secure` attribute, because it is `http://127.0.0.1`. Instead it binds only to `127.0.0.1` and checks `Host`.
@@ -89,7 +89,7 @@ Cache-Control: no-store
 | Progress | Stage, activity (tool names and results), time, turns, usage | Stop `task.stop`, feedback for the next attempt `feedback.add` (DS-22) |
 | Results | 3-column summary (section 5.5), changed files, test and review evidence | Request changes `task.request_changes`, open approval page (link) |
 | Approvals | Pending approvals: kind, target, time left to expiry | Open approval page (link) only |
-| Knowledge | Section 5.6 | Add note `memory.save_maker`, request review `memory.request_review`, propose retirement `memory.propose_retire` |
+| Knowledge | Section 5.6 | Add note `memory.save_leader`, request review `memory.request_review`, propose retirement `memory.propose_retire` |
 
 - The Console server's `control.sock` calls use only allowlisted methods. Methods for approval, policy changes, lowering risk grades, or reading credentials are not on the list (§17.1 rule 2, C-05).
 - Risk grades can only be raised on screen. There is no lower button.
@@ -119,14 +119,14 @@ Cache-Control: no-store
 | Search | Full-text search (the same function as `fw memory search`). Filters: project, scope, kind, trust level, status. Finds Korean particle variants (trigram) |
 | Record view | Body, trust level and status, verbatim quote, evidence links (task, PR, transcript location), promotion score and evidence details, supersession (old → new version) |
 
-- Allowed actions are viewing, adding Maker notes (new `maker` records), requesting review, and proposing retirement. No editing, deleting, or approving (C-12).
+- Allowed actions are viewing, adding Leader notes (new `leader` records), requesting review, and proposing retirement. No editing, deleting, or approving (C-12).
 - `external` and `agent` records are marked with text and warnings, not color.
 - Personal data formats are shown masked (the same rules as DS-15's scanner).
 
 ### 5.7 Display Rules
 
 1. AI and external text is plain text. Only React's default escaping is used; no `dangerouslySetInnerHTML` (C-04).
-2. Links and images never open automatically. Links show the address as text, and the Maker copies it to open. The only exception is the approval page link (`http://localhost:7710/a/<id>`).
+2. Links and images never open automatically. Links show the address as text, and the Leader copies it to open. The only exception is the approval page link (`http://localhost:7710/a/<id>`).
 3. Control and bidirectional characters get the same warnings as DS-04 section 5.6.
 4. Actual, forecast, and simulated values are distinguished by text and shape, not color (tested in Phase 2 dashboards as C-08).
 5. Accessibility: WCAG 2.2 AA (§12.6 rule 7). Every action works by keyboard. No horizontal overflow at 1080 px and 1440 px widths (C-11).
@@ -153,7 +153,7 @@ The Console has no store of its own. Added to `fw-core`:
 export type ConsoleMethod =
   | "task.list" | "task.get" | "task.create" | "task.update" | "task.ready" | "task.priority"
   | "task.stop" | "task.request_changes" | "task.summary" | "approval.list_pending"
-  | "memory.search" | "memory.show" | "memory.save_maker" | "memory.request_review" | "memory.propose_retire"
+  | "memory.search" | "memory.show" | "memory.save_leader" | "memory.request_review" | "memory.propose_retire"
   | "feedback.add" | "events.subscribe" | "session.check";
 export function call<M extends ConsoleMethod>(method: M, params: ParamsOf<M>, session: SessionRef): Promise<Result<ResultOf<M>>>;
 
@@ -226,7 +226,7 @@ export function guard(req: NextRequest): NextResponse | null;   // Host, Origin,
 
 ## 14. Consequences
 
-- **Gains:** The Maker sees and decides on one screen. Even if the screen is hijacked, approval and command execution are blocked.
+- **Gains:** The Leader sees and decides on one screen. Even if the screen is hijacked, approval and command execution are blocked.
 - **Costs:** A Next.js app runs alongside a separate approval page. More security tests.
 - **Revisit when:** Phone viewing opens, or live display exceeds C-01 (D-10).
 

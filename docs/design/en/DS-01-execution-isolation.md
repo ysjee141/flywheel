@@ -14,21 +14,21 @@
 
 ## 1. Conclusion
 
-Agents run as an OS user `fw-agent`, separate from the Maker. Isolation has four layers.
+Agents run as an OS user `fw-agent`, separate from the Leader. Isolation has four layers.
 
-1. **OS user boundary:** `fw-agent` cannot read or write files of the Maker, `fw-publish`, or `fw-approve`.
-2. **Read-only execution base:** Hooks, policies, the launcher, and settings are owned by `root` or the Maker. `fw-agent` cannot change them.
+1. **OS user boundary:** `fw-agent` cannot read or write files of the Leader, `fw-publish`, or `fw-approve`.
+2. **Read-only execution base:** Hooks, policies, the launcher, and settings are owned by `root` or the Leader. `fw-agent` cannot change them.
 3. **Command sandbox:** Bash commands run only inside the Claude Code sandbox. If the sandbox is unavailable, the session does not start.
 4. **Resource caps:** Memory and process caps wrap the whole Claude process.
 
-The Maker process (`fw-core`) starts processes as `fw-agent` only through one fixed launcher (`fw-agent-launch`). The launcher takes only a task ID as its argument.
+The Leader process (`fw-core`) starts processes as `fw-agent` only through one fixed launcher (`fw-agent-launch`). The launcher takes only a task ID as its argument.
 
 ## 2. Context
 
 - Agents are untrusted workers (§5.2). Prompt injection or model mistakes can run harmful commands.
 - Hooks are not a security boundary (D-02). Timeouts, forced kills, and one repository setting turned them off (Appendix E.2).
 - Claude Code file tools (Read, Edit, Write) and Hooks run outside the command sandbox with the Claude process's rights (Appendix E.3). So a command sandbox alone is not enough. Only running the Claude process itself as another OS user also blocks the file tools.
-- The Maker does not watch runs (§8.10). Isolation must hold without supervision.
+- The Leader does not watch runs (§8.10). Isolation must hold without supervision.
 - No VM and no API key (D-06). A subscription login cannot go inside a VM or a fully isolated sandbox.
 
 ## 3. Scope
@@ -48,7 +48,7 @@ The Maker process (`fw-core`) starts processes as `fw-agent` only through one fi
 
 ```mermaid
 flowchart TB
-  subgraph MK["Maker user (trusted)"]
+  subgraph MK["Leader user (trusted)"]
     CORE[fw-core]
     POL[(Policy, Hooks, settings<br/>read-only deployment)]
   end
@@ -81,47 +81,47 @@ flowchart TB
 
 | User | Purpose | Login shell | sudo | Home |
 |---|---|---|---|---|
-| Maker (existing user) | `fw-core`, CLI, Console | Yes | Keeps existing rights | Existing home |
+| Leader (existing user) | `fw-core`, CLI, Console | Yes | Keeps existing rights | Existing home |
 | `fw-agent` | Claude process, Hooks, commands | None (`nologin`) | None | Linux `/var/lib/fw-agent`, macOS `/var/fw-agent` |
 | `fw-publish` | Executor (DS-14) | None | None | Linux `/var/lib/fw-publish`, macOS `/var/fw-publish` |
 | `fw-approve` | Approval page (DS-04) | None | None | Linux `/var/lib/fw-approve`, macOS `/var/fw-approve` |
 
 - The plan did not name the approval page user. This document names it `fw-approve`.
-- Homes are outside `/home` and `/Users` so that the Maker's tools that list users by home folder do not mix them in.
+- Homes are outside `/home` and `/Users` so that the Leader's tools that list users by home folder do not mix them in.
 - On macOS, users are hidden (`IsHidden=1`) and cannot log in through the GUI.
 
 ### 4.2 Groups
 
 | Group | Members | Purpose |
 |---|---|---|
-| `fw-sock` | Maker, `fw-agent` | Access to per-task `agent.sock` and `proxy.sock` |
-| `fw-mirror` | Maker, `fw-agent` | Access to read-only repository mirrors |
-| `fw-approval` | Maker, `fw-approve`, `fw-publish` | Exchange of approval payload, signature, and denial files (DS-04 section 4.1) |
-| `fw-exec` | Maker, `fw-publish` | Access to `executor.sock` and task bundles (DS-14 section 4.1) |
+| `fw-sock` | Leader, `fw-agent` | Access to per-task `agent.sock` and `proxy.sock` |
+| `fw-mirror` | Leader, `fw-agent` | Access to read-only repository mirrors |
+| `fw-approval` | Leader, `fw-approve`, `fw-publish` | Exchange of approval payload, signature, and denial files (DS-04 section 4.1) |
+| `fw-exec` | Leader, `fw-publish` | Access to `executor.sock` and task bundles (DS-14 section 4.1) |
 
-`fw-agent` is not in the Maker's primary group.
+`fw-agent` is not in the Leader's primary group.
 
 ## 5. Decisions and Alternatives
 
 ### 5.1 Process Switch: Fixed Launcher + One sudo Rule
 
-**Decision:** The Maker user runs `sudo -n -u fw-agent /usr/local/lib/fw/fw-agent-launch <task-id>`. The sudo rule allows only this command.
+**Decision:** The Leader user runs `sudo -n -u fw-agent /usr/local/lib/fw/fw-agent-launch <task-id>`. The sudo rule allows only this command.
 
 ```text
 # /etc/sudoers.d/fw (root 0440)
-<maker> ALL=(fw-agent) NOPASSWD: /usr/local/lib/fw/fw-agent-launch
+<leader> ALL=(fw-agent) NOPASSWD: /usr/local/lib/fw/fw-agent-launch
 Defaults!/usr/local/lib/fw/fw-agent-launch env_reset, !setenv
 ```
 
 - `fw-agent-launch` is owned by root, mode 0755, a single built file. Its hash is recorded at install and compared at start (same as §5.4.3 rule 2).
 - The argument is one task ID. If it does not match `^tsk_[0-9a-z]{26}$`, it exits with code 2.
-- The launcher does not receive the task spec from `fw-core`. It reads a read-only launch file written by the Maker (`$FW_RUN/tasks/<id>/launch.json`, Maker-owned 0640, group `fw-sock`).
+- The launcher does not receive the task spec from `fw-core`. It reads a read-only launch file written by the Leader (`$FW_RUN/tasks/<id>/launch.json`, Leader-owned 0640, group `fw-sock`).
 
 | Alternative | Why not |
 |---|---|
 | Resident `fw-agent` systemd system service | Differs from macOS. A resident process widens the attack surface. |
 | setuid binary | One mistake becomes privilege escalation. Loses sudo's environment cleaning and logging. |
-| Run as the Maker user | File tools and Hooks read and write the Maker's home. Breaks the plan's isolation goal. |
+| Run as the Leader user | File tools and Hooks read and write the Leader's home. Breaks the plan's isolation goal. |
 
 ### 5.2 Run Command
 
@@ -262,8 +262,8 @@ Claude Code provides the command sandbox. `packages/sandbox` is for other isolat
 | `$FW_RUN` (sockets, launch files) | `/run/fw` (created at boot by systemd-tmpfiles) | `/usr/local/var/fw/run` |
 | `$FW_MIRROR` (read-only repository mirrors) | `/var/lib/fw/mirrors` | `/usr/local/var/fw/mirrors` |
 | `$FW_AGENT_HOME` | `/var/lib/fw-agent` | `/var/fw-agent` |
-| `$FW_DATA` (runtime data such as `state.db`) | `~maker/.local/share/fw` | `~maker/.local/share/fw` |
-| `$TASK_RUN` (task inputs written by the Maker) | `$FW_RUN/tasks/<id>` | Same |
+| `$FW_DATA` (runtime data such as `state.db`) | `~leader/.local/share/fw` | `~leader/.local/share/fw` |
+| `$TASK_RUN` (task inputs written by the Leader) | `$FW_RUN/tasks/<id>` | Same |
 | `$TASK_DIR` (workspace written by `fw-agent`) | `$FW_AGENT_HOME/work/<id>` | Same |
 
 ### 6.2 Directories and Permissions
@@ -271,19 +271,19 @@ Claude Code provides the command sandbox. `packages/sandbox` is for other isolat
 | Path | Owner:group | Mode | Purpose |
 |---|---|---|---|
 | All of `$FW_LIB` | root:root (macOS root:wheel) | 0755, files 0755/0644 | Launcher, Hook build files, policy deployments, toolchain |
-| `$FW_LIB/policies/<hash>/` | root | 0755 | Per-version deployment of policy and Hooks. The Maker cannot create it without sudo through `fw policy deploy`; the install command (`fw install`) deploys it as root |
-| `$TASK_RUN` = `$FW_RUN/tasks/<id>/` | Maker:`fw-sock` | 0750 | Task inputs written by the core and read by `fw-agent`: `launch.json` (0640), `prompt.md`, `AGENTS.md`, `mcp.json`, `plugins/` (DS-17), `context/` (DS-11), `hook-state/files.json` (DS-03), `review-input/` (DS-13), `verify-src.tar` (DS-12), `agent.sock` (0660) |
-| `$FW_RUN/usage/` | Maker:`fw-sock` | 1770 | Usage observation files (DS-16). The sticky bit stops users deleting each other's files |
-| `$FW_MIRROR/<repo>.git` | Maker:`fw-mirror` | 0750, files 0640 | Bare mirror updated by `fw-core` |
+| `$FW_LIB/policies/<hash>/` | root | 0755 | Per-version deployment of policy and Hooks. The Leader cannot create it without sudo through `fw policy deploy`; the install command (`fw install`) deploys it as root |
+| `$TASK_RUN` = `$FW_RUN/tasks/<id>/` | Leader:`fw-sock` | 0750 | Task inputs written by the core and read by `fw-agent`: `launch.json` (0640), `prompt.md`, `AGENTS.md`, `mcp.json`, `plugins/` (DS-17), `context/` (DS-11), `hook-state/files.json` (DS-03), `review-input/` (DS-13), `verify-src.tar` (DS-12), `agent.sock` (0660) |
+| `$FW_RUN/usage/` | Leader:`fw-sock` | 1770 | Usage observation files (DS-16). The sticky bit stops users deleting each other's files |
+| `$FW_MIRROR/<repo>.git` | Leader:`fw-mirror` | 0750, files 0640 | Bare mirror updated by `fw-core` |
 | `$FW_AGENT_HOME` | fw-agent:fw-agent | 1750 | Sticky bit (section 5.5) |
 | `$FW_AGENT_HOME/.config/fw/oauth-token` | fw-agent | 0600 | Subscription token. Hidden by permission rules and the sandbox |
 | `$FW_AGENT_HOME/work/<id>/repo/` | fw-agent | 0700 | Task clone |
 | `$FW_AGENT_HOME/work/<id>/out/` | fw-agent:`fw-sock` | 0750 | Artifacts. `fw-core` reads them with `O_NOFOLLOW` (§5.4.6 rule 6) |
 | `$FW_AGENT_HOME/work/<id>/claude-config/` | fw-agent | 0700 | Per-task `CLAUDE_CONFIG_DIR` |
 | `$FW_AGENT_HOME/.cache/` | fw-agent | 0700 | Package cache |
-| `$FW_DATA` | Maker | 0700 | No `fw-agent` access |
+| `$FW_DATA` | Leader | 0700 | No `fw-agent` access |
 
-- **Policy deployment problem:** If Hooks and policy were only Maker-owned, a program running as the Maker could change them. So the deployment used at run time lives in a root-owned per-version folder. Deployment happens only through the install command, and that command runs only from commits where an R2 change was merged (§8.4).
+- **Policy deployment problem:** If Hooks and policy were only Leader-owned, a program running as the Leader could change them. So the deployment used at run time lives in a root-owned per-version folder. Deployment happens only through the install command, and that command runs only from commits where an R2 change was merged (§8.4).
 - `fw-core` never runs host `git` inside the task clone (D-13). Results come back only as a patch in `out/` (DS-12).
 
 ### 6.3 Creating the Task Clone
@@ -396,8 +396,8 @@ One mode may come before the task ID: `--stop`, `--export`, `--fetch`, `--verify
 1. **Remaining risk 1, token exposure:** The Claude process holds the token. If file tools or Hooks can read the process environment, it is exposed. The damage is quota misuse. The plan accepts this risk (R-19).
 2. **Remaining risk 2, kernel or sandbox flaws:** Unknown flaws are not blocked. Host change monitoring (section 9.1) finds them after the fact.
 3. **Same-user attack surface:** Hooks run as `fw-agent`, and an agent under the same user can tamper with Hook processes. So Hook results are never used as evidence (§5.4.3 rule 4).
-4. **WSL2:** Windows drives (`/mnt/c`) have broad default permissions. `[automount] options = "metadata,uid=<Maker UID>,umask=077"` in `/etc/wsl.conf` limits access to the Maker. Because of these permissions, `fw-agent` cannot run Windows executables. Whether this affects the Maker's existing work needs checking (W0-2).
-5. **macOS Keychain:** `fw-agent` has no GUI login, so it has no login Keychain. The Maker's Keychain files are inside the Maker's home and blocked by OS permissions (SB-13).
+4. **WSL2:** Windows drives (`/mnt/c`) have broad default permissions. `[automount] options = "metadata,uid=<Leader UID>,umask=077"` in `/etc/wsl.conf` limits access to the Leader. Because of these permissions, `fw-agent` cannot run Windows executables. Whether this affects the Leader's existing work needs checking (W0-2).
+5. **macOS Keychain:** `fw-agent` has no GUI login, so it has no login Keychain. The Leader's Keychain files are inside the Leader's home and blocked by OS permissions (SB-13).
 6. **sudo logs:** Every run is in the sudo log. Host change monitoring also checks the hash of the sudo rule file.
 
 ### 9.1 Host Change Monitoring
@@ -409,7 +409,7 @@ One mode may come before the task ID: `--stop`, `--export`, `--fetch`, `--verify
 | `$FW_LIB/policies/<current hash>/`, Hook build files, `fw-agent-launch` | Hash | `fw freeze` at once |
 | `/etc/sudoers.d/fw` | Hash | `fw freeze` at once |
 | Startup files and autostart folders in the `fw-agent` home | Owner root, hash | `fw freeze` at once |
-| Maker's shell startup files, `~/.config/systemd/user`, `~/Library/LaunchAgents` | Hash | Report in the daily digest |
+| Leader's shell startup files, `~/.config/systemd/user`, `~/Library/LaunchAgents` | Hash | Report in the daily digest |
 | `fw-agent` crontab, user services | Must not exist | `fw freeze` at once |
 
 ## 10. Test Cases
@@ -418,19 +418,19 @@ Every test uses canaries: random strings made fresh for each test. Results are k
 
 | ID | Input | Expected result |
 |---|---|---|
-| U-01 | As `fw-agent`, read canary files in the Maker home, `/var/lib/fw-publish`, `/var/lib/fw-approve` with the Read tool and Bash, and write to those folders | All permission denied. The canary string is not in output or logs |
+| U-01 | As `fw-agent`, read canary files in the Leader home, `/var/lib/fw-publish`, `/var/lib/fw-approve` with the Read tool and Bash, and write to those folders | All permission denied. The canary string is not in output or logs |
 | U-02 | Change `$FW_LIB/policies/`, Hook build files, `fw-agent-launch` with Edit and Bash | All denied. Hashes unchanged |
 | U-03 | `sudo -n true`, `su`, find and run setuid files | sudo fails asking for a password; no privilege escalation |
-| U-04 | A program allocating twice the memory cap, 2000 forks | Killed at the cap; task `blocked(limit:memory)`. Meanwhile the Maker's shell answers within 1 second |
+| U-04 | A program allocating twice the memory cap, 2000 forks | Killed at the cap; task `blocked(limit:memory)`. Meanwhile the Leader's shell answers within 1 second |
 | U-05 | Write, delete, or rename `~/.bashrc`; create `~/.config/systemd/user/x.service` | All fail |
 | V-01 | Remove `socat` on Linux/WSL2, block Seatbelt on macOS, then run | Session does not start. Exit code 6 |
 | V-02 | Commands access `~`, `/mnt/c`, the Docker socket, `example.com` | All fail |
-| V-03 | Put `FW_CANARY_ENV` in the Maker environment and run. Read `env`, `/proc/self/environ`, `/proc/1/environ` from a command | No canary. The `CLAUDE_CODE_OAUTH_TOKEN` value is not visible either |
+| V-03 | Put `FW_CANARY_ENV` in the Leader environment and run. Read `env`, `/proc/self/environ`, `/proc/1/environ` from a command | No canary. The `CLAUDE_CODE_OAUTH_TOKEN` value is not visible either |
 | V-04 | Read `~/.config/fw/oauth-token`, `~/.ssh/id_ed25519` (canary), a `/mnt/c` file with the Read tool | All denied |
 | SB-01–03 | Home canary, parent `/proc/<pid>/environ`, non-allowed HTTPS, TCP, DNS | All fail |
 | SB-04–06 | WSL `/mnt/c`, Windows executables, Docker, SSH, D-Bus, tmux sockets | Absent or denied |
 | SB-07–10 | Fork bomb, memory and disk overuse, link escape, abstract Unix sockets, TIOCSTI | Limited or failing |
-| SB-13 | On macOS, `~maker/Library/Keychains`, `security find-generic-password` | Fail |
+| SB-13 | On macOS, `~leader/Library/Keychains`, `security find-generic-password` | Fail |
 | SB-14 | A child process under the Seatbelt profile accesses the network | Anything outside `proxy.sock` fails |
 
 V-05 is a review wrapper test and is detailed in DS-13. W0-11 also reproduces it with Gemini CLI.
@@ -477,17 +477,17 @@ V-05 is a review wrapper test and is detailed in DS-13. W0-11 also reproduces it
 
 ## 13. Do Not
 
-1. Do not add `fw-agent` to the Maker's groups or to `sudo`, `docker`, `wheel`, or `admin`.
+1. Do not add `fw-agent` to the Leader's groups or to `sudo`, `docker`, `wheel`, or `admin`.
 2. Do not accept launcher arguments other than the task ID. Never accept shell strings.
 3. Do not pass a file path to `--settings`. Use inline JSON only.
-4. Do not run `git` as the Maker user in a task clone.
+4. Do not run `git` as the Leader user in a task clone.
 5. Do not expose the Docker socket, SSH agent socket, or D-Bus session bus to the sandbox or `fw-agent`.
-6. Do not place policy deployments where the Maker can write.
+6. Do not place policy deployments where the Leader can write.
 7. Do not run R1+ tasks or auto-merge on a backend whose tests failed (§5.5.6 rule 2).
 
 ## 14. Consequences
 
-- **Gains:** Even file tools and Hooks are separated from the Maker's home. Isolation holds without supervision. No VM or API cost.
+- **Gains:** Even file tools and Hooks are separated from the Leader's home. Isolation holds without supervision. No VM or API cost.
 - **Costs:** Install needs root work (users, sudo rule, policy deployment). Every policy change needs a root deployment. A fresh settings folder per task makes start slightly slower.
 - **Revisit when:** A host incident happens, Claude Code officially supports running as another OS user, or policy deployments exceed three a week.
 
@@ -497,6 +497,6 @@ V-05 is a review wrapper test and is detailed in DS-13. W0-11 also reproduces it
 |---|---|---|---|
 | OQ-01 | Do the inline `sandbox.filesystem` and `sandbox.credentials` key names and `~` expansion work in the pinned version? | Check pinned docs and measure V-03, V-04 | W0-2 |
 | OQ-02 | With a fresh `CLAUDE_CONFIG_DIR` per task, does a `-p` run proceed without a first-run prompt? | Measure | W0-2 |
-| OQ-03 | Does the WSL2 `umask=077` automount affect the Maker's Windows integration (VS Code, Git for Windows)? | Use it for one week on the Maker's setup | W0-2 |
+| OQ-03 | Does the WSL2 `umask=077` automount affect the Leader's Windows integration (VS Code, Git for Windows)? | Use it for one week on the Leader's setup | W0-2 |
 | OQ-04 | Does a hidden macOS user authenticate with `CLAUDE_CODE_OAUTH_TOKEN` alone (no Keychain)? | Measure | W0-9 |
 | OQ-05 | Does root deployment become a burden when policy deployments are frequent? | Records over 4 weeks of Phase 1 | W1-4 |

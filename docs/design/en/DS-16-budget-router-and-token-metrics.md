@@ -22,7 +22,7 @@ We are in subscription mode now. The LLM API budget is 0, and the limits are the
 
 ## 2. Context
 
-- The Maker uses the same subscription limits. So the loop stops at 80%, and the remaining 20% is the Maker's direct share (§8.9).
+- The Leader uses the same subscription limits. So the loop stops at 80%, and the remaining 20% is the Leader's direct share (§8.9).
 - When values from several sessions mixed, an older value once overwrote a newer one (93% → 81%, §8.9 rule 3). So the maximum within the window is used (R-16).
 - The Opus share of Claude Code on the Pro plan is not documented (§8.11.1 rule 3). It is measured in Phase 1; plan changes are only proposed (Q-18).
 
@@ -59,7 +59,7 @@ flowchart LR
 |---|---|---|
 | A. Status line | Claude Code gives the status line command JSON containing `rate_limits.five_hour` and `rate_limits.seven_day` (`used_percentage`, `resets_at`). It appears after the first response and only on subscription plans (§8.9 rule 3). Register `fw-usage-tap` as `statusLine` in the inline settings. The command picks only the two values from the JSON and writes them to `$FW_RUN/usage/<session ID>.json` | Documented |
 | B. Stream events | If `stream-json` has limit-related events, DS-12 forwards them as `rate_limit` standard events | Needs checking (DS-12 OQ-01) |
-| C. Maker sessions | Optionally register `fw-usage-tap` in the Maker's interactive Claude Code settings too, to see the Maker's own usage | Optional |
+| C. Leader sessions | Optionally register `fw-usage-tap` in the Leader's interactive Claude Code settings too, to see the Leader's own usage | Optional |
 
 - **Needs checking (OQ-01):** whether the status line command is called in non-interactive `-p` runs. If not, B is the main path. If B also does not exist, C and a "no running session → keep the last value" rule carry it. In that case the 10-minute freshness rule may stop the loop often. Rules are adjusted after measurement.
 - `fw-usage-tap` is a single built file in the policy deployment (same location as DS-03). It does not use the network.
@@ -82,7 +82,7 @@ judged value = max(effective(five_hour), effective(seven_day))
 |---|---|---|
 | < 60% | `open` | - |
 | 60–79% | `open` | Notify once per window |
-| 80–94% | `no_new_loop` — no new loop tasks; judgment tasks and Maker-requested tasks allowed | Notify |
+| 80–94% | `no_new_loop` — no new loop tasks; judgment tasks and Leader-requested tasks allowed | Notify |
 | 95–99% | `no_new_tasks` — running tasks only wrap up | Plan `stopped(usage_95)` (DS-11) |
 | ≥ 100% | `reject` — calls rejected; running tasks also `blocked` | Immediate alert |
 | `stale` | `no_new_tasks` | Check the observation path in the daily digest |
@@ -141,7 +141,7 @@ Used by Dreaming's opportunistic runs (§10.4). Phase 1 has only the function an
 
 | Table | Fields |
 |---|---|
-| `usage_observation` | `id`, `source` (statusline·stream·maker), `session_id`, `window` (five_hour·seven_day), `used_percentage` (integer 0–100), `resets_at`, `observed_at` |
+| `usage_observation` | `id`, `source` (statusline·stream·leader), `session_id`, `window` (five_hour·seven_day), `used_percentage` (integer 0–100), `resets_at`, `observed_at` |
 | `token_usage` | `id`, `task_id`, `run_id`, `model_tier`, `model_id`, `input`, `output`, `cache_read`, `cache_write`, `at` |
 | `usage_alert` | `window`, `resets_at`, `level` (60·80·95·100), `sent_at` — once per level per window |
 | `budget_entry` | Appendix D.2. Unused until API mode |
@@ -222,7 +222,7 @@ export function main(stdin: Readable, outDir: string): Promise<0>;              
 
 ## 14. Consequences
 
-- **Gains:** The loop runs on leftover limits while keeping the Maker's 20%. Per-model usage and tokens per task become visible.
+- **Gains:** The loop runs on leftover limits while keeping the Leader's 20%. Per-model usage and tokens per task become visible.
 - **Costs:** The observation paths depend on Claude Code internals (status line, stream), so they must be re-checked per version.
 - **Revisit when:** API mode is adopted (dollar ledger), or the observation paths change.
 

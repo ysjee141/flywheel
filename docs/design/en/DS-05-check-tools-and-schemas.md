@@ -111,7 +111,7 @@ flowchart LR
 | `DOC-ID-UNDEF` | Referenced IDs (`AP-05`, `D-12`, etc.) are defined. Group definitions (`BH-01~04`) count as ranges | Same |
 | `DOC-SENT` | Descriptive sentences ≤ 25 words, instructions ≤ 20 | Human-facing documents (§19.4 rule 1) |
 | `DOC-BANNED` | Banned words ("appropriately", "if possible", standalone "etc.") | Same |
-| `DOC-TERM` | Substitute terms not in the glossary (e.g. "founder" instead of "Maker") | Same |
+| `DOC-TERM` | Substitute terms not in the glossary (e.g. "founder" instead of "Leader") | Same |
 | `DOC-NOUNCHAIN` | Three or more nouns in a row | Same. Warning only for the first 4 weeks (§19.4 rule 5) |
 | `DOC-INJECT` | `AGENTS.md` over 200 lines, Memory index over 100 lines | Injected layer (§10.5, PL-03) |
 
