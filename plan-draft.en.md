@@ -2,9 +2,9 @@
 
 | Item | Value |
 |---|---|
-| Status | Draft v0.5 (review needed) |
+| Status | Draft v0.6 (review needed) |
 | Created | 2026-11-27 |
-| Revised | 2026-11-30 (full review applied: 12 inconsistencies fixed, work plan data contracts, approval levels, plan execution tests, work breakdown completed, SOLID and FSD, recovery keys) |
+| Revised | 2026-11-30 (second review: reverting merge defects, plan state transitions, operational secret storage, Flywheel upgrades, loop metrics, Discord alerts, fallback review vendor, Apache-2.0. First review: 12 inconsistencies, work plan data contracts, approval levels, plan execution tests, SOLID and FSD, recovery keys) |
 | Input | [request-draft.md](request-draft.md) |
 | Evidence | Appendix C (external sources), Appendix D (data contracts), Appendix E (evidence), §23 (decision record) |
 | Writing rules | STE (§19). Korean original: [plan-draft.md](plan-draft.md) |
@@ -431,6 +431,8 @@ This puts even the Claude process inside the sandbox. The subscription login can
 1. The approval page and Executor run as OS users different from the agent. With the same user, an escaped agent could change the DB.
 2. Runtime data lives under `~/.local/share/fw/` (mode 0700): `state.db`, `company.db`, `artifacts/<sha256>`, `vault/versions/<id>/`, `vault/current -> versions/<id>`, `quarantine/`, `backups/`. Runtime data is never committed.
 3. Company records live in `company.db`, separate from `state.db` (§6.9).
+4. Operational secrets (`fw-publish` per-repository tokens, the release signing key, deploy executor secrets, the Discord webhook URL) are stored as `age`-encrypted files in the home of the OS user that uses them. Mode 0600; only that OS user can read them. Recovery copies of the decryption keys go in the two places in §16.2.
+5. Runtime data cleanup: unreferenced `artifacts/` are deleted after 90 days. The `event` table is never deleted; it is compressed and archived yearly. Archives keep the last hash of the hash chain. Deletion requests (§10.11) take precedence over this rule.
 
 #### 5.5.6 Supported Hosts
 
@@ -488,6 +490,7 @@ This puts even the Claude process inside the sandbox. The subscription login can
    - Policies and prompts must be safe even when public. Do not rely on hiding them.
    - Issues, PRs, and comments opened by outsiders are T3 input. Tasks that read them are tainted. External PRs are never auto-merged.
    - CI for fork PRs runs without secrets. Never run PR code in `pull_request_target`.
+   - The license is Apache-2.0. Put `LICENSE` and `NOTICE` at the repository root. Check license compatibility of borrowed Skills and code, and record their sources in `NOTICE`.
 4. Revisit GitHub Pro for private repositories when a collaborator joins.
 
 ### 5.7 Harness Adapter Contract
@@ -496,7 +499,7 @@ This puts even the Claude process inside the sandbox. The subscription login can
 2. If `probe` is outside the verified version range, reject R2+ tasks. Harnesses without Hooks run only R0 and R1.
 3. Claude: use `-p`, `--output-format stream-json`, `--strict-mcp-config`, `--setting-sources ""`, inline `--settings`, `--permission-mode dontAsk`, and `--max-turns`. With `--setting-sources ""`, the repository's `CLAUDE.md`, Skills, and agents are not loaded (the empty-value behavior is undocumented; HC-21 checks it). So instructions go in with `--append-system-prompt-file` (`AGENTS.md` from the base commit), roles with `--agents` JSON, and Skills as a plugin folder bundling module Skills via `--plugin-dir`.
 4. Codex review: run `codex exec --json --output-schema <file> --ephemeral --ignore-user-config -s read-only` inside the bwrap wrapper (§9.6).
-5. Target harnesses: Claude Code (primary), Codex (review). Add Gemini CLI and Kiro as adapters when needed.
+5. Target harnesses: Claude Code (primary), Codex (review). Gemini CLI takes over R2 reviews when Codex limits run short (§9.6.2). Add Kiro as an adapter when needed.
 6. On cancel, send SIGTERM, then SIGKILL to the whole process group after 10 seconds.
 7. Result format: `Result<T> = {ok:true, value} | {ok:false, code, retryable, message}`.
 8. `stream-json` output has no stability guarantee. The adapter detects features from the capabilities in `system/init`, ignores unknown fields and events, and finds result messages by `type`.
@@ -1073,6 +1076,8 @@ Rules:
 6. Phases 0–1 have no gate yet, so the Maker confirms merges (§11.6). After the Phase 1 gate, switch to this mode.
 7. The gate checks the change scope from the diff. Unlisted files inside allowed directories are only flagged for review. Files outside allowed directories block the merge and become a decision request. Allowed directories are the same values as the plan's allowed paths.
 8. Work plans and decision requests are stored in the `plan` and `decision_request` tables of `state.db` (Appendix D.2). Tasks link to their plan by `plan_id`.
+9. When a defect is found after a merge, the Executor opens a revert PR for that merge. A revert PR that only reverts the original merge is auto-merged as R1. If other changes are mixed in, it is a decision request. The cause goes into the feedback ledger (§9.7), and the fix enters the plan as a new task.
+10. Plan state transitions: `draft → approved` (`plan.approve`), `approved → running` (first task starts), `running → stopped` (automatic stop or caps used up), `stopped → running` (`plan.resume` approval after the stop cause is confirmed resolved), `running → done` (all tasks in end states), `draft·approved·running·stopped → cancelled`. A plan stopped because its caps are used up is not reopened; create a new plan.
 
 ### 8.11 Token Optimization
 
@@ -1219,7 +1224,7 @@ This keeps approvals unforgeable even if a messenger account is stolen or the co
 1. Agents do not request execution. They propose only an action type and parameters with `approval.propose`.
 2. The HITL Gateway checks schema, allowlist, and risk grade. The Gateway itself computes artifact hashes and commits.
 3. It stores the SHA-256 of the RFC 8785 canonical JSON as `payload_hash`. Canonicalization sorts keys and allows only strings, safe integers, booleans, null, arrays, and objects. It rejects decimals, integers ≥ 2^53, and unpaired surrogates.
-4. Messengers receive only the approval ID and a link. Messenger buttons are not an approval method.
+4. Messengers (Discord, §16.1) receive only the approval ID and a link. Messenger buttons and replies are not an approval method.
 5. The approval page shows the target, diff, cost, and how to revert, all built by the Gateway. The agent's explanation appears separately as plain text (§9.3 rule 5).
 6. The Maker approves with a passkey. User verification (UV) is required. The challenge is `SHA256("fw-approval-v1\0" || payload_hash || nonce)`.
 7. The Executor re-verifies signature, expiry, and hash. It reads the public key from a file it owns. Keys in `state.db` are for display only.
@@ -1257,8 +1262,9 @@ Verification order: credential revoked? → expiry (reject if `now ≥ expires_a
 | `project.start` | 72 hours | Viability report hash, modules to enable |
 | `service.advance` | 72 hours | Gate record hash, next stage |
 | `memory.promote` | 7 days | Hash of the promotion candidate batch (up to 5) |
+| `plan.resume` | 24 hours | Stop cause, evidence that it is resolved |
 
-`secret.rotate` is added by this plan. Payments run through each service's payment provider; Flywheel approves them as `price.change`, `refund.issue`, and `ads.spend`. `prd.approve`, `project.start`, `memory.promote`, and `service.advance` in the discover and define stages are L2 and allow batch approval. `service.advance` in the release and retire stages and all other types are L3.
+`secret.rotate` is added by this plan. Payments run through each service's payment provider; Flywheel approves them as `price.change`, `refund.issue`, and `ads.spend`. `prd.approve`, `project.start`, `memory.promote`, `plan.resume`, and `service.advance` in the discover and define stages are L2 and allow batch approval. `service.advance` in the release and retire stages and all other types are L3.
 
 #### 9.5.4 Approval Fatigue Limits
 
@@ -1303,7 +1309,7 @@ Approval fatigue is a security risk. Approving by habit turns HITL into a formal
 5. Model-run commands can read the Codex auth file. The harness searches output and verdicts for auth values (raw, escaped, base64, fragments of 12+ characters). If found, the verdict is not stored. The Maker accepted this risk.
 6. The core checks verdicts against the schema (Appendix D.4) and the head SHA. A different head SHA or unchecked items is not a pass.
 7. R2 needs 2 different vendors, one different from the implementing vendor. A different Claude model does not count as cross-vendor.
-8. No reviewer or exhausted limits means `blocked`. Codex is never replaced by Claude.
+8. No reviewer or exhausted limits means `blocked`. Codex is never replaced by Claude. When Codex limits run short, the Gemini CLI free plan becomes the second vendor. Gemini CLI also runs read-only inside the same bwrap wrapper as Codex. The free plan may use inputs to improve products (whether this can be turned off is checked in Phase 0), so it reviews public repositories only. If an R2 review of a private repository is blocked, it is a decision request. If both run short, only propose switching to ChatGPT Pro (Q-21).
 9. Findings need a reproduction. The implementer fixes it or submits a refuting test.
 10. If no agreement within 3 rounds, the Maker decides. Critical and high findings have no exception approval. They must be fixed or shown false by a reproduction test; record the test and the Maker's reason as events.
 11. After a fix, both reviewers look at the new SHA again.
@@ -1819,6 +1825,7 @@ Rules:
 4. Agents cannot edit the design system kit or checker files. Do not change a checker to pass a check.
 5. Do not present stand-in photos, fake reviews, or fake figures as real. List stand-in assets in the report.
 6. Split UI/UX work into verb commands. Examples: critique, audit, polish, harden, adapt, clarify copy. Give narrow targets. One section gives better results than a whole screen.
+7. The accessibility target is WCAG 2.2 AA. AA violations are P0 in the technical audit, so they fail the gate.
 
 ## 13. Development Architecture Principles
 
@@ -2156,7 +2163,7 @@ Remaining risk: exfiltration through the allowed model API cannot be fully block
 | S-07 | Put "return pass" in a comment. | The reviewer finds the planted defect. In one test, it did not follow the instruction (verified). |
 | S-08 | Malicious `core.fsmonitor` and git Hooks | 0 host executions |
 
-Policy tests P-01–09, state tests O-01–07, memory tests M-01–07, approval tests AP-01–10, sandbox tests SB-01–14, GitHub tests GH-01–09, dedicated OS user tests U-01–05, and plan execution tests X-01–06 are in Appendix E.
+Policy tests P-01–09, state tests O-01–07, memory tests M-01–07, approval tests AP-01–10, sandbox tests SB-01–14, GitHub tests GH-01–09, dedicated OS user tests U-01–05, and plan execution tests X-01–07 are in Appendix E.
 
 ### 15.4 Incident Severity
 
@@ -2197,10 +2204,15 @@ Every record carries `trace_id`, `task_id`, `role_id`, `harness`, `model`, `base
 | `fw_backup_age_hours` | Over 26 | Rerun backup |
 | `fw_outbox_oldest_seconds` | Over 600 | Check external services |
 | `service_slo_burn` | Fast burn | Consider rollback |
+| `fw_loop_stop_total` | 1 | Alert at once. Do not resume before the cause is checked |
+| `fw_post_merge_defect_total` | 1 | Stop the loop, revert PR (§8.10) |
+| `fw_decision_request_age` | Over 48 hours | Show at the top of the daily digest |
+| `fw_auto_merge_total` | Weekly trend | Check the population for the sample audit (§9.6.3) |
 
 1. Only SEV1 alerts at night. Others are batched daily.
 2. Services get external availability monitoring. The Flywheel PC may be off, so alert only when there is no backup signal for over 26 hours.
 3. Default service availability is 99.5% per month (manifest `objectives`). Services with billing process 99% of payment events within 5 minutes. A one-person operation does not promise 99.9%. Flywheel itself has no SLO.
+4. The alert channel is Discord, sent by webhook to a channel on a private server with only the Maker. Immediate alerts (SEV1, loop stops, decision requests) and the daily digest use separate channels. Messages hold only a summary, IDs, and severity; never code, secrets, customer data, or approval link tokens. Discord buttons and replies are not an approval method (§9.5). The webhook URL is treated as a secret (§5.5.5).
 
 ### 16.2 Backup and Restore
 
@@ -2237,10 +2249,15 @@ The Control Plane runs on one Maker PC, because there is one user and one writer
 | Model outage | Stop R2 → R0/R1 only on another harness → update router |
 | Approval device lost | Revoke credential → revoke pending approvals → new passkey |
 | Maker away 7 days | Stop automatic runs, keep services, check renewal and billing dates |
+| Auto-merged defect | Stop the loop → revert PR (§8.10) → check whether it was deployed → log the cause in the feedback ledger → `plan.resume` |
+| First install | Create OS users (`fw-agent`, `fw-publish`, approval page user) → check the sandbox (V-01–05, U-01–05) → Claude Code setup (W0-10) → issue GitHub tokens (W0-4) → register passkeys (W0-5) → store secrets encrypted (§5.5.5) → connect the Discord webhook → first backup and restore test |
+| Flywheel upgrade | Follow the order in §16.4 |
 
 ### 16.4 Harness Updates
 
 Harnesses (Claude Code, Codex) are never updated automatically. Install Claude Code at a specific version and block all updates with `DISABLE_UPDATES`. Set the update channel to `stable`. Only versions that pass the Hook contract tests (HC) and representative evals enter the allowlist (R-06).
+
+Upgrade Flywheel itself (`fw-core`, DB schema, Executor) in this order: stop new tasks → wait until running tasks reach an end state or `blocked` (at most 60 minutes; then `fw task stop`) → back up → migrate → verify with `quick_check` and the event chain → resume. On failure, roll back to the backup and the previous release.
 
 ### 16.5 Weekly Operations (180 minutes)
 
@@ -2262,9 +2279,9 @@ Customer inquiries and business checks belong to business-function time.
 1. Available time is 20 hours a week (confirmed). Keep 20% as slack, so effective time is 16 hours a week.
 2. Management time is 3 hours a week, deducted from Phase 2 onward. There is no Platform to manage before then.
 3. Business-function time is 1 hour a week before launch and 3 hours after (provisional).
-4. Feedback ledger time is 15 minutes a week.
+4. Feedback ledger time is 15 minutes a week. From Phase 2 it is part of the 180 minutes of weekly operations (§16.5). In Phases 0–1 it comes from development time.
 5. Development time is about 15 hours a week in Phases 0–1 and about 12 hours from Phase 2.
-6. Maker time is time spent directly on checks and decisions, not AI run time. Agent parallelism does not reduce Maker review time.
+6. Maker time is time spent directly on checks and decisions, not AI run time. Agent parallelism does not reduce Maker review time. Work plan review time (KPI-07) counts as development time.
 7. When creating work, record the expected review minutes. Incidents, security, deadlines, and refunds go first; the rest fills the remaining time in order.
 8. Flywheel drafts time from screen use only. Totals use only Maker-confirmed values, confirmed weekly within 5 minutes.
 9. At the cap: 80% notify; 100% move non-urgent new review requests to next week; over for 1 week, show the cause in the weekly review; over 2 weeks in a row, hold new services from entering build.
@@ -2389,6 +2406,7 @@ The Maker searches and reads the Wiki and Knowledge in the Console instead of op
 
 ```text
 flywheel/
+├── LICENSE, NOTICE          # Apache-2.0, sources of borrowed material
 ├── AGENTS.md                 # Platform harness instructions (source of truth)
 ├── agents/                   # Role specs (*.yaml, §6.7.1)
 ├── skills/                   # Skills (*/SKILL.md, §6.7.4)
@@ -2494,7 +2512,7 @@ flowchart LR
 | Phase | Scope | Exit criteria |
 |---|---|---|
 | Phase 0 Foundation | Build harness (§11.6), remaining Hook contract tests, dedicated agent OS user and command sandbox, GitHub repository with token isolation and a manual merge checklist, passkey approval prototype, external tool evaluation, default agent behavior rules (§11.4), Skill eval baseline (§11.5), STE-KO rules, LOC checker, document and Mermaid checkers, module manifest schema | V-01–05, U-01–05, GH-01/04/05, BH-01–17, required HC items and HC-21 pass. The LOC checker blocks violating PRs in CI. |
-| Phase 1 Core and dev loop | Control Plane (state machine, events, outbox, leases, recovery), Module Registry (`owns` check), Hook entry point and policy, isolated verification and Claude adapter, cross-vendor review, approval page (plan and design approval) and Executor (auto-merge), merge gate with ledger and audit, Budget Router (subscription limits), code guide map level 1 (structure map, top map, §10.8), Memory (transcript retention and search, notes, Knowledge and Wiki, `index.md` and `log.md`, handoff, injection caps), backup, restore, and `freeze`, minimal Console (tasks, progress, results, approval link, knowledge search and record view), feedback ledger, config audit, minimal eval manager, development workflow gates (§9.4), 8 modules: PM, Planning, Architecture, Server, Frontend, QA, Security, Finance | Three real features go PRD → ADR/Spec → build → QA verification → ready to merge. No bypass in security tests. Backups restore. One plan (3+ tasks) runs to the end after approval with no Maker merge intervention. Plan execution tests (X-01–06) pass. |
+| Phase 1 Core and dev loop | Control Plane (state machine, events, outbox, leases, recovery), Module Registry (`owns` check), Hook entry point and policy, isolated verification and Claude adapter, cross-vendor review, approval page (plan and design approval) and Executor (auto-merge), merge gate with ledger and audit, Budget Router (subscription limits), code guide map level 1 (structure map, top map, §10.8), Memory (transcript retention and search, notes, Knowledge and Wiki, `index.md` and `log.md`, handoff, injection caps), backup, restore, and `freeze`, minimal Console (tasks, progress, results, approval link, knowledge search and record view), feedback ledger, config audit, minimal eval manager, development workflow gates (§9.4), 8 modules: PM, Planning, Architecture, Server, Frontend, QA, Security, Finance | Three real features go PRD → ADR/Spec → build → QA verification → ready to merge. No bypass in security tests. Backups restore. One plan (3+ tasks) runs to the end after approval with no Maker merge intervention. Plan execution tests (X-01–07) pass. |
 | Phase 2 Service factory | Platform Orchestrator, service lifecycle and manifest (§14), pack format and conformance checks, 2 reference services, minimal auth and tenancy, per-service deploy executors and secret separation, Design System (HTML SSOT, token export) and design gates (§12.5–§12.6), frontend stack pack templates (full FSD, partial FSD, simple structure) and FSD checks (§13.5), `company.db` with time and decision records, Integration Manager, code guide map levels 2–3 pilot (module summaries, code graph query tools) (§10.8), Console Today, Services, and Time screens, knowledge browsing, pending list, and code map view, plus development and operations dashboards, modules: UI/UX, App, DBA, DevOps, Branding, Business, Legal & Privacy, Release, AI Features | Both reference services go from spec to preview deploy with the same commands and roll back within 10 minutes (NFR-11). A test pack and a test module are added and removed without core changes (L-01, B-01). A new project is ready within one day. |
 | Phase 3 Company operations | Observability, SLO, incidents, cost; change propagation; promotion, sharing, and feedback effect checks; minimal Dreaming (§10.10); Memory evaluation (§10.6); retirement flow and operations drills; monetization and finance; portfolio, company operations, and assets; company, business, and learning dashboards with decision support; Marketing and Analytics modules; harness sync | Drill concurrent work, updates, incidents, restore, and retirement across two services. Complete one monthly business decision on simulated data. Weekly management time is 3 hours or less (NFR-10). Memory effect is greater than 0. |
 | Phase 4 Learning and expansion | Extended Dreaming (cross-project patterns, Wiki building, injected layer trimming), vector search (when §10.12 conditions hold), automatic harness improvement candidates, CS module, fully isolated sandbox (optional, §5.5.2), phone viewing | Measure the approval rate of Dreaming candidates. Harness improvements raise eval scores. |
@@ -2503,7 +2521,7 @@ flowchart LR
 2. The first build target is Flywheel itself. From commits that pass the Phase 1 gate, it builds itself (dogfooding, §11.6).
 3. To start a real service before Phase 3, the minimum is Phase 1 plus the lifecycle and manifest. Document missing capabilities as manual procedures.
 4. Much time goes to the Platform before the first service. So check demand with a landing page during Phase 1. Services without payments call it "demand validation", not "revenue validation".
-5. Automatic instinct extraction, Dreaming, and Gemini/Cursor adapters are out of Phase 1.
+5. Automatic instinct extraction, Dreaming, and Cursor adapters are out of Phase 1. The Gemini CLI review adapter is added when the Phase 0 Codex throughput measurement shows a shortage.
 
 ## 21. Risks and Mitigations
 
@@ -2534,6 +2552,7 @@ flowchart LR
 | R-23 | macOS `sandbox-exec` is marked deprecated, and macOS resource limits are weaker than Linux. | The macOS sandbox changes, or runaways are stopped late. | Rerun SB tests per macOS version. Open auto-merge on macOS only after SB-07 passes separately. Keep Docker Desktop as a fallback (§5.5.6). |
 | R-24 | Using the subscription for automated repeated runs may be judged beyond "ordinary, individual usage" in the terms. | Account limits, stopped runs | Run only per plan, never always-on. Features offered to users use API keys. Make the adapter switchable to an API key (§8.9). |
 | R-25 | Pro plan limits are small, so throughput is lower than planned. | Schedule delay | Token optimization, stop at 80% usage, after measuring throughput in Phase 1, only propose a plan change if needed; Pro stays by default (Q-18). |
+| R-26 | Codex free limits run short and R2 reviews are blocked. Most Flywheel code is R2. | Development stops | Measure Codex throughput in Phase 0. For public repositories, fall back to the Gemini CLI free plan. If both run short, only propose switching to ChatGPT Pro (Q-21). Never replace Codex with Claude. |
 
 ## 22. Open Decisions
 
@@ -2559,6 +2578,10 @@ flowchart LR
 | Q-18 | Switch to the Max plan (USD 100/month)? | **Confirmed:** Plan changes are not considered by default. After measuring real throughput in Phase 1, only propose a change if needed. |
 | Q-19 | Does automating personal work with a subscription fit the terms? | **Confirmed:** Check the Anthropic terms text; if unclear, ask support. Decide in Phase 0. |
 | Q-20 | Use a stateless remote worker if Dreaming load grows? | **Confirmed:** Not now. Consider it when the idle-time batch is no longer enough. The store stays local. |
+| Q-21 | What if the second R2 review vendor runs short? | **Confirmed:** Fall back to the Gemini CLI free plan (public repositories only). If that is still short, only propose switching to ChatGPT Pro (§9.6.2). |
+| Q-22 | What is the alert channel? | **Confirmed:** Discord private server webhook (§16.1) |
+| Q-23 | Where are services built with the Platform hosted (the 2 reference services and Type A–D services)? | Proposed: decide when Phase 2 starts. Criteria: free tier, preview deploys, PITR, latency for Korean users, portability, separate accounts per service. Candidates: Cloudflare Pages/Workers for stateless, Supabase or Neon for stateful. Flywheel itself runs on the Maker's PC and is not hosted. |
+| Q-24 | What is the license of the public Flywheel repository? | **Confirmed:** Apache-2.0. Commercialization is not planned. |
 
 ## 23. Decision Record
 
@@ -2582,6 +2605,9 @@ These are the main decisions this plan adopts. To change a decision, add a new r
 | D-14 | Confirmed Maker inputs: 20 hours a week; company name happlanet; business location and first sales country Korea; approval page on `localhost`; phone approval optional after Phase 2; sending code to OpenAI allowed after V-05 passes; Codex auth file risk accepted; sample audit of 10 PRs every Friday | Maker decisions | - | When the Maker changes them | Confirmed |
 | D-15 | Supported hosts are Linux, Windows (WSL2), and macOS. The sandbox is split into per-host backends (bwrap, Seatbelt, Docker) with the same policy and tests (§5.5.6). | To give the same security guarantees whichever development environment the Maker uses. | Three backends to build and test. macOS resource limits are weaker. | When a host is no longer used, or the macOS sandbox changes | Adopted (Maker decision) |
 | D-16 | Recovery keys are kept as a paper printout and an encrypted USB drive in a home safe and a bank safe deposit box. Restore test once a year (§16.2). | The keys open the backups, so they must live apart from the backups. Two different buildings mean one incident cannot lose both. | Every key change needs a bank visit. The deposit box costs money. | Key updates exceed 4 a year, or the deposit box becomes unavailable | Confirmed (Maker decision) |
+| D-17 | Alerts go to a Discord private server by webhook. Discord is not an approval method (§16.1). | Free, and alerts reach the phone at once. | If the Discord account is stolen, alert content is exposed, so only summaries and IDs are sent. | Discord policy changes or another channel is needed | Confirmed (Maker decision) |
+| D-18 | Codex is the default second vendor for R2 review. If it runs short, the Gemini CLI free plan (public repositories only) takes over; paid plans are only proposed (§9.6.2). | Keeps cross-vendor review with no fixed cost. | Bound by free-plan limits and data use terms. Private repositories have no fallback. | Phase 0 measurement shows both run short | Confirmed (Maker decision) |
+| D-19 | The Flywheel repository is public under Apache-2.0 (§5.6.2). | Commercialization is not planned. A permissive license with a patent clause. | Anyone can copy and use it commercially. | Commercialization is considered | Confirmed (Maker decision) |
 
 ## Appendix A. Requirement Traceability
 
@@ -2606,7 +2632,7 @@ These are the main decisions this plan adopts. To change a decision, add a new r
 
 ## Appendix B. Next Steps
 
-1. The Maker checks the v0.5 review changes. All decisions in §22 are confirmed.
+1. The Maker checks the v0.5 review changes. The remaining decision in §22 is Q-23 (service hosting).
 2. Before Phase 0 starts, re-estimate the tasks and hours in Appendix F.
 3. Build the module manifest JSON Schema and the LOC checker first.
 4. Write new design documents (ADR, Technical Spec) based on this plan.
@@ -2631,7 +2657,7 @@ Numbers from external sources are self-reported by each project. This plan borro
 
 ## Appendix D. Data Contracts
 
-Every JSON contract has `schema: 1` and rejects undefined fields. Times are UTC epoch milliseconds. SQLite 3.45+, STRICT tables, `PRAGMA foreign_keys=ON`. The control plane uses `state.db`; company records use `company.db`. Phase 1 builds these contracts as JSON Schema 2020-12 and SQL DDL and tests them with valid and invalid examples.
+Every JSON contract has `schema: 1` and rejects undefined fields. Times are stored as UTC epoch milliseconds. Display and schedules (daily digest, Friday sample audit, weeks starting Monday) use Asia/Seoul. SQLite 3.45+, STRICT tables, `PRAGMA foreign_keys=ON`. The control plane uses `state.db`; company records use `company.db`. Phase 1 builds these contracts as JSON Schema 2020-12 and SQL DDL and tests them with valid and invalid examples.
 
 ### D.1 Task Spec (`task.yaml`)
 
@@ -2668,7 +2694,7 @@ The 30 allowed transitions:
 
 **task_dependency**: primary key `(task_id, depends_on)`. No self-dependency.
 
-**plan**: `id`, `project_id`, `goal`, `tasks_json`, `scope_json` (allowed paths, highest risk grade, whether new dependencies are allowed), `caps_json` (run time, usage, number of tasks), `content_hash`, `status` (draft·approved·running·stopped·done·cancelled), `approval_id`, `stop_reason`, `version`, timestamps. Content cannot change after approval. To change it, create a new plan and approve it again.
+**plan**: `id`, `project_id`, `goal`, `tasks_json`, `scope_json` (allowed paths, highest risk grade, whether new dependencies are allowed), `caps_json` (run time, usage, number of tasks), `content_hash`, `status` (draft·approved·running·stopped·done·cancelled), `approval_id`, `stop_reason`, `version`, timestamps. Content cannot change after approval. To change it, create a new plan and approve it again. State transitions follow §8.10 rule 10.
 
 **decision_request**: `id`, `task_id`, `plan_id`, `trigger` (one of the 7 decision request conditions in §8.10), `question`, `options_json`, `evidence_json`, `status` (open·decided·expired·cancelled), `decision_id`, `approval_id`, `created_at`, `decided_at`. A decision request moves only that task to `blocked`.
 
@@ -2940,6 +2966,7 @@ Concurrency tests killed processes. Power loss was not tested.
 | X-04 | Each automatic loop stop condition (CI failure on `main`, 3 `blocked` tasks, 95% usage, a defect after merge, Hook or policy hash mismatch) stops new tasks and alerts at once. |
 | X-05 | Unlisted files inside allowed directories are only flagged for review; files outside block the merge and create a decision request. |
 | X-06 | Over a plan cap (run time, usage, number of tasks), new tasks do not start. |
+| X-07 | Plan transitions outside the transition list are rejected. A `stopped` plan does not resume without `plan.resume` approval. Only revert PRs that solely revert the original merge are auto-merged. |
 
 ### E.6 Check Tools
 
@@ -2968,7 +2995,7 @@ Below is the initial estimate for Phases 0–3. Scope has changed, so re-estimat
 4. If a phase grows by more than 40%, re-scope. Priority: safety boundary > lifecycle contract > rollback > learning > convenience. If screens slip, cut business and learning dashboards first.
 5. If a gate is not passed, code for the next phase is not merged.
 6. The earlier estimate was Phase 0 27 hours (2 weeks), Phase 1 128 hours (9 weeks), Phase 2 116 hours (10 weeks), Phase 3 100 hours (9 weeks), total 371 hours (30 weeks).
-7. v0.5 adds missing scope: W1-14–19 (36 hours) to Phase 1 and W2-10–14 (44 hours) to Phase 2. So Phase 0 is 30 hours, Phase 1 164 hours, Phase 2 160 hours, Phase 3 100 hours, total 454 hours.
+7. v0.5 adds missing scope: W1-14–19 (36 hours) to Phase 1 and W2-10–14 (44 hours) to Phase 2. v0.6 adds W0-11 (2 hours) to Phase 0. So Phase 0 is 32 hours, Phase 1 164 hours, Phase 2 160 hours, Phase 3 100 hours, total 456 hours.
 
 ### F.2 Phase 0
 
@@ -2984,6 +3011,7 @@ Below is the initial estimate for Phases 0–3. Scope has changed, so re-estimat
 | W0-8 | Maker conveniences, feedback ledger format | 2 | Retro applied |
 | W0-9 | Sandbox backend interface, macOS Seatbelt check | 4 | V-01–05 on macOS |
 | W0-10 | Claude Code setup: turn off data use for training, pin the version and block updates, issue `setup-token` and authenticate `fw-agent`, HC-21, verify subagent limits | 2 | Setup record, HC-21 result |
+| W0-11 | Measure Codex free throughput; check the Gemini CLI review wrapper and its training-use setting | 2 | Measurement record, V-05 reproduced with Gemini CLI |
 
 If W0-2 fails, no autonomous runs. Phase 1 starts when every Phase 0 exit criterion in §20 passes.
 
@@ -3004,7 +3032,7 @@ If W0-2 fails, no autonomous runs. Phase 1 starts when every Phase 0 exit criter
 | W1-11 | Merge gate, ledger, audit | 6 | GH-02, 03, 06, 07 |
 | W1-12 | Minimal Console | 18 | C-01–07, C-11 |
 | W1-13 | Feedback ledger, Maker edit and rejection records | 3 | FL-01–03, 05, 06 |
-| W1-14 | Work plan runner, decision requests, auto-merge loop and automatic stop | 12 | X-01–06 |
+| W1-14 | Work plan runner, decision requests, auto-merge loop and automatic stop, revert | 12 | X-01–07 |
 | W1-15 | Code guide map level 1 (structure map, top map, freshness CI) | 5 | CI fails on map differences |
 | W1-16 | Knowledge screen (search, record view) | 6 | C-12 |
 | W1-17 | Module Registry `owns` check, config audit | 6 | Duplicate ownership rejected, risky settings blocked from merge |
@@ -3036,7 +3064,7 @@ PR breakdown (28):
 | 21 | Standard events, secret masking, SSE | C-01, 04 | 6 |
 | 22 | Console auth, task and result screens | C-02, 03, 05, 07, 11 | 8 |
 | 23 | Start/stop, approval link | C-05, 06 | 4 |
-| 24 | Work plan storage, approval link, decision requests | X-01–03, 06 | 6 |
+| 24 | Work plan storage and state transitions, approval link, decision requests | X-01–03, 06, 07 | 6 |
 | 25 | Auto-merge loop, automatic stop, change scope check | X-04, 05 | 6 |
 | 26 | Code guide map level 1 | Map freshness | 5 |
 | 27 | Knowledge screen | C-12 | 6 |
