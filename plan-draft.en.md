@@ -1072,7 +1072,7 @@ Rules:
 
 #### 8.11.3 Read Less (input)
 
-1. **Per-task context pack:** The Orchestrator gathers only the Spec's change scope, related interfaces, and ADR excerpts. Agents do not explore the repository broadly. The code graph (§10.8) finds the related scope.
+1. **Per-task context pack:** The Orchestrator gathers only the Spec's change scope, related interfaces, and ADR excerpts. Agents do not explore the repository broadly. The code guide map decides which files go in (§10.8). The top map (under 100 lines) is read every session.
 2. **Stable prefix:** Keep the system instructions, `AGENTS.md`, and tool list in the same order and content across sessions, so Claude Code can cache them. The benefit to subscription limits is undocumented; this is an assumption.
 3. **Tool descriptions:** Implementation profiles (web-dev, db-dev, mobile-dev, qa) keep tool descriptions at 3,000 tokens or less (proposed, §6.7.3). Skills show only names and short descriptions up front.
 4. **Injection:** On the Pro plan, cut the automatic recall cap to 1,000 tokens (§10.5).
@@ -1094,7 +1094,7 @@ Rules:
 
 1. Set token budgets per task type. Record actual usage per task from `stream-json` usage events.
 2. Tasks over 2× budget go into the feedback ledger (§9.7).
-3. Weekly metrics: tokens per merged task (KPI-08), retry rate, review token share, context size at task start, usage share per model, automatic compaction count.
+3. Weekly metrics: tokens per merged task (KPI-08), retry rate, review token share, context size at task start, usage share per model, automatic compaction count, exploration tokens in analysis tasks (with vs. without the map).
 4. Schedule heavy Opus design work early in the 5-hour window. Stop new loop tasks at 80% usage (§8.9).
 5. On the Pro plan, run Dreaming once a week.
 
@@ -1490,9 +1490,27 @@ Rules:
 5. Write decision records for people. Record who decided what and when, and what was rejected. A new reader must be able to rebuild the current state.
 6. The Wiki is a map and synthesis layer. Answer detailed facts by citing sources. Compare Wiki-only answers with source retrieval on your own data (§10.6).
 
-### 10.8 Code and Knowledge Graph
+### 10.8 Code Guide Map and Code Graph
 
-Build a queryable graph from project code and documents. Agents orient with the graph before broad searches. Source: graphify (Appendix C).
+**Conclusion: The biggest token sink in analysis is finding where to look. A code guide map lets agents read the map first and open only the files they need. The map is generated from code, never maintained by hand.** Sources: graphify, Anthropic memory article (Appendix C).
+
+#### 10.8.1 Three Levels
+
+| Level | Content | How it is made | Token cost | Rollout |
+|---|---|---|---|---|
+| 1. Structure map | Module tree, public interface signatures, dependencies (imports, calls), entry points, test locations | Generated from code alone (AST analysis). Updated on commit | 0 | Phase 1 |
+| 2. Module summaries | 3–5 lines per module: responsibility, invariants, cautions, related ADR links | Written by Haiku. Only modules whose content hash changed are rewritten. | Low | Phase 2 |
+| 3. Query tools | Usages, impact scope, paths between two points | Code graph MCP tools | Only per query | Phase 2 |
+
+1. **Top map:** Module list and one-line descriptions only. Keep it under 100 lines and read it every session like the Memory index. It sits in the stable session prefix, so it can be cached (§8.11.3).
+2. **Design (Opus):** Reads only the top map and related module summaries to set the Spec's change scope.
+3. **Implementation (Sonnet):** Receives a per-task context pack with only the files chosen through the map. No repository-wide exploration.
+4. **Freshness:** The map records the commit it was generated from. CI regenerates the map and fails on differences. A stale map is worse than none; it leads to editing the wrong files or designing wrong.
+5. **Size:** A map larger than its source abstracts nothing. Keep the top map under 100 lines and module summaries under 5 lines each. Read details only when needed.
+6. **When to use:** Small repositories gain little. The structure map (level 1) costs nothing, so always use it. Turn on module summaries and query tools (levels 2–3) at 50+ files or 10,000+ lines (proposed).
+7. **Measure the effect:** Compare tokens and result quality on fixed analysis tasks with and without the map. Turn it off if there is no effect (§11.5).
+
+#### 10.8.2 Code Graph (basis for level 3)
 
 | Item | Content |
 |---|---|
@@ -1500,9 +1518,9 @@ Build a queryable graph from project code and documents. Agents orient with the 
 | Output | Graph file (JSON with schema version), summary report (key nodes, surprising links, question candidates), browsable view |
 | Edge confidence | Separate `EXTRACTED` (explicit in code, 1.0) from `INFERRED` (model inference, 0.55–0.95). A path's confidence is its weakest edge. |
 | Updates | A file hash cache re-analyzes only changed files. Updates run on commit and branch checkout. |
-| Use | Exposed as MCP tools (query, path, neighbors, impact). The summary report is read with the index at session start. |
+| Use | Exposed as MCP tools (query, path, neighbors, impact). Agents orient with the graph before broad searches. |
 
-Pilot the external tool (graphify) in Phase 2. Decide whether to build our own after the evaluation (Q-13).
+Pilot the external tool (graphify) in Phase 2. Decide whether to build our own after the evaluation (Q-13). graphify reports 71.5× fewer tokens per query on a 52-file corpus and no difference on a 6-file library (self-reported).
 
 ### 10.9 Score Formula
 
@@ -2376,8 +2394,8 @@ flowchart LR
 | Phase | Scope | Exit criteria |
 |---|---|---|
 | Phase 0 Foundation | Build harness (§11.6), remaining Hook contract tests, dedicated agent OS user and command sandbox, GitHub repository with token isolation and a manual merge checklist, passkey approval prototype, external tool evaluation, default agent behavior rules (§11.4), Skill eval baseline (§11.5), STE-KO rules, LOC checker, document and Mermaid checkers, module manifest schema | V-01–05, GH-01/04/05, BH-01–17, required HC items pass. The LOC checker blocks violating PRs in CI. |
-| Phase 1 Core and dev loop | Control Plane (state machine, events, outbox, leases, recovery), Module Registry (`owns` check), Hook entry point and policy, isolated verification and Claude adapter, cross-vendor review, approval page (plan and design approval) and Executor (auto-merge), merge gate with ledger and audit, Budget Router (subscription limits), Memory (transcript retention and search, notes, Knowledge and Wiki, `index.md` and `log.md`, handoff, injection caps), backup, restore, and `freeze`, minimal Console (tasks, progress, results, approval link), feedback ledger, config audit, minimal eval manager, development workflow gates (§9.4), 8 modules: PM, Planning, Architecture, Server, Frontend, QA, Security, Finance | Three real features go PRD → ADR/Spec → build → QA verification → ready to merge. No bypass in security tests. Backups restore. One plan (3+ tasks) runs to the end after approval with no Maker merge intervention. |
-| Phase 2 Service factory | Platform Orchestrator, service lifecycle and manifest (§14), pack format and conformance checks, 2 reference services, minimal auth and tenancy, per-service deploy executors and secret separation, Design System (HTML SSOT, token export) and design gates (§12.5–§12.6), `company.db` with time and decision records, Integration Manager, code graph pilot (§10.8), Console Today, Services, and Time screens plus development and operations dashboards, modules: UI/UX, App, DBA, DevOps, Branding, Business, Legal & Privacy, Release, AI Features | Both reference services go from spec to preview deploy with the same commands and roll back within 10 minutes (NFR-11). A test pack and a test module are added and removed without core changes (L-01, B-01). A new project is ready within one day. |
+| Phase 1 Core and dev loop | Control Plane (state machine, events, outbox, leases, recovery), Module Registry (`owns` check), Hook entry point and policy, isolated verification and Claude adapter, cross-vendor review, approval page (plan and design approval) and Executor (auto-merge), merge gate with ledger and audit, Budget Router (subscription limits), code guide map level 1 (structure map, top map, §10.8), Memory (transcript retention and search, notes, Knowledge and Wiki, `index.md` and `log.md`, handoff, injection caps), backup, restore, and `freeze`, minimal Console (tasks, progress, results, approval link), feedback ledger, config audit, minimal eval manager, development workflow gates (§9.4), 8 modules: PM, Planning, Architecture, Server, Frontend, QA, Security, Finance | Three real features go PRD → ADR/Spec → build → QA verification → ready to merge. No bypass in security tests. Backups restore. One plan (3+ tasks) runs to the end after approval with no Maker merge intervention. |
+| Phase 2 Service factory | Platform Orchestrator, service lifecycle and manifest (§14), pack format and conformance checks, 2 reference services, minimal auth and tenancy, per-service deploy executors and secret separation, Design System (HTML SSOT, token export) and design gates (§12.5–§12.6), `company.db` with time and decision records, Integration Manager, code guide map levels 2–3 pilot (module summaries, code graph query tools) (§10.8), Console Today, Services, and Time screens plus development and operations dashboards, modules: UI/UX, App, DBA, DevOps, Branding, Business, Legal & Privacy, Release, AI Features | Both reference services go from spec to preview deploy with the same commands and roll back within 10 minutes (NFR-11). A test pack and a test module are added and removed without core changes (L-01, B-01). A new project is ready within one day. |
 | Phase 3 Company operations | Observability, SLO, incidents, cost; change propagation; promotion, sharing, and feedback effect checks; minimal Dreaming (§10.10); Memory evaluation (§10.6); retirement flow and operations drills; monetization and finance; portfolio, company operations, and assets; company, business, and learning dashboards with decision support; Marketing and Analytics modules; harness sync | Drill concurrent work, updates, incidents, restore, and retirement across two services. Complete one monthly business decision on simulated data. Weekly management time is 3 hours or less (NFR-10). Memory effect is greater than 0. |
 | Phase 4 Learning and expansion | Extended Dreaming (cross-project patterns, Wiki building, injected layer trimming), vector search (when §10.12 conditions hold), automatic harness improvement candidates, CS module, fully isolated sandbox (optional, §5.5.2), phone viewing | Measure the approval rate of Dreaming candidates. Harness improvements raise eval scores. |
 
