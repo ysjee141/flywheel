@@ -303,6 +303,7 @@ Each condition was tested once. Retest whenever the Claude Code version changes 
 | H-09 | ConfigChange | Block setting changes during a task | 2s | End the session. |
 
 - H-07 accepts completion only when all three hold. (1) Required tests passed after the last edit, bound to the tree hash. (2) Each acceptance criterion has an evidence reference. (3) The secret scan found nothing. Research tasks with no changes check a source list instead of tests. The platform counts rejections.
+- `onFailure` has no effect on Stop and SubagentStop Hooks (documented). So the state machine and merge gate, not Hooks, make the final completion decision.
 - An "80% context" trigger is not in the official docs. PreCompact matchers are only `manual` and `auto` (verified). Write checkpoints on test results, commits, decisions, and every 10 minutes. PreCompact is the last resort.
 - H-06 and H-09 are not tested yet.
 - **Hook liveness check:** The core matches tool call IDs in the harness stream with IDs sent by H-02. If a call has no match within 2 seconds, it kills the session and quarantines artifacts. It increments `fw_hook_fail_open_total`. This is detection after the fact. The sandbox limits damage from commands that already ran.
@@ -353,18 +354,20 @@ Each condition was tested once. Retest whenever the Claude Code version changes 
 | OS user | The Claude process runs as `fw-agent`. No sudo; no access to files of the Maker's home, `fw-publish`, or the Executor user. No credentials other than the subscription login (no GitHub, cloud, or package-publish credentials). | Required |
 | Hooks, policy, settings | Read-only files owned by the Maker's user. `fw-agent` cannot change them. Hooks run outside the sandbox, so this is the most important boundary. | Required |
 | Commands | Run inside the Claude Code sandbox (§5.5.6). No unsandboxed execution (`allowUnsandboxedCommands: false`). | Required |
-| File reads | May read all of `fw-agent`'s home and shared tool paths. Only credentials (credentials in `~/.claude`, `~/.ssh`, Keychain) are blocked. | Relaxed |
+| File reads | May read all of `fw-agent`'s home and shared tool paths. Only credentials (credentials in `~/.claude`, `~/.ssh`, Keychain) are blocked. The sandbox's `denyRead` does not stop the Read tool, so permission rules (`Read` deny) block them. | Relaxed |
 | File writes | May write the work folder and `fw-agent`'s cache and temp folders. Shell startup files, autostart locations (systemd user units, LaunchAgents), and `~/.claude` settings are blocked. | Relaxed |
-| Network | Commands reach allowlisted domains such as package registries, documentation sites, and GitHub reads. WebFetch and WebSearch are on. Tasks that read web content outside the allowlist are tainted (§5.5.4). | Relaxed |
+| Network | Commands reach only domains on the sandbox allowlist (`sandbox.network.allowedDomains`): package registries, documentation sites, GitHub reads. WebFetch and WebSearch run outside the sandbox and are not limited by `allowedDomains`. So WebFetch gets the same allowlist through permission rules `WebFetch(domain:…)`. Tasks that read web content outside the allowlist are tainted (§5.5.4). | Relaxed |
+| Credential hiding | The sandbox `credentials.files` and `credentials.envVars` hide auth files and `CLAUDE_CODE_OAUTH_TOKEN` from commands (deny or mask). | Required |
 | New dependencies | Within an approved plan, they may be added if automatic checks pass: official registry, released 7+ days ago, allowed license, no known vulnerabilities. Otherwise it is a decision request (§8.10). | Relaxed |
 | Resource limits | Wrap the whole Claude process with generous caps (proposed: 50% of PC memory, 1024 processes). `systemd-run --user` on Linux/WSL2; rlimits and a watchdog on macOS. The goal is not to disturb the Maker's own work. | Relaxed |
 | Host change monitoring | Check the Maker's home and system settings for changes once a day. Report suspicious changes in the daily digest. If Hook or policy file hashes differ, `fw freeze` at once. | Relaxed |
 | Work folder | An independent clone per task. Never opened with the Maker's shell or IDE. Results come back only as patches (§5.5.3). | Required |
 
-1. The run command clears environment variables with `env -i` and uses `--setting-sources ""`, inline settings, and `--strict-mcp-config` (§5.4.2). On Linux/WSL2, install `socat`. With `failIfUnavailable: true`, startup is refused when the sandbox is unavailable. Without that option it ran with no sandbox (verified).
-2. In non-interactive runs, permission questions are treated as denials (verified). So the plan approval sets the needed permissions in advance. If a task is blocked, only that task becomes a decision request.
-3. Do not use permission-bypass modes or flags such as `--dangerously-*`, `--yolo`, `--skip-trust`, `--bare`.
-4. Remaining risks: the subscription token sits where `fw-agent` can read it, so it may leak; the damage is quota misuse. Unknown flaws in the sandbox or kernel are not blocked. Auto-merging defective code is reduced by review and sample audits (§9.6.3). If in doubt, log out and log in again (§16.3).
+1. The run command clears environment variables with `env -i` and uses `--setting-sources ""`, inline settings, `--strict-mcp-config`, `--permission-mode dontAsk`, and `--max-turns` (§5.4.2, §5.7). Subagents run one at a time via `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS=1`, `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=1`, and `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` (the default allows 20 at once). On Linux/WSL2, install `socat`. With `failIfUnavailable: true`, startup is refused when the sandbox is unavailable. Without that option it ran with no sandbox (verified).
+2. In non-interactive runs, permission questions are treated as denials (verified and documented). `dontAsk` mode denies every call not covered by allow rules. So the plan approval sets the needed allow rules in advance. If a task is blocked, only that task becomes a decision request. `auto` and `bypassPermissions` modes are not used.
+3. Do not use bypass flags such as `--dangerously-*`, `--yolo`, `--skip-trust`. `--bare` skips Hooks and does not read subscription auth, so it is not used.
+4. Authentication: `fw-agent` gets a one-year token issued by `claude setup-token` as `CLAUDE_CODE_OAUTH_TOKEN`. Login under a different OS user is not documented, and the macOS Keychain can be locked for a user with no GUI login. The token is hidden from commands (table above), and the runbook covers renewal before expiry and revocation on leak (§16.3).
+5. Remaining risks: the Claude process holds the subscription token, so it may leak; the damage is quota misuse. Unknown flaws in the sandbox or kernel are not blocked. Auto-merging defective code is reduced by review and sample audits (§9.6.3).
 
 #### 5.5.2 Fully Isolated Sandbox (optional, not used now)
 
@@ -464,11 +467,12 @@ This puts even the Claude process inside the sandbox. The subscription login can
 
 1. Interface: `probe()` returns `{version, features}`. `start(spec, AbortSignal)` emits an event stream. Events are `session`, `tool` (toolUseId, name, start/end, ok), `usage` (input, output, cached, costMicroUsd?), and `result`.
 2. If `probe` is outside the verified version range, reject R2+ tasks. Harnesses without Hooks run only R0 and R1.
-3. Claude: use `-p`, structured output, `--strict-mcp-config`, `--setting-sources ""`, and inline `--settings`. The core injects instruction files.
+3. Claude: use `-p`, `--output-format stream-json`, `--strict-mcp-config`, `--setting-sources ""`, inline `--settings`, `--permission-mode dontAsk`, and `--max-turns`. With `--setting-sources ""`, the repository's `CLAUDE.md`, Skills, and agents are not loaded (the empty-value behavior is undocumented; HC-21 checks it). So instructions go in with `--append-system-prompt-file` (`AGENTS.md` from the base commit), roles with `--agents` JSON, and Skills as a plugin folder bundling module Skills via `--plugin-dir`.
 4. Codex review: run `codex exec --json --output-schema <file> --ephemeral --ignore-user-config -s read-only` inside the bwrap wrapper (§9.6).
 5. Target harnesses: Claude Code (primary), Codex (review). Add Gemini CLI and Kiro as adapters when needed.
 6. On cancel, send SIGTERM, then SIGKILL to the whole process group after 10 seconds.
 7. Result format: `Result<T> = {ok:true, value} | {ok:false, code, retryable, message}`.
+8. `stream-json` output has no stability guarantee. The adapter detects features from the capabilities in `system/init`, ignores unknown fields and events, and finds result messages by `type`.
 
 ## 6. Module Catalog
 
@@ -632,7 +636,7 @@ Every role's output uses the same envelope: `task_id`, `role_id`, `role_version`
 
 #### 6.7.4 Skill List
 
-Required `SKILL.md` items: trigger conditions, non-trigger conditions, inputs, procedure, failure handling, artifact checks. Executable files must match the hash in the manifest.
+Required `SKILL.md` items: trigger conditions, non-trigger conditions, inputs, procedure, failure handling, artifact checks. Executable files must match the hash in the manifest. Module Skills are bundled as a plugin folder and loaded with `--plugin-dir` (§5.7).
 
 | Skill | Risk | Done when |
 |---|---|---|
@@ -705,6 +709,7 @@ Required `SKILL.md` items: trigger conditions, non-trigger conditions, inputs, p
 6. Marketing rejects recipients without a consent basis, time, and withdrawal record. They never enter a send approval request.
 7. Only the Maker can be the actor of a decision record. Agent decisions are rejected.
 8. Recovery keys are not in the repository. Only the names of offline locations are recorded.
+9. Turn off data use for training on the Claude account (claude.ai settings, Phase 0). On consumer plans, when the setting is on, Claude Code data is also used for training and kept 5 years; when off, 30 days. Customer personal data and confidential company originals are never sent to consumer-plan models.
 
 ## 7. Module Contract and Lifecycle
 
@@ -966,14 +971,14 @@ Worktrees split only files. DBs, ports, caches, and vault writes collide. So eac
 
 1. We are in subscription mode now. LLM API budget is 0; the fixed cost is USD 20/month. The Budget Router limits tasks by the subscription's 5-hour and weekly limits, run time, and turns instead of dollars.
 2. Task limits are 45 minutes and 60 turns (proposed).
-3. Use the highest usage observed in the same reset window (`resets_at`). When several sessions write one file, older values overwrite newer ones. We saw 93% turn into 81% (verified).
+3. Read usage from the JSON that the Claude Code status line receives: `rate_limits.five_hour` and `rate_limits.seven_day` (`used_percentage`, `resets_at`). These are documented. They appear only after the first response and only on subscription plans. Use the highest value observed in the same reset window. When values from several sessions mix, older values can overwrite newer ones. We saw 93% turn into 81% (verified).
 4. If the last observation is older than 10 minutes, start no new tasks.
 5. Usage steps (the higher of the 5-hour and weekly limits):
 
 | Usage | Action |
 |---|---|
 | 60% | Notify |
-| 80% | Stop new R0 tasks; prefer light models. |
+| 80% | Stop new loop tasks. The remaining 20% is reserved for the Maker's direct use, since the Maker shares the same subscription limits. |
 | 95% | Stop new tasks; running tasks only wrap up. |
 | 100% | Reject calls and set `blocked`. |
 
@@ -990,6 +995,8 @@ Worktrees split only files. DBs, ports, caches, and vault writes collide. So eac
 9. Tiers map to model IDs in a config file. Docs and code never hard-code model IDs.
 10. Before sending code to an external model, check that the project's data policy allows that provider.
 11. Adopt an LLM API by separate decision when unattended runs are needed, or when subscription limits keep 50% of planned work undone for 4 weeks in a row.
+12. The subscription is used only for Flywheel's internal work (the Maker's own development and operations). AI features that services offer to users (AI Features module) and the Type D marketplace must use API keys. The terms forbid routing requests through subscription credentials on behalf of other users and tell developers building products to use API keys.
+13. The loop runs only per work plan. No always-on execution. The terms say subscription limits assume "ordinary, individual usage" and give no explicit ruling on automating personal work (R-24).
 
 ### 8.10 Work Plans and Continuous Execution
 
@@ -2081,7 +2088,7 @@ The Control Plane runs on one Maker PC, because there is one user and one writer
 
 ### 16.4 Harness Updates
 
-Harnesses (Claude Code, Codex) are never updated automatically. Only versions that pass the Hook contract tests (HC) and representative evals enter the allowlist (R-06).
+Harnesses (Claude Code, Codex) are never updated automatically. Install Claude Code at a specific version and block all updates with `DISABLE_UPDATES`. Set the update channel to `stable`. Only versions that pass the Hook contract tests (HC) and representative evals enter the allowlist (R-06).
 
 ### 16.5 Weekly Operations (165 minutes)
 
@@ -2354,6 +2361,8 @@ flowchart LR
 | R-21 | Measurements ran once per condition, and some external facts (GitHub plans, payment providers) were confirmed only through web summaries. Most numbers are proposals. | Wrong assumptions | Re-measure on version changes. Confirm against primary sources before finalizing. Reset numbers after 4 weeks of records. |
 | R-22 | Exfiltration through the allowed model API cannot be fully blocked. | Leaks of secrets or customer data | Never put secrets or customer data into tasks (§15.1). |
 | R-23 | macOS `sandbox-exec` is marked deprecated, and macOS resource limits are weaker than Linux. | The macOS sandbox changes, or runaways are stopped late. | Rerun SB tests per macOS version. Open unattended runs only after SB-07 passes separately. Keep Docker Desktop as a fallback (§5.5.6). |
+| R-24 | Using the subscription for automated repeated runs may be judged beyond "ordinary, individual usage" in the terms. | Account limits, stopped runs | Run only per plan, never always-on. Features offered to users use API keys. Make the adapter switchable to an API key (§8.9). |
+| R-25 | Pro plan limits are small, so throughput is lower than planned. | Schedule delay | Token optimization, stop at 80% usage, decide on Max after measuring throughput in Phase 1 (Q-18). |
 
 ## 22. Open Decisions
 
@@ -2376,6 +2385,8 @@ flowchart LR
 | Q-15 | Where are the two recovery key locations, and what is the breach-notification deadline? | The Maker chooses the two offline locations. Confirm the deadline with a lawyer and put it in the runbook. |
 | Q-16 | When do we check trademarks and name conflicts for happlanet? | Before public launch |
 | Q-17 | Which payment provider? | Decided in the define stage of a service with payments. For Korean customers, consider Toss Payments first. |
+| Q-18 | Switch to the Max plan (USD 100/month)? | Decide after measuring real throughput in Phase 1. |
+| Q-19 | Does automating personal work with a subscription fit the terms? | Check the Anthropic terms text; if unclear, ask support. Decide in Phase 0. |
 
 ## 23. Decision Record
 
@@ -2781,6 +2792,7 @@ Below is the initial estimate for Phases 0–3. Scope has changed, so re-estimat
 | W0-7 | Build harness additions: review input, Codex link, safety checks, task management | 4 | BH-13–17 |
 | W0-8 | Maker conveniences, feedback ledger format | 2 | Retro applied |
 | W0-9 | Sandbox backend interface, macOS Seatbelt check | 4 | V-01–05 on macOS |
+| W0-10 | Claude Code setup: turn off data use for training, pin the version and block updates, issue `setup-token` and authenticate `fw-agent`, HC-21, verify subagent limits | 2 | Setup record, HC-21 result |
 
 If W0-2 fails, no autonomous runs. Phase 1 starts when required HC items, V-01–04, and GH-01, 04, 05 pass.
 
