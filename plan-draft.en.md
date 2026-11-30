@@ -3228,6 +3228,8 @@ B-05 is tested at the first marketing connection.
 
 The next step after this plan is detailed design. Write design documents (DS) in the order below. Documents follow the ADR and Technical Spec templates in §19.2. In Phases 0–1 they are confirmed through the build harness design stage (§11.6).
 
+**Numbering**: DS numbers are grouped by phase. DS-01–09 are Phase 0, DS-10–29 are Phase 1, and DS-30 onward are Phase 2 and later. DS-06–09 are reserved for added Phase 0 documents and are empty on purpose. Numbers are never reused.
+
 **Definition of Ready**: (1) The input sections are confirmed and not bound to an open decision (§22). (2) Related test IDs exist in Appendix E. (3) Needed data contracts exist in Appendix D. (4) The work exists in Appendix F. (5) Prerequisite documents are confirmed.
 
 | ID | Document | Input sections | Tests | Work | Requires |
