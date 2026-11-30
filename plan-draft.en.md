@@ -2259,6 +2259,7 @@ The Maker's flow: submit a request → check and approve the work plan drafted b
 | Services | Lifecycle, versions, SLO, cost, incidents | Create tasks |
 | Company | Records per module and review schedule | Enter records, record decisions |
 | Dashboards | §17.4 | Decide |
+| Knowledge | Wiki and Knowledge search, records, pending list (§17.7) | Add notes, request review, propose retirement |
 
 ### 17.3 Live Progress and Task Summary
 
@@ -2308,6 +2309,24 @@ Panel rules:
 5. Start, stop, and decisions are recorded as events with an actor and an idempotency key.
 6. Phone viewing is optional after Phase 2. It is not exposed externally before then.
 7. Acceptance criteria are C-01–11 (Appendix E.5). Example: p95 ≤ 2 s from event to screen, 0 duplicates or gaps after reconnect.
+
+### 17.7 Knowledge Screen
+
+The Maker searches and reads the Wiki and Knowledge in the Console instead of opening files directly. The memory source of truth is `state.db`, so the Console uses the same search as `fw memory search` (FTS `trigram`).
+
+| Feature | Content | Rollout |
+|---|---|---|
+| Search | Full-text search filtered by project, scope (company, project), kind, trust level, and status. Finds Korean particle variants. | Phase 1 |
+| Record view | Body, trust level and status, verbatim quote, evidence links (task, PR, transcript location), promotion score and evidence details, supersession (old version → new version) | Phase 1 |
+| Browse | Each project's Wiki `index.md` (catalog) and `log.md` (chronological log), company Knowledge | Phase 2 |
+| Pending list | Promotion candidates, Dreaming proposals, conflict reports. Approval goes to the approval page. | Phase 2 |
+| Code map view | The code guide map's top map and module summaries (§10.8) | Phase 2 |
+
+1. Allowed actions are viewing, adding Maker notes (new `maker` records), requesting review, and proposing retirement. Records cannot be edited or deleted directly. Nothing can be approved here (§17.1).
+2. Bodies appear as plain text only. Links and images never open automatically (§17.6).
+3. `external` and `agent` levels are distinguished by text, not color, with a warning.
+4. Personal data appears masked.
+5. The acceptance criterion is C-12 (Appendix E.5).
 
 ## 18. Repository Structure (proposed)
 
@@ -2418,8 +2437,8 @@ flowchart LR
 | Phase | Scope | Exit criteria |
 |---|---|---|
 | Phase 0 Foundation | Build harness (§11.6), remaining Hook contract tests, dedicated agent OS user and command sandbox, GitHub repository with token isolation and a manual merge checklist, passkey approval prototype, external tool evaluation, default agent behavior rules (§11.4), Skill eval baseline (§11.5), STE-KO rules, LOC checker, document and Mermaid checkers, module manifest schema | V-01–05, GH-01/04/05, BH-01–17, required HC items pass. The LOC checker blocks violating PRs in CI. |
-| Phase 1 Core and dev loop | Control Plane (state machine, events, outbox, leases, recovery), Module Registry (`owns` check), Hook entry point and policy, isolated verification and Claude adapter, cross-vendor review, approval page (plan and design approval) and Executor (auto-merge), merge gate with ledger and audit, Budget Router (subscription limits), code guide map level 1 (structure map, top map, §10.8), Memory (transcript retention and search, notes, Knowledge and Wiki, `index.md` and `log.md`, handoff, injection caps), backup, restore, and `freeze`, minimal Console (tasks, progress, results, approval link), feedback ledger, config audit, minimal eval manager, development workflow gates (§9.4), 8 modules: PM, Planning, Architecture, Server, Frontend, QA, Security, Finance | Three real features go PRD → ADR/Spec → build → QA verification → ready to merge. No bypass in security tests. Backups restore. One plan (3+ tasks) runs to the end after approval with no Maker merge intervention. |
-| Phase 2 Service factory | Platform Orchestrator, service lifecycle and manifest (§14), pack format and conformance checks, 2 reference services, minimal auth and tenancy, per-service deploy executors and secret separation, Design System (HTML SSOT, token export) and design gates (§12.5–§12.6), `company.db` with time and decision records, Integration Manager, code guide map levels 2–3 pilot (module summaries, code graph query tools) (§10.8), Console Today, Services, and Time screens plus development and operations dashboards, modules: UI/UX, App, DBA, DevOps, Branding, Business, Legal & Privacy, Release, AI Features | Both reference services go from spec to preview deploy with the same commands and roll back within 10 minutes (NFR-11). A test pack and a test module are added and removed without core changes (L-01, B-01). A new project is ready within one day. |
+| Phase 1 Core and dev loop | Control Plane (state machine, events, outbox, leases, recovery), Module Registry (`owns` check), Hook entry point and policy, isolated verification and Claude adapter, cross-vendor review, approval page (plan and design approval) and Executor (auto-merge), merge gate with ledger and audit, Budget Router (subscription limits), code guide map level 1 (structure map, top map, §10.8), Memory (transcript retention and search, notes, Knowledge and Wiki, `index.md` and `log.md`, handoff, injection caps), backup, restore, and `freeze`, minimal Console (tasks, progress, results, approval link, knowledge search and record view), feedback ledger, config audit, minimal eval manager, development workflow gates (§9.4), 8 modules: PM, Planning, Architecture, Server, Frontend, QA, Security, Finance | Three real features go PRD → ADR/Spec → build → QA verification → ready to merge. No bypass in security tests. Backups restore. One plan (3+ tasks) runs to the end after approval with no Maker merge intervention. |
+| Phase 2 Service factory | Platform Orchestrator, service lifecycle and manifest (§14), pack format and conformance checks, 2 reference services, minimal auth and tenancy, per-service deploy executors and secret separation, Design System (HTML SSOT, token export) and design gates (§12.5–§12.6), `company.db` with time and decision records, Integration Manager, code guide map levels 2–3 pilot (module summaries, code graph query tools) (§10.8), Console Today, Services, and Time screens, knowledge browsing, pending list, and code map view, plus development and operations dashboards, modules: UI/UX, App, DBA, DevOps, Branding, Business, Legal & Privacy, Release, AI Features | Both reference services go from spec to preview deploy with the same commands and roll back within 10 minutes (NFR-11). A test pack and a test module are added and removed without core changes (L-01, B-01). A new project is ready within one day. |
 | Phase 3 Company operations | Observability, SLO, incidents, cost; change propagation; promotion, sharing, and feedback effect checks; minimal Dreaming (§10.10); Memory evaluation (§10.6); retirement flow and operations drills; monetization and finance; portfolio, company operations, and assets; company, business, and learning dashboards with decision support; Marketing and Analytics modules; harness sync | Drill concurrent work, updates, incidents, restore, and retirement across two services. Complete one monthly business decision on simulated data. Weekly management time is 3 hours or less (NFR-10). Memory effect is greater than 0. |
 | Phase 4 Learning and expansion | Extended Dreaming (cross-project patterns, Wiki building, injected layer trimming), vector search (when §10.12 conditions hold), automatic harness improvement candidates, CS module, fully isolated sandbox (optional, §5.5.2), phone viewing | Measure the approval rate of Dreaming candidates. Harness improvements raise eval scores. |
 
@@ -2840,6 +2859,7 @@ Concurrency tests killed processes. Power loss was not tested.
 | C-09 | Drilling from a value to its sources recomputes the same value. |
 | C-10 | Decision snapshots stay the same when sources change. |
 | C-11 | No horizontal overflow at 1080 px and 1440 px widths; every action works by keyboard. |
+| C-12 | The Knowledge screen cannot edit, delete, or approve records; it marks `external` and `agent` levels with text and masks personal data. |
 | FL-01 | Phase 1 has the ledger table and 4 sources. |
 | FL-02 | The same cause raises the repeat count instead of creating a new item. |
 | FL-03 | Without a success signal and check date, an item cannot move to "in progress". |
