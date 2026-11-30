@@ -120,6 +120,7 @@ on_fail:
 | 재무 | `docs/finance/usage/**` |
 
 - `policies/**`, `AGENTS.md`, `.github/workflows/**`, `config/**`는 어느 모듈도 소유하지 않는다. 플랫폼 소유이고 R2 + 변경마다 `design.approve`다(DS-14 본문 5.3절).
+- 서버 모듈이 소유한 경로 중 자기 수정 경계에 해당하는 곳(`config/self-modification-paths.yaml`의 목록, DS-11 본문 5.5절)은 소유와 별개로 결정 요청 조건 6(DS-11 본문 5.5절)이 적용된다. 쓰기는 플랫폼 변경 프로파일(DS-03 본문 5.6절)로만 연다.
 - 단위 시험은 코드와 같은 패키지 안(`packages/*/test/**`)이므로 구현 모듈 소유다(§6.6 "구현 모듈 ↔ QA").
 
 ### 5.4 Workflow 단계 종류 확장: `run: script`

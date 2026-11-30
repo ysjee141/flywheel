@@ -45,11 +45,14 @@
 | 표 | 주인 문서 |
 |---|---|
 | `task`, `task_transition`, `task_dependency`, `event`, `outbox`, `lease`, `fence_counter`, `approval`, `credential`, `idempotency` | DS-10 |
-| `plan`, `decision_request` | DS-11 |
+| `plan`, `decision_request`, `task`의 계획 필드 | DS-11 |
+| `run`, `task`의 실행 필드(`tree_hash`, `patch_sha256`, `flags_json`) | DS-12 |
 | `review` | DS-13 |
-| `memory`, `memory_evidence`, `vault_version` | DS-15 |
-| `budget_entry`, `usage_observation` | DS-16 |
-| `module`, `module_enablement`, `module_owns`, `module_dependency` | DS-17 |
+| `memory`, `memory_evidence`, `vault_version`, `transcript`, `transcript_fts`, `handoff`, `deletion_marker` | DS-15 |
+| `budget_entry`, `usage_observation`, `token_usage`, `usage_alert` | DS-16 |
+| `module`, `module_enablement`, `module_owns`, `module_dependency`, `config_audit`, `eval_run`, `eval_verdict` | DS-17 |
+| `console_session`, `console_login_token` | DS-18 |
+| `backup_run`, `restore_test` | DS-19 |
 | `feedback` | DS-22 |
 
 모든 표의 마이그레이션은 `packages/db` 한 곳에 둔다. 주인 문서는 내용을 정하고, DS-10은 적용 순서와 규칙을 정한다.
@@ -69,7 +72,7 @@ flowchart TB
     REPO --> DB[(state.db<br/>WAL)]
   end
   HK[Hook·Memory MCP<br/>fw-agent] -->|agent.sock 작업별| API
-  OB -->|control.sock| EXE[Executor<br/>fw-publish]
+  OB -->|executor.sock| EXE[Executor<br/>fw-publish]
   OB --> DC[Discord webhook]
 ```
 
@@ -258,7 +261,7 @@ export interface Request { id: string; method: string; params: object; idempoten
 export type Response = { id: string; ok: true; value: unknown } | { id: string; ok: false; code: FwErrorCode; retryable: boolean; message: string; next: string };
 ```
 
-오류 코드는 §8.6을 따르고 다음을 더한다: `FW-E-TRANSITION`, `FW-E-RISK-LOWER`, `FW-E-TAINT`, `FW-E-FATIGUE`(피로 제한으로 미룸), `FW-E-READONLY`(복구 실패로 읽기 전용).
+오류 코드는 §8.6을 따르고 다음을 더한다: `FW-E-TRANSITION`, `FW-E-RISK-LOWER`, `FW-E-TAINT`, `FW-E-FATIGUE`(피로 제한으로 미룸), `FW-E-FROZEN`(`freeze` 중 거부, DS-14·DS-19), `FW-E-READONLY`(복구 실패로 읽기 전용).
 
 명령(§8.6): `fw task create|ready|resume|cancel|stop`, `fw run`, `fw status`, `fw events`, `fw freeze`. 계획·결정·모듈 명령은 DS-11, DS-17이 정한다.
 

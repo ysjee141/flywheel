@@ -152,7 +152,7 @@ design_refs: ["docs/adr/0007-memory-fts.md"]            # 승인된 ADR. 없으�
 | 3 | 계획 밖 경로·위험 등급·새 의존성(자동 검사 실패) | `change_scope` 대조(§8.10 규칙 7), 위험 재분류, 잠금 파일 diff + 의존성 검사(출시 7일, 라이선스, 취약점) | 검증 단계 |
 | 4 | 요구사항 충돌, 수용 기준 변경 필요 | 역할 출력 봉투의 `open_questions[]`가 비어 있지 않음 | 작업 종료 |
 | 5 | 반복 실패(수정 3회 초과) | 시도·리뷰 횟수 | 전이 때 |
-| 6 | 정책·Hook·하네스·승인·병합 게이트 코드, 주입 계층 변경 | 경로 목록(`policies/**`, `apps/hook-entry/**`, `packages/approval-verify/**`, `packages/executor/**`, `AGENTS.md`, `tools/checks/**` …) | 검증 단계 |
+| 6 | 정책·Hook·하네스·승인·병합 게이트 코드, 주입 계층 변경 | 자기 수정 경계 경로 목록 `config/self-modification-paths.yaml`(정본 목록: `policies/**`, `apps/hook-entry/**`, `packages/policy/**`, `packages/schemas/**`, `packages/approval-verify/**`, `packages/executor/**`, `tools/checks/**`, `tools/launch/**`, `AGENTS.md`, `.github/workflows/**`, `config/**`) | 검증 단계 |
 | 7 | 되돌릴 수 없는 외부 행동 | 작업이 L3 승인 종류를 제안함 | 제안 때 |
 
 - 4번은 AI가 스스로 올리는 유일한 조건이다. 질문이 있으면 멈추는 쪽이 안전하므로 허용한다.

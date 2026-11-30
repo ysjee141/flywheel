@@ -16,11 +16,11 @@
 
 | 대역 | 대상 | 지금 쓰는 번호 |
 |---|---|---|
-| DS-01~09 | Phase 0 | DS-01~05. DS-06~09는 예비 번호 |
+| DS-01~09 | Phase 0 | DS-01~06. DS-07~09는 예비 번호 |
 | DS-10~29 | Phase 1 | DS-10~22. DS-23~29는 예비 번호 |
 | DS-30~ | Phase 2 이후 | Phase 1 게이트 뒤에 정한다 |
 
-번호는 다시 쓰지 않는다. 문서를 폐기하면 상태를 "폐기"로 두고 번호를 남긴다. 현재 문서는 18개다.
+번호는 다시 쓰지 않는다. 문서를 폐기하면 상태를 "폐기"로 두고 번호를 남긴다. 현재 문서는 19개다.
 
 | ID | 문서 | 상태 | 선행 |
 |---|---|---|---|
@@ -29,6 +29,7 @@
 | DS-03 | [Hook 진입점과 정책 엔진](DS-03-hook-entry-and-policy.md) | 초안 | DS-01 |
 | DS-04 | [승인 시제품(WebAuthn)](DS-04-approval-prototype.md) | 초안 | - |
 | DS-05 | [검사 도구와 스키마](DS-05-check-tools-and-schemas.md) | 초안 | - |
+| DS-06 | [GitHub 저장소 준비](DS-06-github-repository-setup.md) | 초안 | DS-01 |
 | DS-10 | [제어 평면](DS-10-control-plane.md) | 초안 | DS-05 |
 | DS-11 | [Orchestrator, Workflow 실행, 계획 실행기](DS-11-orchestrator-and-plan-runner.md) | 초안 | DS-10 |
 | DS-12 | [하네스 어댑터와 검증 격리](DS-12-harness-adapter-and-verification.md) | 초안 | DS-01, DS-10 |

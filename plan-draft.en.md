@@ -1746,7 +1746,7 @@ Skills and rules are easy to add and hard to prove. Use these criteria. Sources:
 | Build | Commits | Only changes inside allowed paths. |
 | Verify | `verify.json` | Every command succeeds on the current content. |
 | Review | `review.json` | All acceptance criteria checked, 0 major findings. R2 adds a Codex review. |
-| Merge | Confirmation record | Verify again in the Maker's terminal and move `main` by fast-forward only. |
+| Merge | Confirmation record | Verify again in the Maker's terminal, open a PR, confirm CI passed, then squash-merge. After merging, confirm the `main` tree equals the re-verified tree (the `main` ruleset blocks direct pushes, DS-06). |
 | Retro | `retro.md` | Actual time, what went wrong, improvement candidates. Candidates move to the feedback ledger (§9.7). |
 
 1. If review says "the design is wrong", go back to design. R0 skips design and review. R3 never runs in this harness.
@@ -3229,7 +3229,7 @@ B-05 is tested at the first marketing connection.
 
 The next step after this plan is detailed design. Write design documents (DS) in the order below. Documents follow the ADR and Technical Spec templates in §19.2. In Phases 0–1 they are confirmed through the build harness design stage (§11.6).
 
-**Numbering**: DS numbers are grouped by phase. DS-01–09 are Phase 0, DS-10–29 are Phase 1, and DS-30 onward are Phase 2 and later. DS-06–09 are reserved for added Phase 0 documents and are empty on purpose. Numbers are never reused.
+**Numbering**: DS numbers are grouped by phase. DS-01–09 are Phase 0, DS-10–29 are Phase 1, and DS-30 onward are Phase 2 and later. DS-07–09 are reserved for added Phase 0 documents and are empty on purpose. Numbers are never reused.
 
 **Definition of Ready**: (1) The input sections are confirmed and not bound to an open decision (§22). (2) Related test IDs exist in Appendix E. (3) Needed data contracts exist in Appendix D. (4) The work exists in Appendix F. (5) Prerequisite documents are confirmed.
 
@@ -3240,6 +3240,7 @@ The next step after this plan is detailed design. Write design documents (DS) in
 | DS-03 | Hook entry point and policy engine | §5.4 | HC, P | W0-1, W1-4 | DS-01 |
 | DS-04 | Approval prototype (WebAuthn) | §9.5 | AP | W0-5 | - |
 | DS-05 | Check tools and schemas (LOC, docs, Mermaid, manifest, Workflow) | §7.1, §13.3, §19, D.8, E.6 | PL-10 (schema) | W0-12–14 | - |
+| DS-06 | GitHub repository setup (ruleset, CI, tokens, Phase 0 merge procedure) | §5.6, §11.6 | GH-01, 04, 05, 07 | W0-4 | DS-01 |
 | DS-10 | Control plane (state machine, DB, outbox, leases, recovery) | §8.3–§8.8, D.2 | O | W1-1, W1-2 | DS-05 |
 | DS-11 | Orchestrator, Workflow execution, plan runner | §8.10, §8.12, D.8 | X, PL-10 | W1-14 | DS-10 |
 | DS-12 | Harness adapter and isolated verification | §5.7, §5.5.3 | S-03, S-08, V | W1-3 | DS-01, DS-10 |

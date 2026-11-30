@@ -148,7 +148,7 @@ policy     → (없음. Node 내장 모듈만)
 | 3. 비밀 검사 0건 | 바뀐 파일 전체에 비밀 형식 검사 |
 
 - 조사 작업(변경 없음)은 1번 대신 출처 목록(`out/evidence/sources.json`)을 확인한다.
-- 작업 트리 해시: `git` 없이 계산한다. 작업 clone의 추적 파일 목록은 시작 때 코어가 `hook-state/files.json`으로 넘긴다. 새 파일은 허용 디렉터리(변경 범위) 안에서 찾는다. 해시는 정렬된 (경로, 모드, SHA-256)의 SHA-256이다. Hook은 작업 clone에서 `git`을 실행하지 않는다(D-13).
+- 작업 트리 해시: `git` 없이 계산한다. 작업 clone의 추적 파일 목록은 시작 때 코어가 `$TASK_RUN/hook-state/files.json`으로 넘긴다. 새 파일은 허용 디렉터리(변경 범위) 안에서 찾는다. 해시는 정렬된 (경로, 모드, SHA-256)의 SHA-256이다. Hook은 작업 clone에서 `git`을 실행하지 않는다(D-13).
 - 이 검사는 위조할 수 있다. 같은 사용자의 에이전트가 증거 파일을 쓸 수 있기 때문이다. 목적은 정상 경로에서 "덜 끝난 완료"를 줄이는 것이다. 최종 판정은 코어의 검증 단계(DS-12)가 한다.
 
 ### 5.5 정책 엔진 (`packages/policy`)
@@ -209,7 +209,8 @@ paths:
   write_allow: ["$WORKTREE/**", "$TASK_TMP/**"]
   write_deny:  ["**/.git/**", "**/.claude/**", "**/.codex/**", "**/.mcp.json",
                 "**/.github/workflows/**", "policies/**",
-                "tools/checks/**", "packages/schemas/**"]   # 검사기와 스키마 (DS-05)
+                "tools/checks/**", "packages/schemas/**",   # 검사기와 스키마 (DS-05)
+                "config/**"]                                  # 모델·예산 설정 (DS-16)
   read_deny:   ["**/.env*", "$HOME/.ssh/**", "$HOME/.config/gh/**", "$HOME/.config/fw/**"]
 tools:
   allow: [Write, Edit, NotebookEdit, Read, Bash, Grep, Glob]
@@ -228,6 +229,7 @@ limits:
 - 규칙 판정 순서: 쓰기 거부 → 쓰기 허용 → 기본(거부). 거부가 항상 이긴다.
 - `banned`의 이름은 정책 엔진 안의 명령 묶음 ID다. 묶음의 정의(예: `package-publish`의 명령 목록)는 코드에 있다. 정책 파일에 정규식을 두지 않는다.
 - **프로파일 덮어쓰기:** 프로파일(§6.7.3)은 `tools.allow`, `network.domains`, `paths.write_allow`에 항목을 더할 수만 있다. `*_deny`와 `commands.banned`는 줄이지 못한다. 줄이는 프로파일은 배포 검사에서 거부한다.
+- **예외: 플랫폼 변경 프로파일(`platform-change`).** 거부 경로를 바꿔야 하는 작업은 R2로 시작하고 전용 프로파일을 쓴다(§5.4.5 규칙 1). 이 프로파일은 그 작업의 `design.approve`가 승인한 변경 범위에 든 경로만 `write_deny`에서 뺀다. `**/.git/**`, `**/.claude/**`, `**/.codex/**`는 어떤 경우에도 빼지 않는다. Flywheel이 자기 자신(정책, 검사기, 스키마)을 개발할 때 이 경로를 쓴다.
 - 작업 계획의 허용 경로(§8.10)는 `$WORKTREE` 아래의 하위 범위로 `paths.write_allow`를 좁힌다. 넓히지 못한다.
 - 정책 변경은 R2다(§8.4). 배포는 DS-01 본문 6.2절의 root 배포로만 한다.
 
@@ -256,7 +258,7 @@ export type SlotDecision = { allow: true } | { allow: false; rule: string; reaso
 | `$FW_LIB/policies/<해시>/policy.json` | root | 배포 명령 | 본문 5.6절을 JSON으로 바꾼 값 + `hash` |
 | `$FW_LIB/policies/<해시>/hook-entry` | root | 배포 명령 | 진입점 빌드 파일 |
 | `$TASK_DIR/hook-state/init.json` | fw-agent | H-01 | `{ ok, checked_at, reasons[] }` |
-| `$TASK_DIR/hook-state/files.json` | 메이커:`fw-sock` | 코어(작업 시작) | 추적 파일 목록과 해시 |
+| `$TASK_RUN/hook-state/files.json` | 메이커:`fw-sock` | 코어(작업 시작) | 추적 파일 목록과 해시 |
 | `$TASK_DIR/hook-state/stop-count` | fw-agent | H-07 | 정수 |
 | `$TASK_DIR/hook-queue.jsonl` | fw-agent | 진입점 | 소켓 실패 때의 이벤트 |
 

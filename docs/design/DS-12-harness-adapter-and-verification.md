@@ -124,6 +124,7 @@ export type StdEvent =
 | `fw-agent-launch --export <id>` | 본문 5.5절 | packages/sandbox, 네트워크 없음 |
 | `fw-agent-launch --fetch <id>` | 본문 5.7절 | 레지스트리만 |
 | `fw-agent-launch --verify <id>` | 본문 5.8절 | packages/sandbox, 네트워크 없음 |
+| `fw-agent-launch --review <id>` | `launch.json`의 `review_vendor`(claude·codex·gemini)에 따라 리뷰 세션 또는 래퍼를 실행(DS-13 본문 5.2·5.3절). 작업 폴더는 `$TASK_RUN/review-input/<라운드>/`, 쓰기 경로는 `$TASK_DIR/out/review/`뿐 | 자원 상한. Codex·Gemini는 bwrap·Seatbelt 래퍼 |
 
 - sudo 규칙은 바뀌지 않는다. 실행기가 첫 인자로 모드를 받고, 둘째 인자로 작업 ID만 받는다. 다른 인자는 거부한다.
 - 각 모드는 세션 프로세스 그룹이 모두 끝났는지 먼저 확인한다(`pgid`에 살아 있는 프로세스가 없음). 남아 있으면 종료 코드 6이다(§5.5.3 단계 1).

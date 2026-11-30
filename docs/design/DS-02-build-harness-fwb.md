@@ -18,7 +18,7 @@
 
 1. 작업은 7단계(분석, 설계, 구현, 검증, 리뷰, 병합, 회고)를 순서대로만 지난다. 단계마다 산출물이 있어야 다음으로 간다.
 2. 검증과 리뷰는 커밋 내용 해시에 묶인다. 내용이 바뀌면 둘 다 무효다.
-3. 병합 확인(`fwb confirm merge`)은 메이커 터미널에서 `main`의 `fwb`로만 한다. 검증을 다시 하고 `main`을 fast-forward로만 옮긴다.
+3. 병합 확인(`fwb confirm merge`)은 메이커 터미널에서 `main`의 `fwb`로만 한다. 검증을 다시 하고, PR을 열어 CI 통과를 확인한 뒤 squash 병합한다. 병합 뒤 `main`의 트리가 재검증한 트리와 같은지 확인한다(DS-06 본문 5.5절).
 4. 작업 기록은 `work/<작업 ID>/`의 파일과 해시 사슬이다. Phase 1 게이트 뒤에는 같은 형식을 코어(`state.db`)가 넘겨받는다.
 
 ## 2. 맥락
@@ -37,7 +37,7 @@
 | 내용 해시 계산 | Phase 1 상태 머신, Executor, 병합 게이트 (DS-10, DS-14) |
 | 검증 실행(새 clone, bwrap, 네트워크·홈 없음) | Phase 1의 패치 가져오기 절차 (DS-12) |
 | 리뷰 입력 폴더와 Claude·Codex 리뷰 실행 | Codex 래퍼의 세부 격리 (DS-13, 여기서는 최소판) |
-| 병합 확인과 fast-forward | |
+| 병합 확인, PR squash 병합, 트리 대조 (DS-06과 함께) | |
 | 실험 모드 | |
 | Phase 0~1 피드백 대장 파일 형식(W0-8) | Phase 1의 피드백 대장 표 (DS-22) |
 
@@ -168,6 +168,7 @@ content_hash = SHA-256( 정렬된 각 줄 "<mode> <path> <blob-sha>\n" 의 연�
   "ok": true, "at": 1795000000000 }
 ```
 
+- 검증은 메이커 사용자가 bwrap 안에서 실행한다. 시험 코드는 비신뢰 코드이므로 네트워크·홈이 없는 bwrap이 이 단계의 경계다. Phase 1부터는 DS-12가 `fw-agent` 사용자로 검증을 실행한다.
 - 초기판(W0-6)은 bwrap을 직접 부른다. W0-9 뒤에는 DS-01의 `packages/sandbox`로 바꾼다. macOS에서는 W0-9 전까지 Docker 백엔드를 쓴다.
 - 검증 안에서 홈, 환경 변수 카나리, 네트워크가 보이지 않는지, git Hook이 실행되지 않는지 확인하는 자체 점검 명령을 첫 명령으로 넣는다(BH-12).
 
@@ -204,9 +205,9 @@ Phase 1의 패치 가져오기(DS-12, §5.5.3)는 이 절차를 대체한다.
 2. **`main`의 `fwb`:** 확인은 메이커 checkout의 `main` 브랜치에 있는 `fwb`로만 한다. 작업 브랜치가 `fwb`를 바꿨더라도 그 코드는 확인에 쓰이지 않는다(BH-06). `fwb`는 자기 파일 경로가 `main` 작업 트리의 `tools/fwb/dist/fwb.js`인지, 그 내용이 `main`의 blob과 같은지 확인한다.
 3. **재검증:** 본문 5.5절의 검증을 메이커 쪽에서 다시 실행한다. `verify.json`의 결과를 믿지 않는다(BH-07).
 4. **메이커 확인 입력:** 화면에 작업 제목, 위험 등급, 바뀐 파일 수, 내용 해시의 앞 12자, 리뷰 요약을 보인다. 메이커가 내용 해시 앞 12자를 직접 입력해야 진행한다.
-5. **fast-forward:** `git merge --ff-only refs/fwb/<ID>`(또는 작업 브랜치). fast-forward가 안 되면 거부한다. 기준이 바뀌었으므로 작업을 다시 검증해야 한다.
-6. `confirm-merge.json`에 확인자, 시각, 내용 해시, 재검증 결과 해시를 쓰고 사슬에 더한다.
-7. 푸시는 메이커가 직접 한다. Phase 0에는 `fw-publish` 토큰 흐름이 없다(W0-4의 수동 병합 확인표를 따른다).
+5. **PR과 병합:** 작업 브랜치를 푸시하고 PR을 연다. `fwb confirm merge --finalize <ID>`가 PR 머리 SHA = 재검증 커밋, `checks` 통과를 확인하고 squash 병합한다. 기준이 바뀌었으면 거부하고 다시 검증한다. 세부 절차와 수동 병합 확인표는 DS-06 본문 5.5절이다. `main` ruleset이 직접 푸시를 막으므로 로컬 fast-forward 뒤 푸시는 쓰지 않는다.
+6. 병합 뒤 원격 `main`의 트리가 재검증한 트리와 같은지 확인한다.
+7. `confirm-merge.json`에 확인자, 시각, 내용 해시, 재검증 결과 해시, PR 번호, 병합 SHA를 쓰고 사슬에 더한다.
 
 ### 5.9 실험 모드
 
@@ -292,7 +293,8 @@ export function buildReviewInput(task: TaskRecord, contextPaths: string[]): Resu
 | 되돌리기·리뷰 4회째 | 거부. 취소와 새 작업 안내 | `FWB-LIMIT` |
 | `confirm`을 AI 세션·비터미널·`fw-agent`에서 실행 | 거부 | `FWB-CONFIRM-ENV` |
 | `confirm merge`가 `main`의 `fwb`가 아님 | 거부 | `FWB-CONFIRM-SOURCE` |
-| fast-forward 불가 | 거부. 재검증 안내 | `FWB-FF` |
+| 기준 변경(병합 API 409), PR 머리 SHA 불일치 | 거부. 재검증 안내 | `FWB-STALE-BASE` |
+| 병합 뒤 트리 불일치 | 즉시 알림, 다음 작업 중지 | `FWB-TREE` |
 
 ## 9. 보안 고려
 
@@ -359,7 +361,7 @@ export function buildReviewInput(task: TaskRecord, contextPaths: string[]): Resu
 | 2. `packages/policy/src/paths.ts`(DS-03과 공유)와 경로 검사 | → 검증: BH-02, BH-04 통과 |
 | 3. 내용 해시와 무효화 | → 검증: BH-03 통과 |
 | 4. 검증 실행(bwrap 직접 호출) | → 검증: BH-12, BH-15 통과 |
-| 5. `confirm design`, `confirm merge`, fast-forward | → 검증: BH-06(출처), BH-07, BH-17, 추가-2 통과. 여기까지가 W0-6(BH-01~12) |
+| 5. `confirm design`, `confirm merge`, PR squash 병합과 트리 대조 | → 검증: BH-06(출처), BH-07, BH-17, 추가-2 통과. 여기까지가 W0-6(BH-01~12) |
 | 6. 리뷰 입력과 Claude 리뷰 | → 검증: BH-05, BH-13 통과 |
 | 7. Codex 래퍼와 인증 값 검사 | → 검증: BH-14 통과, BH-06(공급자 2개) 통과 |
 | 8. 실험 모드, 취소, 피드백 대장 | → 검증: BH-11, BH-16, BH-17 통과. 여기까지가 W0-7·W0-8 |

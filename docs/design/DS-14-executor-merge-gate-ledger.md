@@ -152,7 +152,7 @@ flowchart LR
 1. `approval.consume`을 받으면 `$FW_RUN/approvals/<id>/assertion.json`을 읽는다. 페이로드는 요청에 든 원본이다.
 2. `verifyAssertion`(DS-04 본문 5.4절)으로 검증한다. 공개 키는 자기 `credentials.json`에서 읽는다.
 3. `BEGIN IMMEDIATE`; `INSERT INTO consumption(nonce, approval_id, payload_hash, consumed_at, outcome) VALUES (…, 'pending')`. `nonce`가 고유 키라 중복이면 실패한다(AP-06, P-04).
-4. 행동을 실행한다. 실행은 종류별 처리기다. Phase 1은 `plan.approve`, `design.approve`, `plan.resume`, `policy.change`만 처리한다. 앞의 셋은 "검증 결과를 `fw-core`에 알리기"가 실행이다.
+4. 행동을 실행한다. 실행은 종류별 처리기다. Phase 1은 `plan.approve`, `design.approve`, `plan.resume`, `policy.change`, `prd.approve`, `memory.promote`를 처리한다. `policy.change` 외에는 "검증 결과를 `fw-core`에 알리기"가 실행이다. L2 종류(`prd.approve`, `memory.promote`, `plan.resume`)도 서명 검증과 nonce 기록을 같은 방식으로 한다. L2는 묶음 페이로드(`params.batch`)를 허용하고, L3는 거부한다(DS-04 본문 5.1절).
 5. 결과를 `outcome`(succeeded·failed)으로 쓴다. 4번 도중 프로세스가 죽으면 다음 시작 때 `pending`을 `unknown`으로 바꾸고 다시 실행하지 않는다(AP-07, §9.5.2 규칙 2).
 6. 복원 뒤 폐기: `fw-core`가 DB를 복원하면 `approvals.revoke_before <시각>`을 보낸다. Executor는 그 시각 전에 요청된 승인을 모두 거부한다(AP-08, §16.2 규칙 3). 이미 소비된 nonce는 원장에 남아 있으므로 재사용도 거부된다.
 

@@ -143,7 +143,7 @@ flowchart LR
 - 모든 스키마는 JSON Schema 2020-12, `"additionalProperties": false`, `schema: 1` 필수다(부록 D 머리말).
 - 스키마마다 `examples/valid/*.json`, `examples/invalid/*.json`을 둔다. 무효 예제는 파일 이름에 기대 오류 경로를 쓴다(예: `missing-owns.json`).
 - 검증기는 `ajv` 8(2020 모드, `strict: true`)이다. YAML 파일은 `yaml` 패키지로 읽되, 앵커·별칭·사용자 태그를 금지한다. 정의되지 않은 동작을 막기 위해서다.
-- 스키마로 표현할 수 없는 규칙은 코드 검사로 둔다. 예: Workflow `on_fail`의 대상 단계가 존재할 것, `role`이 같은 모듈에 있을 것, 만든 역할과 검토 역할이 겹치지 않을 것(부록 D.8 규칙 1~4, §6.8.3). 이 검사는 `packages/schemas/src/semantic/*.ts`에 둔다.
+- 스키마로 표현할 수 없는 규칙은 코드 검사로 둔다. 예: Workflow `on_fail`의 대상 단계가 존재할 것, `role`이 같은 모듈의 역할, `depends_on`에 있는 다른 모듈의 역할, `platform.reviewer` 중 하나일 것, 만든 역할과 검토 역할이 겹치지 않을 것(부록 D.8 규칙 1~4, §6.8.3). 이 검사는 `packages/schemas/src/semantic/*.ts`에 둔다.
 
 ### 5.6 `docs/ste-ko.md`와 `AGENTS.md` 초안 (W0-13, W0-15)
 

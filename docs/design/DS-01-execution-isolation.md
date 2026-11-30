@@ -147,12 +147,12 @@ env -i \
   /usr/local/lib/fw/claude/<고정 버전>/claude -p \
     --output-format stream-json --verbose \
     --setting-sources "" --settings "$INLINE_SETTINGS_JSON" \
-    --strict-mcp-config --mcp-config "$TASK_DIR/mcp.json" \
+    --strict-mcp-config --mcp-config "$TASK_RUN/mcp.json" \
     --permission-mode dontAsk --max-turns "$MAX_TURNS" \
     --model "$MODEL_ID" \
-    --append-system-prompt-file "$TASK_DIR/AGENTS.md" \
-    --agents "$AGENTS_JSON" --plugin-dir "$TASK_DIR/plugins" \
-    < "$TASK_DIR/prompt.md"
+    --append-system-prompt-file "$TASK_RUN/AGENTS.md" \
+    --agents "$AGENTS_JSON" --plugin-dir "$TASK_RUN/plugins" \
+    < "$TASK_RUN/prompt.md"
 ```
 
 - 작업 디렉터리(cwd)는 작업 clone이다.
@@ -263,6 +263,8 @@ env -i \
 | `$FW_MIRROR` (읽기 전용 저장소 미러) | `/var/lib/fw/mirrors` | `/usr/local/var/fw/mirrors` |
 | `$FW_AGENT_HOME` | `/var/lib/fw-agent` | `/var/fw-agent` |
 | `$FW_DATA` (`state.db` 등 런타임 데이터) | `~메이커/.local/share/fw` | `~메이커/.local/share/fw` |
+| `$TASK_RUN` (메이커가 쓰는 작업 입력) | `$FW_RUN/tasks/<id>` | 같음 |
+| `$TASK_DIR` (`fw-agent`가 쓰는 작업 공간) | `$FW_AGENT_HOME/work/<id>` | 같음 |
 
 ### 6.2 디렉터리와 권한
 
@@ -270,7 +272,8 @@ env -i \
 |---|---|---|---|
 | `$FW_LIB` 전체 | root:root (macOS root:wheel) | 0755, 파일 0755/0644 | 실행기, Hook 빌드 파일, 정책 배포본, 툴체인 |
 | `$FW_LIB/policies/<해시>/` | root | 0755 | 정책과 Hook의 버전별 배포본. 메이커가 `fw policy deploy`로 sudo 없이 만들 수 없으므로 설치 명령(`fw install`)이 root로 배포한다 |
-| `$FW_RUN/tasks/<id>/` | 메이커:`fw-sock` | 0750 | `launch.json`(0640), `agent.sock`, `proxy.sock`(0660) |
+| `$TASK_RUN` = `$FW_RUN/tasks/<id>/` | 메이커:`fw-sock` | 0750 | 코어가 쓰고 `fw-agent`가 읽는 작업 입력: `launch.json`(0640), `prompt.md`, `AGENTS.md`, `mcp.json`, `plugins/`(DS-17), `context/`(DS-11), `hook-state/files.json`(DS-03), `review-input/`(DS-13), `verify-src.tar`(DS-12), `agent.sock`(0660) |
+| `$FW_RUN/usage/` | 메이커:`fw-sock` | 1770 | 사용량 관측 파일(DS-16). sticky 비트로 서로의 파일을 지우지 못한다 |
 | `$FW_MIRROR/<repo>.git` | 메이커:`fw-mirror` | 0750, 파일 0640 | `fw-core`가 갱신하는 bare 미러 |
 | `$FW_AGENT_HOME` | fw-agent:fw-agent | 1750 | sticky 비트(본문 5.5절) |
 | `$FW_AGENT_HOME/.config/fw/oauth-token` | fw-agent | 0600 | 구독 토큰. 권한 규칙과 샌드박스로 숨김 |
@@ -361,7 +364,7 @@ fw-agent-launch <task-id>
 
 종료 코드는 `fw memory`와 같은 체계를 쓴다(§10.12 규칙 1).
 
-작업 ID 앞에 모드 하나를 받을 수 있다: `--stop`, `--export`, `--fetch`, `--verify`. 각 모드는 DS-12 본문 5.4절이 정한다. 모드와 작업 ID 외의 인자는 거부한다.
+작업 ID 앞에 모드 하나를 받을 수 있다: `--stop`, `--export`, `--fetch`, `--verify`, `--review`. 각 모드는 DS-12 본문 5.4절이 정한다. 모드와 작업 ID 외의 인자는 거부한다.
 
 ### 7.3 `launch.json`
 
