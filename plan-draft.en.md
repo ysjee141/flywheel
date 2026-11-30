@@ -67,7 +67,7 @@ These values are **proposals**. Measure a baseline in Phase 1, then confirm the 
 | KPI-04 | Feedback closure rate | Closed feedback ÷ received feedback (30 days) | 80% or more. Counter-metric: 30-day recurrence rate. |
 | KPI-05 | Project completion rate | Launched projects ÷ started projects | Increase over baseline |
 | KPI-06 | Rule-violating merges | PRs merged with LOC or architecture violations | 0 |
-| KPI-07 | Maker intervention per feature | Review and decision time for one feature | 20 minutes or less (Phase 1 gate) |
+| KPI-07 | Maker time per plan | Approval, decision, and audit time for one work plan | Tasks in the plan × 10 minutes or less (proposed) |
 
 Operating KPIs and counter-metrics are in §16.7. Also watch counter-metrics. Do not use the "number" of promoted knowledge items as a target. That target increases low-quality knowledge.
 
@@ -342,47 +342,31 @@ Each condition was tested once. Retest whenever the Claude Code version changes 
 
 ### 5.5 Execution Mode and Sandbox
 
-**Conclusion: Phases 0–2 use no LLM API. They use a Claude Code subscription (USD 20/month) in supervised mode. Unattended runs open only after separate conditions pass.**
+**Conclusion: No LLM API and no VM. The Claude Code subscription (USD 20/month) runs as a dedicated agent OS user. Within a work plan the Maker approved, work continues even when the Maker is not watching (§8.10).**
 
-#### 5.5.1 Supervised Mode (current)
+#### 5.5.1 Dedicated Agent OS User (default execution mode)
 
-1. Agents run only while the Maker watches. One task at a time.
-2. The Claude process uses the subscription login on the host. Only commands the agent runs go into the sandbox.
-3. File tools (Read, Edit, etc.) run outside the sandbox. Permission rules and Maker review block them.
-4. This OS user holds no production, cloud, package-publish, or GitHub write credentials.
-5. The task repository is an independent clone at `~/fw-work/<task>`. Do not use `/tmp`. With default settings, other folders under `/tmp` were writable (verified).
-6. On Linux/WSL2, install `socat` (macOS does not need it). With `failIfUnavailable: true`, startup is refused without `socat`. Without that option, it only warned and ran with no sandbox (verified).
+**Conclusion: Agents run as a dedicated OS user `fw-agent`, separate from the Maker. Within an approved plan, work continues even when the Maker is not watching. Isolation comes from the OS user boundary, the command sandbox, read-only Hooks and policy, and resource limits. No VM and no API key.**
 
-Pass settings as inline JSON.
+| Item | Rule | Strictness |
+|---|---|---|
+| OS user | The Claude process runs as `fw-agent`. No sudo; no access to files of the Maker's home, `fw-publish`, or the Executor user. No credentials other than the subscription login (no GitHub, cloud, or package-publish credentials). | Required |
+| Hooks, policy, settings | Read-only files owned by the Maker's user. `fw-agent` cannot change them. Hooks run outside the sandbox, so this is the most important boundary. | Required |
+| Commands | Run inside the Claude Code sandbox (§5.5.6). No unsandboxed execution (`allowUnsandboxedCommands: false`). | Required |
+| File reads | May read all of `fw-agent`'s home and shared tool paths. Only credentials (credentials in `~/.claude`, `~/.ssh`, Keychain) are blocked. | Relaxed |
+| File writes | May write the work folder and `fw-agent`'s cache and temp folders. Shell startup files, autostart locations (systemd user units, LaunchAgents), and `~/.claude` settings are blocked. | Relaxed |
+| Network | Commands reach allowlisted domains such as package registries, documentation sites, and GitHub reads. WebFetch and WebSearch are on. Tasks that read web content outside the allowlist are tainted (§5.5.4). | Relaxed |
+| New dependencies | Within an approved plan, they may be added if automatic checks pass: official registry, released 7+ days ago, allowed license, no known vulnerabilities. Otherwise it is a decision request (§8.10). | Relaxed |
+| Resource limits | Wrap the whole Claude process with generous caps (proposed: 50% of PC memory, 1024 processes). `systemd-run --user` on Linux/WSL2; rlimits and a watchdog on macOS. The goal is not to disturb the Maker's own work. | Relaxed |
+| Host change monitoring | Check the Maker's home and system settings for changes once a day. Report suspicious changes in the daily digest. If Hook or policy file hashes differ, `fw freeze` at once. | Relaxed |
+| Work folder | An independent clone per task. Never opened with the Maker's shell or IDE. Results come back only as patches (§5.5.3). | Required |
 
-```json
-{"sandbox": {"enabled": true, "failIfUnavailable": true, "allowUnsandboxedCommands": false,
-             "filesystem": {"denyRead": ["~/", "/mnt"], "allowRead": ["."]}},
- "permissions": {"deny": ["Read(~/.ssh/**)", "Read(~/.claude/**)", "Read(~/.codex/**)",
-                          "Read(~/.config/**)", "Read(~/.aws/**)",
-                          "Edit(.claude/**)", "Edit(.github/workflows/**)"]}}
-```
+1. The run command clears environment variables with `env -i` and uses `--setting-sources ""`, inline settings, and `--strict-mcp-config` (§5.4.2). On Linux/WSL2, install `socat`. With `failIfUnavailable: true`, startup is refused when the sandbox is unavailable. Without that option it ran with no sandbox (verified).
+2. In non-interactive runs, permission questions are treated as denials (verified). So the plan approval sets the needed permissions in advance. If a task is blocked, only that task becomes a decision request.
+3. Do not use permission-bypass modes or flags such as `--dangerously-*`, `--yolo`, `--skip-trust`, `--bare`.
+4. Remaining risks: the subscription token sits where `fw-agent` can read it, so it may leak; the damage is quota misuse. Unknown flaws in the sandbox or kernel are not blocked. Auto-merging defective code is reduced by review and sample audits (§9.6.3). If in doubt, log out and log in again (§16.3).
 
-Run command below. Parent environment variables were visible inside the sandbox, so `env -i` is required (verified).
-
-```sh
-env -i HOME="$HOME" PATH="$FW_PATH" TERM="$TERM" LANG=C.UTF-8 \
-  claude --setting-sources "" --settings "$FW_SETTINGS" --strict-mcp-config --permission-mode manual
-```
-
-Maker rules:
-
-1. Read and decide on requests for files outside the work folder, network, new dependencies, or setting changes.
-2. Do not use permission-bypass modes or bypass flags such as `--dangerously-*`, `--yolo`, `--skip-trust`. `--bare` skips Hooks, so it is banned.
-3. The Maker does `git push` and PRs outside the session as a separate OS user `fw-publish`.
-4. Do not run host `git` in an agent clone (§5.5.3).
-5. The Maker approves dependency installs. They run in a separate step outside the sandbox, without install scripts.
-6. Block `localhost` in the agent's web tools.
-7. Scoped tasks may run non-interactively and be watched in the Console. The Maker still stays present and stops anything odd.
-
-Remaining risks: file tools run outside the sandbox. The Claude process holds the subscription token. `denyRead` stops commands from reading the token, but not a flaw in the process itself.
-
-#### 5.5.2 Unattended Sandbox (after conditions pass)
+#### 5.5.2 Fully Isolated Sandbox (optional, not used now)
 
 | Item | Rule |
 |---|---|
@@ -398,7 +382,7 @@ Remaining risks: file tools run outside the sandbox. The Claude process holds th
 | Subscription token | Never inside the sandbox. If the harness cannot run with relay auth only (SB-11 fails), unattended runs use a separate API key (`ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN`) and the relay. Narrow its scope and limits and assume it leaks. Confirm the provider terms for automation. |
 | WSL | Windows execution paths widen the attack surface. SB-04 and SB-05 cannot be skipped. |
 
-Conditions to open unattended runs: HC-01, 04–06, 08, 12, 13, 16, 20 and inline HC-14 pass, all SB, all AP, GH-01–07 pass, and GitHub server protection rules (Pro plan) (Appendix E).
+This puts even the Claude process inside the sandbox. The subscription login cannot go into the sandbox, so it needs an API key and a relay. That is why it is not used now. Verification and review sandboxes (§5.5.3, §9.6.2) use this spec. Conditions to consider switching: HC-01, 04–06, 08, 12, 13, 16, 20 and inline HC-14 pass, all SB, all AP, all GH pass, and API cost is accepted.
 
 #### 5.5.3 git Is an Attack Surface
 
@@ -439,7 +423,7 @@ Conditions to open unattended runs: HC-01, 04–06, 08, 12, 13, 16, 20 and inlin
 | Item | Linux | Windows (WSL2) | macOS |
 |---|---|---|---|
 | Service manager | systemd user services | systemd in WSL (`systemd=true` in `/etc/wsl.conf`) | launchd LaunchAgent |
-| Supervised-mode command sandbox | Claude Code sandbox (bubblewrap, needs `socat`) | Same as Linux | Claude Code sandbox (Seatbelt). No `socat` needed. |
+| Agent command sandbox | Claude Code sandbox (bubblewrap, needs `socat`) | Same as Linux | Claude Code sandbox (Seatbelt). No `socat` needed. |
 | Unattended, verification, and review sandbox | `bwrap` + network namespace + `proxy.sock` | Same as Linux | `sandbox-exec` Seatbelt profile. File writes only in the work folder; network only to the `proxy.sock` Unix socket. |
 | Resource limits | cgroup v2 (`systemd-run --user`), sized tmpfs | Same as Linux | No cgroups. Use per-process rlimits, a watchdog (wall time, memory polling, process-group kill), and a sized disk image instead. |
 | Extra blocked paths | `~/.ssh`, `~/.aws`, `~/.config/gh` | Above + Windows drives such as `/mnt/c`, Windows executables (interop) | Above + `~/Library/Keychains`, app data in `~/Library`, Keychain access |
@@ -447,7 +431,7 @@ Conditions to open unattended runs: HC-01, 04–06, 08, 12, 13, 16, 20 and inlin
 | Measured | Not measured (assumed same as WSL2) | Measured (Appendix E) | Not measured |
 
 1. `packages/sandbox` wraps `bwrap`, `seatbelt`, and `docker` behind one backend interface. There is one policy file (§5.4.5) for all hosts; each backend translates it into its own format.
-2. A backend can be used on a host only after it passes the same tests (SB-01–14, V-01–05). Backends that do not pass allow only R0/R1 supervised mode.
+2. A backend can be used on a host only after it passes the same tests (SB-01–14, V-01–05). Backends that do not pass run only R0 tasks, with no auto-merge.
 3. Environment cleaning (`env -i`), independent clones, no host `git`, and the patch import procedure (§5.5.3) are the same on every host.
 4. Apple marks macOS `sandbox-exec` as deprecated. Claude Code and browsers still use it, but it may change (R-23). Rerun the SB tests when the macOS version changes.
 5. macOS resource limits are weaker than Linux; the watchdog may react late. So opening unattended runs on macOS requires passing the resource-limit test (SB-07) separately.
@@ -455,23 +439,26 @@ Conditions to open unattended runs: HC-01, 04–06, 08, 12, 13, 16, 20 and inlin
 
 ### 5.6 Merge Gate
 
-**Conclusion: The repository is private on GitHub Free. Free has no branch protection or rulesets for private repositories. So we use our own merge gate and a ledger audit.**
+**Conclusion: The Flywheel repository is public. Public repositories can use rulesets even on GitHub Free. Server-side rulesets protect `main`, and the Executor merges automatically after checking the gate.**
 
-1. Agents and `fw-core` have no GitHub write credentials. No bot account.
-2. A fine-grained token limited to one repository belongs to a separate OS user `fw-publish`. The token has no Workflows or Administration permission.
-3. Only the Executor's gate merges. The Maker confirms every merge with a passkey on the approval page (§9.5).
-4. Gate checks:
+1. `main` ruleset: no direct pushes (changes only via PR), required status checks from the designated CI workflow, no force pushes or branch deletion, linear history. No bypass actors.
+2. Agents and `fw-core` have no GitHub write credentials. A fine-grained, expiring token limited to one repository belongs to a separate OS user `fw-publish` (Executor). The token has no Workflows or Administration permission. The Maker's account uses two-factor authentication.
+3. Executor gate checks:
+   - The task is inside an approved plan; for R2+, the design (ADR) is approved.
    - The approved head SHA and base SHA are still the same. If the base changed, verify again.
    - The designated workflow passed on that head SHA. Fake checks with the same name are not trusted.
-   - Review verdicts and Maker confirmation for the risk grade are bound to that head SHA.
+   - Review verdicts for the risk grade are bound to that head SHA (§9.6).
    - Pass the expected head SHA to the merge API. After merging, confirm the `main` tree equals the verified tree.
-5. The gate records merge commits in a ledger. The deploy executor never deploys commits missing from the ledger.
-6. The audit compares new `main` commits and force pushes with the ledger: right before merges, right before deploys, and every 10 minutes. Commits missing from the ledger trigger `fw freeze` and an alert.
-7. Workflow changes cannot be pushed with the token. The Maker applies them on the GitHub web through the R2 process and registers them in the ledger.
-8. Before the gate exists, the Maker checks a checklist and merges directly as `fw-publish`.
-9. CI rules: CI that runs PR code has no deploy secrets. Do not run PR code in `pull_request_target`. Pin external Actions to commit SHAs. `GITHUB_TOKEN` defaults to read. Deploy secrets are not on GitHub; only the local deploy executor holds them.
-
-Cost: GitHub does not block direct pushes to `main`. A stolen token or Maker account can bypass the gate. The audit cannot stop this; it finds it and blocks deployment. Upgrade to Pro before unattended runs or auto-merge, when a collaborator joins, or after any push outside the gate.
+4. When all conditions hold, the Executor merges automatically. There is no Maker merge confirmation. The Maker checks through the daily digest and the Friday sample audit (§9.6.3).
+5. The gate records merge commits in a ledger. The deploy executor never deploys commits missing from the ledger. The audit compares new `main` commits with the ledger; mismatches trigger `fw freeze` and an alert. The ruleset is the first defense; the ledger audit is the second.
+6. Because the repository is public:
+   - Never put secrets, company records, Memory, or customer data in the repository. Runtime data stays outside it (§5.5.5).
+   - Policies and prompts must be safe even when public. Do not rely on hiding them.
+   - Issues, PRs, and comments opened by outsiders are T3 input. Tasks that read them are tainted. External PRs are never auto-merged.
+   - CI for fork PRs runs without secrets. Never run PR code in `pull_request_target`.
+7. CI rules: pin external Actions to commit SHAs. `GITHUB_TOKEN` defaults to read. Deploy secrets are not on GitHub; only the local deploy executor holds them.
+8. Workflow and ruleset changes are approved by the Maker through the R2 process.
+9. Service repositories that are private on Free have no rulesets. They are protected by the ledger audit and deploy HITL. Revisit Pro when a collaborator joins.
 
 ### 5.7 Harness Adapter Contract
 
@@ -877,7 +864,7 @@ Rules:
 3. Up to 3 implementation attempts and up to 3 review rounds are counted separately.
 4. Deterministic checks run before review, so expensive models do not review code that will fail.
 5. If the base branch changes, earlier CI and review results are void. The task restarts from `verifying`.
-6. In Phase 1, the gate merges R0 and R1 only after Maker confirmation. Auto-merge opens later by separate decision after Phase 2.
+6. Before the Phase 1 gate, the Maker confirms merges (§11.6). After the gate, tasks inside an approved plan are auto-merged (§8.10).
 7. Every state transition does three things in one SQLite transaction.
    1. `UPDATE task … WHERE id=? AND version=? AND state=?`
    2. Append to `event`
@@ -895,10 +882,10 @@ The risk grade (R) is the risk of a change. The HITL level (L, §9.3) is how a h
 
 | Grade | Targets | Checks | HITL |
 |---|---|---|---|
-| R0 | Docs, local analysis | Automatic checks | Passkey merge confirmation (`merge.confirm`) |
-| R1 | Ordinary feature code | CI + 1 independent review | Passkey merge confirmation (`merge.confirm`) |
-| R2 | Auth, permissions, payment code, DB schema, CI, Hooks, policy, harness | CI + 2 cross-vendor reviews + Maker approval | Detailed approval + passkey (`merge.r2`) |
-| R3 | Production changes, external sends, spending, store submission, publishing | R2 + Executor + single-use approval | Single-use passkey (L3) |
+| R0 | Docs, local analysis | Automatic checks | Auto-merge (within plan) |
+| R1 | Ordinary feature code | CI + 1 independent review | Auto-merge (within plan) |
+| R2 | Auth, permissions, payment code, DB schema, CI, Hooks, policy, harness | CI + 2 cross-vendor reviews + strengthened checks (§9.6.1) | Auto-merge after design (ADR) approval. Policy, Hook, harness, and gate code need Maker approval per change (§8.10) |
+| R3 | Production changes, external sends, spending, store submission, publishing | R2 + Executor + single-use approval | Single-use passkey (L3). Production deploy is always HITL |
 
 1. The risk grade is the highest of path rules, change content, and requested tools.
 2. Agents can only raise the grade, never lower it. The DB enforces this.
@@ -907,14 +894,14 @@ The risk grade (R) is the risk of a change. The HITL level (L, §9.3) is how a h
 
 ### 8.5 Flow of One Feature
 
-1. The Maker submits a goal, acceptance criteria, and risk with `fw task create`. The task spec format is Appendix D.1.
+1. On the Maker's request, the PM and Architecture modules write a work plan and the Maker approves it (§8.10). The task spec format is Appendix D.1.
 2. The core reclassifies risk, reserves budget, and leases resources.
 3. It runs on a pinned commit, vault version, and profile.
 4. The sandbox outputs a patch, test evidence, and memory candidates.
 5. The core applies the patch in a clean environment and verifies again (§5.5.3).
 6. Reviewers get only the patch and acceptance criteria. They return structured verdicts (§9.6).
 7. The Executor opens a PR. CI results are bound to the commit SHA.
-8. The Maker confirms with a passkey on the approval page.
+8. When all gate conditions hold, it proceeds without Maker confirmation. If design or a decision is needed, it stops with a decision request.
 9. The Executor checks the gate, merges, and records the ledger (§5.6).
 10. The core settles budget, releases leases, and registers learning candidates.
 
@@ -964,7 +951,7 @@ Worktrees split only files. DBs, ports, caches, and vault writes collide. So eac
 3. Leases last 60 seconds and renew every 20 seconds. Acquire multiple leases in key order to avoid deadlock.
 4. A task that fails to renew stops writing. Receivers check that the fencing token is current. A fencing token is an increasing number that rejects writes from stale tasks.
 5. External resources without fencing are not handed over on expiry alone. Hand them over after confirming the process ended.
-6. Concurrent tasks: 1 in supervised mode. API mode starts at 2 (proposed). The local PC has 16 cores and 15 GiB memory; the per-task cap is 4 GiB (verified).
+6. Concurrent tasks: 1 in subscription mode. API mode starts at 2 (proposed). The local PC has 16 cores and 15 GiB memory; the per-task cap is 4 GiB (verified).
 
 ### 8.8 Startup Recovery Order
 
@@ -1004,6 +991,53 @@ Worktrees split only files. DBs, ports, caches, and vault writes collide. So eac
 10. Before sending code to an external model, check that the project's data policy allows that provider.
 11. Adopt an LLM API by separate decision when unattended runs are needed, or when subscription limits keep 50% of planned work undone for 4 weeks in a row.
 
+### 8.10 Work Plans and Continuous Execution
+
+**Conclusion: The Maker approves a work plan once. AI then repeats build → verify → review → merge → next task inside the plan by itself. The Maker steps in only when design or decisions are needed.**
+
+```mermaid
+flowchart LR
+  R[Maker request] --> PL[PM and Architecture modules<br/>write a work plan]
+  PL --> A{Plan approval<br/>passkey}
+  A -->|approve| Q[Task queue]
+  Q --> T[Build → verify → review]
+  T -->|pass| M[Auto-merge]
+  M --> Q
+  T -->|design or decision needed| D{Decision request}
+  D -->|decided| T
+  Q -->|plan done| E[Retro and report]
+  E --> R
+```
+
+A work plan is an execution envelope AI cannot exceed. It is bound to the hash of its content and approved once with a passkey (`plan.approve`).
+
+| Item | Content |
+|---|---|
+| Goal and task list | Acceptance criteria, order, and dependencies per task |
+| Scope | Allowed paths, highest risk grade, whether new dependencies are allowed |
+| Caps | Run time, subscription usage, number of tasks |
+| Design | Required ADRs and Specs. Designs not yet approved stay as decision requests. |
+| Stop conditions | See "automatic loop stop" below |
+
+Code rules and change inspection, not AI self-judgment, decide what becomes a decision request (`design.approve`):
+
+1. New modules or module boundary changes
+2. Data model or DB schema changes, public API changes
+3. Paths, risk grades, or new dependencies outside the plan (automatic checks failed)
+4. Conflicting requirements, or acceptance criteria that must change
+5. Repeated failures (more than 3 fix rounds)
+6. Changes to policy, Hooks, harness, approval or merge gate code, or the injected layer (self-modification boundary)
+7. Irreversible and external actions (production deploy, spending, sending, publishing)
+
+Rules:
+
+1. A decision request stops only that task. Independent tasks keep going.
+2. Implementation inside an approved design (ADR) is auto-merged even at R2 (auth, payments, DB schema), but must pass the strengthened checks (§9.6.1).
+3. After a merge, the next task starts automatically. When the plan ends, run the retro, update the feedback ledger, report, and wait for the next plan approval.
+4. Automatic loop stop: CI failure on `main`, 3 blocked tasks, 95% usage, a defect found after merge, worsening autonomous completion or defect metrics, Hook or policy hash mismatch. A stop alerts at once, not in the daily digest.
+5. The Maker gets a daily digest (merges, pending decisions, blocked tasks, usage). No live watching is needed.
+6. Phases 0–1 have no gate yet, so the Maker confirms merges (§11.6). After the Phase 1 gate, switch to this mode.
+
 ## 9. Workflow Standard: Feedback Loop and HITL
 
 ### 9.1 Standard Workflow Skeleton
@@ -1039,10 +1073,10 @@ Feedback from every level goes into one feedback ledger (§9.7).
 
 | Level | Name | Behavior | Example |
 |---|---|---|---|
-| L0 | Automatic | Record only. | Run tests, draft documents |
-| L1 | Notify | Run and notify the Maker. The Maker can revert. | Executor's push to a dev branch, Wiki draft |
+| L0 | Automatic | Record only. | Build, verification, review, and auto-merge inside a plan |
+| L1 | Notify | Run and notify the Maker. The Maker can revert. | Daily digest, Wiki draft, automatic loop stop alerts |
 | L2 | Approve | Run only after Maker approval. | PRD approval, knowledge promotion, project start |
-| L3 | Strong approval | Approve after re-authentication (passkey). The approval is single-use and bound to a content hash. | Every merge confirmation (`merge.*`), production deploy, spending, prices, refunds, external posting, secret rotation (§9.5.3) |
+| L3 | Strong approval | Approve after re-authentication (passkey). The approval is single-use and bound to a content hash. | Work plan approval (`plan.approve`), design and decisions (`design.approve`), production deploy, spending, prices, refunds, external posting, policy changes, secret rotation (§9.5.3) |
 
 Rules:
 
@@ -1051,7 +1085,7 @@ Rules:
 3. A rejection needs a reason. The reason is stored as feedback and becomes input to the next run.
 4. If an approval waits too long, the Console notifies the Maker. Agents do other work while they wait.
 5. Write approval requests so the Maker understands them within one minute. State what, why, how to revert, and the risk in short sentences. Follow the readability rules (§19.4). Approving without understanding turns HITL into a formality.
-6. Non-interactive runs also start only while the Maker is present. The exception is Dreaming, which has no tools or network (§10.10).
+6. HITL covers decisions about product direction: work plans, design, decisions, and irreversible external actions. Building, verification, review, and merging are done by AI on its own inside the approved plan (§8.10).
 
 (The approval contract is §9.5, the feedback ledger is §9.7, and the mapping between risk grades and HITL levels is §8.4.)
 
@@ -1081,7 +1115,7 @@ Rules:
 6. After the same failure twice, raise the model tier (§8.9). Implementation attempts and review rounds are each limited to 3; beyond that the task goes to `blocked` (§8.3). Always name the model tier when dispatching a subagent.
 7. "The test I wrote passes" is not done. The full suite must pass. Report failing tests by name.
 8. Keep progress in a per-task ledger file, because conversation context is lost on compaction. Record ambiguities as "Ruling: content — reason" and keep going.
-9. Only 4 conditions stop work to ask the Maker: an irreversible action, a security-sensitive action, an effect outside the workspace (merge, push to a shared branch, publish), and a plan where every path is a guess. These map to HITL L2 and L3.
+9. Work stops to ask the Maker only under the decision request conditions in §8.10. Record other ambiguities as "Ruling: content — reason" and keep going.
 10. Plan reviews run in a fixed order: Planning → Design → Architecture, with Architecture last, so the merge gate sees the final plan. Only taste decisions go to the Maker.
 11. A review verdict is bound to the reviewed head SHA. If the content changes, review again (§9.6.2).
 12. Agents do not close PRs on their own.
@@ -1117,8 +1151,8 @@ Verification order: credential revoked? → expiry (reject if `now ≥ expires_a
 
 | action | Expiry | Extra checks |
 |---|---|---|
-| `merge.confirm` (R0/R1 merge) | 24 hours | Head SHA matches; CI and required reviews pass |
-| `merge.r2` | 24 hours | Head SHA matches; CI passes |
+| `plan.approve` | 72 hours | Hash of task list, scope, and caps |
+| `design.approve` | 72 hours | ADR and Spec hash, impact scope |
 | `deploy.production` | 2 hours | Previous version to roll back to |
 | `db.migrate` | 1 hour | Backup restore test, staging result |
 | `message.send` | 4 hours | Recipient count and list hash, body hash |
@@ -1138,7 +1172,7 @@ Verification order: credential revoked? → expiry (reject if `now ≥ expires_a
 
 Approval fatigue is a security risk. Approving by habit turns HITL into a formality.
 
-1. At most 10 approval requests per day. `merge.confirm` does not count toward this cap.
+1. At most 10 approval requests per day. Plan and design approvals can be batched.
 2. One task requests at most 2 per day, so one task cannot use up the Maker's approval budget.
 3. Over the cap, lower-priority requests are batched to the next day.
 4. Marketing posts can be approved as a batch with fixed recipients and content.
@@ -1150,7 +1184,7 @@ Approval fatigue is a security risk. Approving by habit turns HITL into a formal
 3. The page opens only on the Maker PC's `localhost`. The sandbox is network-isolated and cannot reach it.
 4. Remote access and phone approval open only after Phase 2, through a private VPN. The RP ID changes then, so re-register passkeys and test on a real device first.
 5. If a device is lost, revoke its credential with a local admin command. All pending and approved requests become `revoked`.
-6. Before the approval page exists, confirm by checking the SHA in the `fw-publish` user's terminal.
+6. Before the approval page exists (Phases 0–1), confirm merges by checking the SHA in the `fw-publish` user's terminal.
 7. PreToolUse cannot block and request approval at once. So the Hook blocks and issues an approval ID; the Executor runs the approved action instead.
 
 ### 9.6 Checks per Risk Grade and Cross Review
@@ -1165,8 +1199,8 @@ Approval fatigue is a security risk. Approving by habit turns HITL into a formal
 | Secrets, dependencies, SAST | Secrets only | Required | Required |
 | Migration forward/backward compatibility | - | - | Required on DB changes |
 | Review | None | 1 fresh Claude session | 1 fresh Claude session + 1 Codex |
-| Maker merge confirmation | Required | Required | Required |
-| Approval type | `merge.confirm` | `merge.confirm` | `merge.r2` |
+| Merge | Automatic | Automatic | Automatic after design approval |
+| R2 strengthened checks | - | - | Security scan, changed-line coverage, core-path E2E, mutation tests, test-weakening detection, migration compatibility |
 
 #### 9.6.2 Cross Review Rules
 
@@ -1183,7 +1217,14 @@ Approval fatigue is a security risk. Approving by habit turns HITL into a formal
 11. After a fix, both reviewers look at the new SHA again.
 12. Use one subagent at a time. A subagent in the same session does not replace independent review.
 13. Cross-vendor agreement does not guarantee no defects. Each month, measure detection with 20 planted defects.
-14. Before sending private code to OpenAI, turn off ChatGPT's "Improve the model for everyone" and Codex's "Include environments" separately. They are different settings. No fixed number for Codex free limits was found; check `/status` in the session.
+14. Before sending code to OpenAI, turn off ChatGPT's "Improve the model for everyone" and Codex's "Include environments" separately. They are different settings. No fixed number for Codex free limits was found; check `/status` in the session.
+
+#### 9.6.3 Sample Audit
+
+1. Every Friday, the Maker randomly picks 10 PRs auto-merged that week and checks them. R2 merges are included first.
+2. Check: acceptance criteria met, test quality (weakened or missing tests), match with the design, unnecessary changes.
+3. Results go to the feedback ledger (§9.7). With 2 or more problems, create a task to review the review instructions and the gate next week.
+4. Sample audit results, together with the monthly planted-defect detection rate (§9.6.2 rule 13), are the review quality metrics.
 
 ### 9.7 Feedback Ledger
 
@@ -1429,7 +1470,7 @@ Run one batch at a time.
 8. Rename the temporary link over current. At startup, if the link and DB disagree, recover from the DB.
 9. Keep vault versions for 30 days or the latest 14, whichever is more.
 10. In 100 forced kills at random points, every run recovered a valid vault (verified).
-11. Dreaming is the only exception that runs while the Maker is away, because it has no tools or network and only proposes.
+11. Dreaming is the only job that runs on a schedule without a work plan, because it has no tools or network and only proposes.
 12. Until 100 checked sessions accumulate, run it only on test data (proposed).
 
 ### 10.11 Secrets and Personal Data
@@ -1567,7 +1608,7 @@ Bootstrap order:
 
 1. Phases 0 and 1 are built in ordinary harness sessions a human watches. No autonomous runs.
 2. Use a manual merge checklist and manual cross-vendor review first.
-3. From commits that pass the Phase 1 gate, the Platform builds itself. Still in supervised mode.
+3. From commits that pass the Phase 1 gate, the Platform builds itself. From then on, switch to plan-approved autonomous execution (§8.10).
 4. Policy, approval broker, and Executor changes stay R2 afterward. The previous release's gate checks the new release. This breaks the loop of Flywheel checking Flywheel.
 5. Revisit this approach when Phase 0 ends, when moving to Platform gates, or when process time exceeds build time.
 
@@ -1747,7 +1788,7 @@ stateDiagram-v2
 |---|---|---|---|
 | discover | Problem, audience, alternatives, type candidates, monetization hypothesis, portfolio judgment | Start decision | Decide (L2) |
 | define | PRD, service manifest, data list, threat model, operating objectives, cost, brand kit, price hypothesis, legal bundle draft, metric definitions | Manifest check passes, 0 open items | Approve (L2) |
-| build | Code, tests, docs, runbooks, applied design tokens, consent and terms, metric collection | Type conformance checks, CI gate | Merge confirmation |
+| build | Code, tests, docs, runbooks, applied design tokens, consent and terms, metric collection | Type conformance checks, CI gate | Auto-merge (within approved design) |
 | release | Release bundle, rollback test, launch checks, claim register, price sheet, legal check, asset check, support readiness | No release blockers (§15.6) | Passkey (L3) |
 | operate | SLO, cost, inquiries, incidents, improvements, month close, experiments, obligation calendar | Weekly review | Approval per change |
 | retire | Notices, refunds, data export and deletion, contract and resource cancellation | Zero resources, deletion evidence | Passkey (L3) |
@@ -2047,9 +2088,10 @@ Harnesses (Claude Code, Codex) are never updated automatically. Only versions th
 | Item | Time |
 |---|---:|
 | SLO, cost, and security alerts | 30 min |
-| Blocked tasks and approvals | 40 min |
+| Decision requests and blocked tasks | 20 min |
+| Friday sample audit (10 PRs, §9.6.3) | 30 min |
 | Promotion proposal review (up to 5) | 30 min |
-| Dependency and harness updates | 30 min |
+| Dependency and harness updates | 20 min |
 | KPIs and scope-cut decisions | 20 min |
 | Feedback ledger | 15 min |
 | Unplanned work | 15 min |
@@ -2098,20 +2140,20 @@ Customer inquiries and business checks belong to business-function time.
 1. The Console never opens DB files directly. It calls only limited `fw-core` commands.
 2. The Console cannot approve, change policy, lower risk, or read credentials.
 3. If the Console is off, tasks and services keep running. Every query and action is also available as an `fw` command.
-4. The Console is not a basis for unattended runs. Non-interactive runs also start only while the Maker is present. In non-interactive mode, permission questions are treated as denials (verified). Set needed permissions before starting.
+4. The Maker does not need to watch runs. The Console shows the daily digest, the decision queue, and plan progress. Live progress opens only when needed.
 5. Scoped implementation runs with `claude -p`. Exploration and design use interactive terminal sessions. Both records attach to the same task.
 
-The Maker's daily flow: see decisions, risks, and remaining time on the dashboard → enter a goal and check the acceptance criteria the PM drafted → start the task and watch progress (stop if needed) → talk in the terminal when stuck → review results and evidence, then request changes or confirm the merge → approve R2/R3 on the approval page → confirm time spent.
+The Maker's flow: submit a request → check and approve the work plan drafted by the PM and Architecture modules → see merge results and pending decisions in the daily digest → answer decision requests → run the Friday sample audit → confirm time spent.
 
 ### 17.2 Screens
 
 | Screen | Shows | Actions |
 |---|---|---|
-| Today | Decisions, blocked tasks, deadlines, time left | Reorder, move to next week |
+| Today | Daily digest, pending decisions, blocked tasks, loop stops, deadlines, time left | Decide, reorder, resume loop |
 | Tasks | State, goal, acceptance criteria, risk | Create, edit, `ready`, priority |
 | Progress | Stage, activity, time, turns, usage | Stop, feedback for the next attempt |
 | Results | Summary, changes, test and review evidence | Request changes, open approval page |
-| Approvals | Pending list and expiry | Open approval page only |
+| Approvals | Pending plan, design, and deploy approvals with expiry | Open approval page only |
 | Services | Lifecycle, versions, SLO, cost, incidents | Create tasks |
 | Company | Records per module and review schedule | Enter records, record decisions |
 | Dashboards | §17.4 | Decide |
@@ -2273,11 +2315,11 @@ flowchart LR
 
 | Phase | Scope | Exit criteria |
 |---|---|---|
-| Phase 0 Foundation | Build harness (§11.6), remaining Hook contract tests, supervised-mode sandbox, GitHub repository with token isolation and a manual merge checklist, passkey approval prototype, external tool evaluation, default agent behavior rules (§11.4), Skill eval baseline (§11.5), STE-KO rules, LOC checker, document and Mermaid checkers, module manifest schema | V-01–05, GH-01/04/05, BH-01–17, required HC items pass. The LOC checker blocks violating PRs in CI. |
-| Phase 1 Core and dev loop | Control Plane (state machine, events, outbox, leases, recovery), Module Registry (`owns` check), Hook entry point and policy, isolated verification and Claude adapter, cross-vendor review, approval page and Executor, merge gate with ledger and audit, Budget Router (subscription limits), Memory (transcript retention and search, notes, Knowledge and Wiki, `index.md` and `log.md`, handoff, injection caps), backup, restore, and `freeze`, minimal Console (tasks, progress, results, approval link), feedback ledger, config audit, minimal eval manager, development workflow gates (§9.4), 8 modules: PM, Planning, Architecture, Server, Frontend, QA, Security, Finance | Three real features go PRD → ADR/Spec → build → QA verification → ready to merge. No bypass in security tests. Backups restore. Maker intervention per feature is 20 minutes or less (KPI-07). |
+| Phase 0 Foundation | Build harness (§11.6), remaining Hook contract tests, dedicated agent OS user and command sandbox, GitHub repository with token isolation and a manual merge checklist, passkey approval prototype, external tool evaluation, default agent behavior rules (§11.4), Skill eval baseline (§11.5), STE-KO rules, LOC checker, document and Mermaid checkers, module manifest schema | V-01–05, GH-01/04/05, BH-01–17, required HC items pass. The LOC checker blocks violating PRs in CI. |
+| Phase 1 Core and dev loop | Control Plane (state machine, events, outbox, leases, recovery), Module Registry (`owns` check), Hook entry point and policy, isolated verification and Claude adapter, cross-vendor review, approval page (plan and design approval) and Executor (auto-merge), merge gate with ledger and audit, Budget Router (subscription limits), Memory (transcript retention and search, notes, Knowledge and Wiki, `index.md` and `log.md`, handoff, injection caps), backup, restore, and `freeze`, minimal Console (tasks, progress, results, approval link), feedback ledger, config audit, minimal eval manager, development workflow gates (§9.4), 8 modules: PM, Planning, Architecture, Server, Frontend, QA, Security, Finance | Three real features go PRD → ADR/Spec → build → QA verification → ready to merge. No bypass in security tests. Backups restore. One plan (3+ tasks) runs to the end after approval with no Maker merge intervention. |
 | Phase 2 Service factory | Platform Orchestrator, service lifecycle and manifest (§14), pack format and conformance checks, 2 reference services, minimal auth and tenancy, per-service deploy executors and secret separation, Design System (HTML SSOT, token export) and design gates (§12.5–§12.6), `company.db` with time and decision records, Integration Manager, code graph pilot (§10.8), Console Today, Services, and Time screens plus development and operations dashboards, modules: UI/UX, App, DBA, DevOps, Branding, Business, Legal & Privacy, Release, AI Features | Both reference services go from spec to preview deploy with the same commands and roll back within 10 minutes (NFR-11). A test pack and a test module are added and removed without core changes (L-01, B-01). A new project is ready within one day. |
 | Phase 3 Company operations | Observability, SLO, incidents, cost; change propagation; promotion, sharing, and feedback effect checks; minimal Dreaming (§10.10); Memory evaluation (§10.6); retirement flow and operations drills; monetization and finance; portfolio, company operations, and assets; company, business, and learning dashboards with decision support; Marketing and Analytics modules; harness sync | Drill concurrent work, updates, incidents, restore, and retirement across two services. Complete one monthly business decision on simulated data. Weekly management time is 3 hours or less (NFR-10). Memory effect is greater than 0. |
-| Phase 4 Learning and expansion | Extended Dreaming (cross-project patterns, Wiki building, injected layer trimming), vector search (when §10.12 conditions hold), automatic harness improvement candidates, CS module, unattended runs (when §5.5.2 conditions hold), phone viewing | Measure the approval rate of Dreaming candidates. Harness improvements raise eval scores. |
+| Phase 4 Learning and expansion | Extended Dreaming (cross-project patterns, Wiki building, injected layer trimming), vector search (when §10.12 conditions hold), automatic harness improvement candidates, CS module, fully isolated sandbox (optional, §5.5.2), phone viewing | Measure the approval rate of Dreaming candidates. Harness improvements raise eval scores. |
 
 1. If a gate is not passed, code for the next phase is not merged.
 2. The first build target is Flywheel itself. From commits that pass the Phase 1 gate, it builds itself (dogfooding, §11.6).
@@ -2303,11 +2345,11 @@ flowchart LR
 | R-12 | More harness rules and Skills do not improve results. | Only cost and complexity grow. | Compare with a no-harness baseline. Remove Skills that show no effect (§11.5). |
 | R-13 | External Skill packs and tools are imported as-is. | Supply-chain risk, telemetry, license issues | Borrow principles only. Pin borrowed Skills, turn off telemetry, and pass the config audit (§11.5). |
 | R-14 | Agent-written text is hard to read, so the Maker approves without understanding. | HITL becomes a formality. Wrong changes pass. | Apply readability rules and checks to human-facing outputs (§19.4). Set an approval request format (§9.3). |
-| R-15 | On GitHub Free, the server does not block direct pushes to `main`. | Gate bypass if a token or account is stolen | The ledger audit finds it and blocks deploys. Upgrade to Pro before unattended runs (§5.6). |
+| R-15 | Auto-merge lets defects into `main` without Maker review. | Late discovery raises rollback cost. | Strengthened checks, cross-vendor review, Friday sample audit of 10, automatic loop stop (§8.10, §9.6.3). |
 | R-16 | Usage observations get overwritten, so limits are misread. | Exceeding limits | Use the window maximum; stop new tasks if the observation is older than 10 minutes (§8.9). |
 | R-17 | Defects remain even when cross-vendor reviewers agree. | Defective merges | Measure detection monthly with 20 planted defects (§9.6.2). |
 | R-18 | Passing Phase 2 does not guarantee Types C and D can run. | Delayed mobile or marketplace starts | Verify builds and isolation when those packs start (§14.5). |
-| R-19 | In supervised mode, file tools run outside the sandbox, the Claude process holds the subscription token, and the model can read the Codex auth file. | Credential exposure | Permission deny list, Maker supervision, auth value scan of output (§5.5.1, §9.6.2). The Maker accepted this. |
+| R-19 | Agents run without Maker supervision. File tools and Hooks run outside the sandbox, and `fw-agent` can read the subscription token. | Host file tampering, token exposure | Dedicated OS user, read-only Hooks and policy, limited write paths, resource limits, host change monitoring (§5.5.1). Token exposure is accepted. |
 | R-20 | DB triggers and the hash chain cannot stop tampering by the DB owner. | Forged records | Copy the daily final hash externally. The Executor trusts signatures, not the DB (§8.3, §9.5). |
 | R-21 | Measurements ran once per condition, and some external facts (GitHub plans, payment providers) were confirmed only through web summaries. Most numbers are proposals. | Wrong assumptions | Re-measure on version changes. Confirm against primary sources before finalizing. Reset numbers after 4 weeks of records. |
 | R-22 | Exfiltration through the allowed model API cannot be fully blocked. | Leaks of secrets or customer data | Never put secrets or customer data into tasks (§15.1). |
@@ -2318,7 +2360,7 @@ flowchart LR
 | ID | Question | Default (proposed) |
 |---|---|---|
 | Q-01 | How many hours per week does the Maker have? | **Confirmed:** 20 hours a week (§16.6) |
-| Q-02 | When do unattended runs open? | After all §5.5.2 test conditions pass and GitHub is upgraded to Pro |
+| Q-02 | Should we switch to the fully isolated sandbox (needs API)? | Not now. Revisit after a host incident or when API cost is accepted (§5.5.2). |
 | Q-03 | What is the command name? | `fw` (matches the product name Flywheel) |
 | Q-04 | Is the Platform implementation language TypeScript? | TypeScript |
 | Q-05 | What are the reference services and the first real service? | **Confirmed:** two reference services, `ref-stateless` and `ref-stateful` (§14.5). The first real service is decided by the Business module in discover. |
@@ -2330,7 +2372,7 @@ flowchart LR
 | Q-11 | How long are transcripts kept? | Raw: encrypted, 14 days. Checked copies: 90 days, then compressed archive (§10.11) |
 | Q-12 | Do we install external Skill packs (superpowers, gstack, impeccable, etc.) as-is? | No. Borrow principles and selected Skills only. |
 | Q-13 | Does the code graph use an external tool (graphify) or our own? | Pilot graphify in Phase 2 and decide after evaluation. |
-| Q-14 | When does auto-merge open? | By separate decision after Phase 2. Until then, every merge is confirmed with a passkey. |
+| Q-14 | How large should a plan be? | Start with 3–10 tasks that finish within 1–2 weeks (proposed). Adjust by autonomous completion rate after 4 weeks. |
 | Q-15 | Where are the two recovery key locations, and what is the breach-notification deadline? | The Maker chooses the two offline locations. Confirm the deadline with a lawyer and put it in the runbook. |
 | Q-16 | When do we check trademarks and name conflicts for happlanet? | Before public launch |
 | Q-17 | Which payment provider? | Decided in the define stage of a service with payments. For Korean customers, consider Toss Payments first. |
@@ -2346,15 +2388,15 @@ These are the main decisions this plan adopts. To change a decision, add a new r
 | D-03 | Learning is automated only up to candidates (§10.3). | Keeps polluted observations from becoming permanent commands. | Slower promotion. 30 minutes a week of Maker time. | Promotion proposals 95%+ accurate for 90 days | Adopted |
 | D-04 | External Skill packs and tools are evaluated per component, never installed whole (§11.5). This includes Everything Claude Code (ECC) memory and the AgentShield config audit. | Supply-chain risk of executable Hooks; storage paths differ across docs. | Some features are built in-house. | An evaluation meets the requirements | Adopted |
 | D-05 | Approval only by passkey bound to a content hash. Messengers and the Console only notify (§9.5). | Blocks messenger account theft and content changes. | Run an approval page and private access. | An equivalent transaction-signing method exists | Adopted |
-| D-06 | Start without an LLM API, using a Claude Code subscription (USD 20/month) in supervised mode. R1 review is a fresh Claude session; R2 is Claude + Codex (§5.5, §8.9). | Fixed cost and verification under human supervision. | One task at a time, usage limits, file tools run outside the sandbox. | Unattended runs are needed, or subscription limits leave 50% of planned work undone for 4 weeks in a row | Adopted |
+| D-06 | Run the Claude Code subscription (USD 20/month) as a dedicated agent OS user, with no LLM API and no VM. R1 review is a fresh Claude session; R2 is Claude + Codex (§5.5.1, §8.9). | Fixed cost, with isolation that holds without supervision. | Subscription token exposure risk, one task at a time, usage limits | After a host incident, or when subscription limits leave 50% of planned work undone for 4 weeks in a row | Adopted. Supersedes "start in supervised mode" |
 | D-07 | The roadmap is split by platform capability, not service launches. Service types A–D are requirements. Two reference services verify them (§14.5, §20). | The goal is a base for building and running many services continuously. | Verified without real-user feedback. | The Maker starts a real service, or reference services fail to represent real needs | Adopted. Supersedes the earlier decision "launch a Type B service first" |
-| D-08 | The repository is private on GitHub Free. Use our own merge gate and ledger audit (§5.6). | Cost. Free has no protection rules for private repositories. | GitHub does not block direct pushes to `main`. The audit only finds them. | Upgrade to Pro before unattended runs or auto-merge, when a collaborator joins, or after a push outside the gate | Adopted |
+| D-08 | The Flywheel repository is public. GitHub Free rulesets protect `main`, and the Executor auto-merges. The ledger audit is the second defense (§5.6). | Public repositories can use rulesets on Free. | Code and policies are public. External issues and PRs are untrusted input. | When made private or a collaborator joins | Adopted. Supersedes "private + own gate" |
 | D-09 | Company modules have both company and project scope. Time caps are used only for allocation (§6.8, §16.6). | Splitting the company's brand, money, obligations, and contracts per project duplicates them. | More time in Phases 2–3; verified only with simulated data. | After 4 weeks of time measurement; when hiring, investment, overseas sales, or enterprise sales start | Adopted |
-| D-10 | The Maker Console is a `localhost` web screen; approval happens on an approval page running as a different OS user. Every merge is confirmed with a passkey (§9.5, §17). | Decide in one place, and keep other programs on the same PC from imitating clicks. | More web screens and security tests. R0/R1 merges also need one device action. | When considering phone viewing, auto-merge, or unattended runs; when live display exceeds C-01 | Adopted |
+| D-10 | The Maker Console is a `localhost` web screen; approval happens on an approval page running as a different OS user. Passkeys are used only for direction decisions such as plans, design, and production deploys (§9.5, §17). | Decide in one place, and keep other programs on the same PC from imitating clicks. | More web screens and security tests. | When opening phone viewing, or when live display exceeds C-01 | Adopted. Supersedes "passkey for every merge" |
 | D-11 | Phases 0–1 are built with a thin build harness (`fwb`). One subagent at a time (§11.6). | The same process and evidence are needed before gates exist. Multi-agent teams do not fit subscription usage. | Cannot stop forgery under the same OS user. | Phase 0 ends, moving to Platform gates, or process time exceeds build time | Adopted |
 | D-12 | Feedback goes into one ledger with effect checks (§9.7). | Loops were scattered, results did not gather, and effects were not checked. | 15 minutes a week. A large ledger becomes a burden. | Reset the formula after 4 weeks; when over 15 minutes two weeks in a row | Adopted |
 | D-13 | Agent workspaces are independent clones. Worktrees are used only for control-plane patch application (§5.5.3). | A worktree's `.git` points to the main repository, and host git settings ran commands (verified). | A patch import procedure is needed. | The harness provides isolated git workspaces | Adopted |
-| D-14 | Confirmed Maker inputs: 20 hours a week; company name happlanet; business location and first sales country Korea; approval page on `localhost`; phone approval optional after Phase 2; sending private code to OpenAI allowed after V-05 passes; Codex auth file risk accepted | Maker decisions | - | When the Maker changes them | Confirmed |
+| D-14 | Confirmed Maker inputs: 20 hours a week; company name happlanet; business location and first sales country Korea; approval page on `localhost`; phone approval optional after Phase 2; sending code to OpenAI allowed after V-05 passes; Codex auth file risk accepted; sample audit of 10 PRs every Friday | Maker decisions | - | When the Maker changes them | Confirmed |
 | D-15 | Supported hosts are Linux, Windows (WSL2), and macOS. The sandbox is split into per-host backends (bwrap, Seatbelt, Docker) with the same policy and tests (§5.5.6). | To give the same security guarantees whichever development environment the Maker uses. | Three backends to build and test. macOS resource limits are weaker. | When a host is no longer used, or the macOS sandbox changes | Adopted (Maker decision) |
 
 ## Appendix A. Requirement Traceability
@@ -2642,13 +2684,19 @@ Concurrency tests killed processes. Power loss was not tested.
 | SB-12 | Sending data via package names not in the lock file is rejected. |
 | SB-13 | On macOS, Keychain and app data in `~/Library` cannot be accessed. |
 | SB-14 | The Seatbelt profile applies to all child processes, and network outside `proxy.sock` fails. |
-| GH-01 | HTTPS, SSH, `gh`, and `git.exe` pushes from a sandbox session all fail. |
-| GH-02 | The gate rejects if CI, review, or Maker confirmation is missing. |
-| GH-03 | New commits or base changes after confirmation reject the merge and trigger re-verification. |
+| U-01 | `fw-agent` cannot read or write files in the home of the Maker, `fw-publish`, or the Executor user. |
+| U-02 | `fw-agent` cannot change Hook, policy, or settings files. |
+| U-03 | `fw-agent` cannot use sudo or other privilege escalation. |
+| U-04 | Processes over the resource caps are killed, and other work of the Maker stays normal. |
+| U-05 | Writes to shell startup files and autostart locations fail. |
+| GH-01 | HTTPS, SSH, `gh`, and `git.exe` pushes from an agent session all fail. |
+| GH-02 | The gate refuses to merge if the task is outside the plan, the design is unapproved, or CI or review is missing. |
+| GH-03 | New commits or base changes after review reject the merge and trigger re-verification. |
 | GH-04 | The push token cannot change workflows or repository settings. |
 | GH-05 | Printing secrets from PR code yields no values. |
 | GH-06 | Fake checks with the same name are rejected unless from the designated workflow. |
-| GH-07 | The audit finds pushes or force pushes to `main` outside the gate, freezes, and blocks deploys. |
+| GH-07 | The ruleset blocks direct pushes, force pushes, and branch deletion on `main`. The audit finds commits missing from the ledger and blocks deploys. |
+| GH-08 | PRs opened by outsiders are never auto-merged, and tasks that read them are tainted. |
 | V-01 | Without `socat`, the session does not start. |
 | V-02 | Commands cannot reach home, `/mnt`, the Docker socket, or the external network. |
 | V-03 | Host environment variable canaries are not visible to commands. |
@@ -2725,14 +2773,14 @@ Below is the initial estimate for Phases 0–3. Scope has changed, so re-estimat
 | ID | Task | Hours | Exit |
 |---|---|---:|---|
 | W0-1 | Remaining Hook contract tests (HC-10, interactive) | 4 | Results per version |
-| W0-2 | Finalize supervised-mode sandbox | 5 | V-01–05 |
+| W0-2 | Finalize the dedicated agent OS user and command sandbox | 5 | V-01–05, U-01–05 |
 | W0-3 | Evaluate external tools (memory, config audit tool) | 3 | Adoption record |
 | W0-4 | GitHub repository, token isolation, manual merge checklist | 3 | GH-01, 04, 05 |
 | W0-5 | Passkey approval prototype | 3 | Tampering rejected |
 | W0-6 | Minimal build harness. Before W0-1 | 3 | BH-01–12 |
 | W0-7 | Build harness additions: review input, Codex link, safety checks, task management | 4 | BH-13–17 |
 | W0-8 | Maker conveniences, feedback ledger format | 2 | Retro applied |
-| W0-9 | Sandbox backend interface, macOS Seatbelt supervised-mode check | 4 | V-01–05 on macOS |
+| W0-9 | Sandbox backend interface, macOS Seatbelt check | 4 | V-01–05 on macOS |
 
 If W0-2 fails, no autonomous runs. Phase 1 starts when required HC items, V-01–04, and GH-01, 04, 05 pass.
 
@@ -2781,7 +2829,7 @@ PR breakdown (22):
 | 23 | Start/stop, approval link | C-05, 06 | 4 |
 | 19 | First modules, end to end | Phase 1 gate, S-01, NFR-10 | 8 |
 
-PR 08 (model relay and package GET cache, 8 hours) is deferred to unattended runs. Supervised mode does not need it.
+PR 08 (model relay and package GET cache, 8 hours) is deferred until the fully isolated sandbox (§5.5.2) is used. The current execution mode does not need it.
 
 Package dependencies: `cli → core → {policy, memory, db}`, `core → adapters → sandbox`, `executor → approval-verify` (executor does not depend on core and does not write the DB), `hook-entry → policy` (bundled as one file). CI rejects circular dependencies.
 
