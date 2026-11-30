@@ -2195,13 +2195,17 @@ The Control Plane runs on one Maker PC, because there is one user and one writer
 | Memory vault, artifacts | 24 hours | 4 hours | Encrypted copy per version |
 | Service DBs | Set after checking provider PITR | 4 hours | PITR + separate logical backups |
 | Code, policy | At push | 1 hour | GitHub + weekly mirror |
-| Recovery keys | - | - | Two offline locations |
+| Recovery keys | - | - | Two offline locations: home safe, bank safe deposit box |
 
 1. Never copy a DB file mid-WAL. The backup account can only add, never delete.
 2. Restore into an empty environment monthly. Check integrity, event chain, deletion markers, vault links, and approval revocation.
 3. After a restore, revoke all unconsumed approvals, because approvals consumed after the backup point could be reused.
 4. WSL can shut down when idle. Scheduled jobs catch up missed runs once at start (`Persistent=true`).
 5. RPO applies only while Flywheel is running. Copies inside the WSL virtual disk do not count as backups.
+6. Recovery keys include: backup encryption keys, account two-factor recovery codes (GitHub, Claude, domain registrar, cloud, payment providers), the means to re-register the approval passkey, and the release signing key.
+7. Keep the same set of recovery keys in two places: first a home safe, second a bank safe deposit box. Each set is a paper printout and an encrypted USB drive. Do not keep the USB password with the USB. The two places must be in different buildings, so that one fire or theft does not lose both.
+8. When a key changes or is added, update both places. The company record holds only the place names and update dates (§6.9).
+9. Once a year, restore into an empty environment with the keys from one place. Use the other place the next year.
 
 ### 16.3 Runbooks
 
@@ -2531,7 +2535,7 @@ flowchart LR
 | Q-12 | Do we install external Skill packs (superpowers, gstack, impeccable, etc.) as-is? | **Confirmed:** No. Borrow principles and selected Skills only. |
 | Q-13 | Does the code graph use an external tool (graphify) or our own? | **Confirmed:** Pilot graphify in Phase 2 and decide after evaluation. |
 | Q-14 | How large should a plan be? | **Confirmed:** Start with 3–10 tasks that finish within 1–2 weeks (proposed). Adjust by autonomous completion rate after 4 weeks. |
-| Q-15 | Where are the two recovery key locations, and what is the breach-notification deadline? | The Maker chooses the two offline locations. Confirm the deadline with a lawyer and put it in the runbook. |
+| Q-15 | What is the breach-notification deadline? | Confirm with a lawyer and put it in the runbook. Recovery key locations are decided (D-16). |
 | Q-16 | When do we check trademarks and name conflicts for happlanet? | **Confirmed:** Before public launch |
 | Q-17 | Which payment provider? | **Confirmed:** Decided in the define stage of a service with payments. For Korean customers, consider Toss Payments first. |
 | Q-18 | Switch to the Max plan (USD 100/month)? | **Confirmed:** Plan changes are not considered by default. After measuring real throughput in Phase 1, only propose a change if needed. |
@@ -2559,6 +2563,7 @@ These are the main decisions this plan adopts. To change a decision, add a new r
 | D-13 | Agent workspaces are independent clones. Worktrees are used only for control-plane patch application (§5.5.3). | A worktree's `.git` points to the main repository, and host git settings ran commands (verified). | A patch import procedure is needed. | The harness provides isolated git workspaces | Adopted |
 | D-14 | Confirmed Maker inputs: 20 hours a week; company name happlanet; business location and first sales country Korea; approval page on `localhost`; phone approval optional after Phase 2; sending code to OpenAI allowed after V-05 passes; Codex auth file risk accepted; sample audit of 10 PRs every Friday | Maker decisions | - | When the Maker changes them | Confirmed |
 | D-15 | Supported hosts are Linux, Windows (WSL2), and macOS. The sandbox is split into per-host backends (bwrap, Seatbelt, Docker) with the same policy and tests (§5.5.6). | To give the same security guarantees whichever development environment the Maker uses. | Three backends to build and test. macOS resource limits are weaker. | When a host is no longer used, or the macOS sandbox changes | Adopted (Maker decision) |
+| D-16 | Recovery keys are kept as a paper printout and an encrypted USB drive in a home safe and a bank safe deposit box. Restore test once a year (§16.2). | The keys open the backups, so they must live apart from the backups. Two different buildings mean one incident cannot lose both. | Every key change needs a bank visit. The deposit box costs money. | Key updates exceed 4 a year, or the deposit box becomes unavailable | Confirmed (Maker decision) |
 
 ## Appendix A. Requirement Traceability
 
