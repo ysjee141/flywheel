@@ -360,6 +360,8 @@ fw-agent-launch <task-id>
 
 종료 코드는 `fw memory`와 같은 체계를 쓴다(§10.12 규칙 1).
 
+작업 ID 앞에 모드 하나를 받을 수 있다: `--stop`, `--export`, `--fetch`, `--verify`. 각 모드는 DS-12 본문 5.4절이 정한다. 모드와 작업 ID 외의 인자는 거부한다.
+
 ### 7.3 `launch.json`
 
 | 필드 | 형식 | 설명 |
