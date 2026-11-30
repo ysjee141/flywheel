@@ -73,7 +73,7 @@ flowchart TB
   SB --> WS
   CL -.읽기.-> POL
   HK -->|agent.sock| CORE
-  CORE -->|control.sock| EXE
+  CORE -->|executor.sock| EXE
   CL -. 접근 불가 .-x PUB
 ```
 

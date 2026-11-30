@@ -375,7 +375,7 @@ export async function main(event: HookEvent, stdin: Readable, env: HookEnv): Pro
 4. Hook에서 네트워크(`agent.sock` 외), 작업 clone의 `git`, 외부 프로세스를 쓰지 않는다. 예외는 H-04·H-05의 검사기 호출이며, 이것도 함수로 부른다.
 5. 차단 메시지에 입력 원문을 넣지 않는다.
 6. Hook 결과(`init.json`, `stop-count`, 증거 파일 확인)를 최종 판정이나 승격 증거로 쓰지 않는다.
-7. 프로파일이 거부 규칙을 줄이게 두지 않는다.
+7. 프로파일이 거부 규칙을 줄이게 두지 않는다(본문 5.6절의 플랫폼 변경 프로파일은 예외).
 
 ## 14. 결과
 

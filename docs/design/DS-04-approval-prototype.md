@@ -4,7 +4,7 @@
 |---|---|
 | 상태 | 초안 |
 | 입력 | 계획서 §9.3, §9.5, §17.6, 부록 D.2(`approval`, `credential`), D.3, E.5(AP) |
-| 관련 결정 | D-05, D-10, D-14 |
+| 관련 결정 | D-05, D-10, D-14, D-20 |
 | 작업 | W0-5(패스키 승인 시제품), W1-8·PR 16(승인 검증기와 승인 페이지) |
 | 시험 | AP-01~06, AP-09, AP-10. AP-07·AP-08은 DS-14 |
 | 선행 문서 | 없음. 실행 사용자와 경로는 DS-01을 따른다 |
@@ -55,7 +55,7 @@ sequenceDiagram
   A->>A: approval-verify로 미리 검증
   A->>C: approvals/<id>/assertion.json 기록
   C->>C: state.db 상태 approved (표시용)
-  C->>E: 실행 요청 (control.sock)
+  C->>E: 실행 요청 (executor.sock)
   E->>E: approval-verify로 재검증, nonce 소비
 ```
 
@@ -267,7 +267,7 @@ Cache-Control: no-store
 {
   "schema": 1,
   "credentials": [
-    { "id": "<base64url>", "label": "MacBook Touch ID", "spki_der": "<base64url>",
+    { "id": "<base64url>", "label": "iPhone (iCloud 키체인)", "spki_der": "<base64url>",
       "sign_count": 0, "created_at": 1795000000000, "revoked_at": null,
       "fingerprint": "3f9a1c0b7d2e4a11" }
   ]

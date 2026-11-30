@@ -192,7 +192,7 @@ export type StdEvent =
 | `out/store/` | 받은 패키지 |
 | `out/evidence/verify.json`, `verify-summary.txt` | 본문 5.8절 |
 | `task.tree_hash`, `task.patch_sha256`, `task.flags_json`(`tests_weakened` 등) | DS-10 `task` 표에 추가 |
-| `run` 표 | `run_id`, `task_id`, `kind`(session·export·fetch·verify), `started_at`, `ended_at`, `exit`, `reason` |
+| `run` 표 | `run_id`, `task_id`, `kind`(session·export·fetch·verify·review), `started_at`, `ended_at`, `exit`, `reason` |
 
 ## 7. 인터페이스 시그니처
 
@@ -258,7 +258,7 @@ export function runVerification(task: TaskView): Promise<Result<VerifyReport>>;
 |---|---|
 | `packages/harness-adapters/src/{types,claude/adapter,claude/parse}.ts` | 어댑터 |
 | `packages/core/src/usecases/{liveness,patch,verify,runs}.ts` | 생존 확인, 패치, 검증 |
-| `tools/launch/modes/{stop,export,fetch,verify}.ts` | 실행기 모드 |
+| `tools/launch/modes/{stop,export,fetch,verify,review}.ts` | 실행기 모드 |
 | `tools/launch/templates/npmrc` | 신뢰 레지스트리 설정 |
 | `packages/db/migrations/00xx_runs.sql` | `run` 표, `task` 추가 필드 |
 | `packages/harness-adapters/test/fixtures/*.jsonl` | 가짜 CLI 이벤트 12종(PR 09) |
