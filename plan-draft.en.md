@@ -443,26 +443,40 @@ This puts even the Claude process inside the sandbox. The subscription login can
 
 ### 5.6 Merge Gate
 
-**Conclusion: The Flywheel repository is public. Public repositories can use rulesets even on GitHub Free. Server-side rulesets protect `main`, and the Executor merges automatically after checking the gate.**
+**Conclusion: The merge gate applies equally to Flywheel and every project repository, because the gate is Executor code, not a GitHub feature. GitHub server-side protection is an extra layer on top, and it differs by repository type.**
 
-1. `main` ruleset: no direct pushes (changes only via PR), required status checks from the designated CI workflow, no force pushes or branch deletion, linear history. No bypass actors.
-2. Agents and `fw-core` have no GitHub write credentials. A fine-grained, expiring token limited to one repository belongs to a separate OS user `fw-publish` (Executor). The token has no Workflows or Administration permission. The Maker's account uses two-factor authentication.
-3. Executor gate checks:
+#### 5.6.1 Gate Common to All Repositories
+
+1. Agents and `fw-core` have no GitHub write credentials. A separate OS user `fw-publish` (Executor) holds a fine-grained token issued per repository. Each token is limited to one repository, has an expiry, and has no Workflows or Administration permission. The Maker's account uses two-factor authentication.
+2. Executor gate checks:
    - The task is inside an approved plan; for R2+, the design (ADR) is approved.
    - The approved head SHA and base SHA are still the same. If the base changed, verify again.
    - The designated workflow passed on that head SHA. Fake checks with the same name are not trusted.
    - Review verdicts for the risk grade are bound to that head SHA (§9.6).
+   - The change scope is within the Spec's allowed scope (§8.10).
    - Pass the expected head SHA to the merge API. After merging, confirm the `main` tree equals the verified tree.
-4. When all conditions hold, the Executor merges automatically. There is no Maker merge confirmation. The Maker checks through the daily digest and the Friday sample audit (§9.6.3).
-5. The gate records merge commits in a ledger. The deploy executor never deploys commits missing from the ledger. The audit compares new `main` commits with the ledger; mismatches trigger `fw freeze` and an alert. The ruleset is the first defense; the ledger audit is the second.
-6. Because the repository is public:
+3. When all conditions hold, the Executor merges automatically. There is no Maker merge confirmation. The Maker checks through the daily digest and the Friday sample audit (§9.6.3).
+4. **Signed releases:** The Executor creates a release tag on each merged commit and signs it with its own signing key. The key lives outside GitHub and only the Executor user can read it. The deploy executor verifies the signature and never deploys commits with a missing or invalid signature. A stolen GitHub account or token cannot produce this signature.
+5. The gate records merge commits in a ledger. The audit compares new `main` commits with the ledger every 10 minutes and right before deploys. Mismatches trigger `fw freeze` and an alert.
+6. Production deploys are HITL (passkey).
+7. CI rules: pin external Actions to commit SHAs. `GITHUB_TOKEN` defaults to read. Deploy secrets are not on GitHub; only the local deploy executor holds them.
+8. Workflow changes and repository protection setting changes are approved by the Maker through the R2 process.
+
+#### 5.6.2 Server-side Protection by Repository Type
+
+| Repository | Server protection | Direct push to `main` | Defense order |
+|---|---|---|---|
+| Public (Flywheel, etc.) | `main` ruleset: changes only via PR, required checks from the designated CI, no force push or deletion, linear history, no bypass actors | Blocked by the server | Ruleset → gate → signed release → ledger audit → deploy HITL |
+| Private, GitHub Free | None. Private repositories on Free have no rulesets or branch protection. | Not blocked; possible if a token or account is stolen | Gate → signed release → ledger audit → deploy HITL |
+
+1. Remaining risk for private repositories: if compromised, `main` can be polluted. But without a signature it never reaches production, and the audit finds it within 10 minutes. Reverting polluted commits still takes work (R-15).
+2. Each repository's visibility and protection method are recorded in the service manifest's `repository` field (§14.3). The gate and audit read this value.
+3. Extra rules for public repositories:
    - Never put secrets, company records, Memory, or customer data in the repository. Runtime data stays outside it (§5.5.5).
    - Policies and prompts must be safe even when public. Do not rely on hiding them.
    - Issues, PRs, and comments opened by outsiders are T3 input. Tasks that read them are tainted. External PRs are never auto-merged.
    - CI for fork PRs runs without secrets. Never run PR code in `pull_request_target`.
-7. CI rules: pin external Actions to commit SHAs. `GITHUB_TOKEN` defaults to read. Deploy secrets are not on GitHub; only the local deploy executor holds them.
-8. Workflow and ruleset changes are approved by the Maker through the R2 process.
-9. Service repositories that are private on Free have no rulesets. They are protected by the ledger audit and deploy HITL. Revisit Pro when a collaborator joins.
+4. Revisit GitHub Pro for private repositories when a collaborator joins.
 
 ### 5.7 Harness Adapter Contract
 
@@ -1930,6 +1944,7 @@ Every service has `fw.service.yaml`. It is converted to JSON and checked against
 | `objectives` | Availability %, RPO minutes, RTO minutes |
 | `cost` | Monthly cap and currency |
 | `rollback` | One of `previous-artifact`, `feature-flag`, `staged-halt` |
+| `repository` | Repository URL, visibility (`public`, `private`), protection method (`ruleset`, `signed-release-only`). Read by the gate and audit (§5.6.2). |
 
 Changes to data classification, capabilities, or environments are R2.
 
@@ -2423,7 +2438,7 @@ flowchart LR
 | R-12 | More harness rules and Skills do not improve results. | Only cost and complexity grow. | Compare with a no-harness baseline. Remove Skills that show no effect (§11.5). |
 | R-13 | External Skill packs and tools are imported as-is. | Supply-chain risk, telemetry, license issues | Borrow principles only. Pin borrowed Skills, turn off telemetry, and pass the config audit (§11.5). |
 | R-14 | Agent-written text is hard to read, so the Maker approves without understanding. | HITL becomes a formality. Wrong changes pass. | Apply readability rules and checks to human-facing outputs (§19.4). Set an approval request format (§9.3). |
-| R-15 | Auto-merge lets defects into `main` without Maker review. | Late discovery raises rollback cost. | Strengthened checks, cross-vendor review, Friday sample audit of 10, automatic loop stop (§8.10, §9.6.3). |
+| R-15 | Auto-merge lets defects into `main` without Maker review. Private repositories have no server protection, so `main` can be polluted if compromised. | Late discovery raises rollback cost. | Strengthened checks, cross-vendor review, Friday sample audit of 10, automatic loop stop (§8.10, §9.6.3). Deploy only signed releases and find gaps within 10 minutes with the ledger audit (§5.6). |
 | R-16 | Usage observations get overwritten, so limits are misread. | Exceeding limits | Use the window maximum; stop new tasks if the observation is older than 10 minutes (§8.9). |
 | R-17 | Defects remain even when cross-vendor reviewers agree. | Defective merges | Measure detection monthly with 20 planted defects (§9.6.2). |
 | R-18 | Passing Phase 2 does not guarantee Types C and D can run. | Delayed mobile or marketplace starts | Verify builds and isolation when those packs start (§14.5). |
@@ -2472,7 +2487,7 @@ These are the main decisions this plan adopts. To change a decision, add a new r
 | D-05 | Approval only by passkey bound to a content hash. Messengers and the Console only notify (§9.5). | Blocks messenger account theft and content changes. | Run an approval page and private access. | An equivalent transaction-signing method exists | Adopted |
 | D-06 | Run the Claude Code subscription (USD 20/month) as a dedicated agent OS user, with no LLM API and no VM. R1 review is a fresh Claude session; R2 is Claude + Codex (§5.5.1, §8.9). | Fixed cost, with isolation that holds without supervision. | Subscription token exposure risk, one task at a time, usage limits | After a host incident, or when subscription limits leave 50% of planned work undone for 4 weeks in a row | Adopted. Supersedes "start in supervised mode" |
 | D-07 | The roadmap is split by platform capability, not service launches. Service types A–D are requirements. Two reference services verify them (§14.5, §20). | The goal is a base for building and running many services continuously. | Verified without real-user feedback. | The Maker starts a real service, or reference services fail to represent real needs | Adopted. Supersedes the earlier decision "launch a Type B service first" |
-| D-08 | The Flywheel repository is public. GitHub Free rulesets protect `main`, and the Executor auto-merges. The ledger audit is the second defense (§5.6). | Public repositories can use rulesets on Free. | Code and policies are public. External issues and PRs are untrusted input. | When made private or a collaborator joins | Adopted. Supersedes "private + own gate" |
+| D-08 | The merge gate is the same for all repositories. Public repositories (Flywheel) add GitHub Free rulesets; private repositories rely on signed releases and the ledger audit instead (§5.6). | Public repositories can use rulesets on Free, and private repositories can protect deploys with signatures at no cost. | A private repository's `main` can be polluted if compromised. Public repositories expose code and policies. | When a collaborator joins | Adopted. Supersedes "private + own gate" and "public + ruleset only" |
 | D-09 | Company modules have both company and project scope. Time caps are used only for allocation (§6.8, §16.6). | Splitting the company's brand, money, obligations, and contracts per project duplicates them. | More time in Phases 2–3; verified only with simulated data. | After 4 weeks of time measurement; when hiring, investment, overseas sales, or enterprise sales start | Adopted |
 | D-10 | The Maker Console is a `localhost` web screen; approval happens on an approval page running as a different OS user. Passkeys are used only for direction decisions such as plans, design, and production deploys (§9.5, §17). | Decide in one place, and keep other programs on the same PC from imitating clicks. | More web screens and security tests. | When opening phone viewing, or when live display exceeds C-01 | Adopted. Supersedes "passkey for every merge" |
 | D-11 | Phases 0–1 are built with a thin build harness (`fwb`). One subagent at a time (§11.6). | The same process and evidence are needed before gates exist. Multi-agent teams do not fit subscription usage. | Cannot stop forgery under the same OS user. | Phase 0 ends, moving to Platform gates, or process time exceeds build time | Adopted |
@@ -2779,6 +2794,7 @@ Concurrency tests killed processes. Power loss was not tested.
 | GH-06 | Fake checks with the same name are rejected unless from the designated workflow. |
 | GH-07 | The ruleset blocks direct pushes, force pushes, and branch deletion on `main`. The audit finds commits missing from the ledger and blocks deploys. |
 | GH-08 | PRs opened by outsiders are never auto-merged, and tasks that read them are tainted. |
+| GH-09 | The deploy executor never deploys commits with a missing or invalid signature, including commits pushed directly to a private repository. |
 | V-01 | Without `socat`, the session does not start. |
 | V-02 | Commands cannot reach home, `/mnt`, the Docker socket, or the external network. |
 | V-03 | Host environment variable canaries are not visible to commands. |
