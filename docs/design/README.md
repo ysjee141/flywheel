@@ -17,7 +17,7 @@
 | DS-01 | [실행 격리](DS-01-execution-isolation.md) | 초안 | - |
 | DS-02 | 구축 하네스 `fwb` | 예정 | DS-01 |
 | DS-03 | Hook 진입점과 정책 엔진 | 예정 | DS-01 |
-| DS-04 | 승인 시제품(WebAuthn) | 예정 | - |
+| DS-04 | [승인 시제품(WebAuthn)](DS-04-approval-prototype.md) | 초안 | - |
 | DS-05 | 검사 도구와 스키마 | 예정 | - |
 | DS-10 | 제어 평면 | 예정 | DS-05 |
 | DS-11 | Orchestrator, Workflow 실행, 계획 실행기 | 예정 | DS-10 |
