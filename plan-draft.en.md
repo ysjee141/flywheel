@@ -447,7 +447,7 @@ This puts even the Claude process inside the sandbox. The subscription login can
 
 #### 5.6.1 Gate Common to All Repositories
 
-1. Agents and `fw-core` have no GitHub write credentials. A separate OS user `fw-publish` (Executor) holds a fine-grained token issued per repository. Each token is limited to one repository, has an expiry, and has no Workflows or Administration permission. The Maker's account uses two-factor authentication.
+1. Agents and `fw-core` have no GitHub write credentials. A separate OS user `fw-publish` (Executor) holds a repository-scoped access token (GitHub fine-grained personal access token) issued per repository. Each token is limited to one repository, has an expiry, and has no Workflows or Administration permission. The Maker's account uses two-factor authentication.
 2. Executor gate checks:
    - The task is inside an approved plan; for R2+, the design (ADR) is approved.
    - The approved head SHA and base SHA are still the same. If the base changed, verify again.

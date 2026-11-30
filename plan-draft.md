@@ -447,7 +447,7 @@ Claude Code 2.1.331에서 직접 시험했다(부록 E.2). 공식 문서도 time
 
 #### 5.6.1 모든 저장소에 공통인 게이트
 
-1. 에이전트와 `fw-core`에는 GitHub 쓰기 자격증명이 없다. 저장소마다 따로 발급한 세분 토큰을 별도 OS 사용자 `fw-publish`(Executor)가 가진다. 토큰은 저장소 1개로 제한하고 만료일을 두며, Workflows와 Administration 권한이 없다. 메이커 계정은 2단계 인증을 켠다.
+1. 에이전트와 `fw-core`에는 GitHub 쓰기 자격증명이 없다. 저장소마다 따로 발급한 저장소 전용 접근 토큰(GitHub fine-grained personal access token, 이하 "저장소 전용 토큰")을 별도 OS 사용자 `fw-publish`(Executor)가 가진다. 토큰은 저장소 1개로 제한하고 만료일을 두며, Workflows와 Administration 권한이 없다. 메이커 계정은 2단계 인증을 켠다.
 2. Executor 게이트 검사:
    - 작업이 승인한 계획 안에 있고, R2 이상이면 설계(ADR)가 승인되어 있다.
    - 승인한 헤드 SHA와 기준 SHA가 지금도 같다. 기준이 바뀌면 다시 검증한다.
