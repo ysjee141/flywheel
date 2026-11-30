@@ -1110,7 +1110,7 @@ Rules:
 2. Tasks over 2× budget go into the feedback ledger (§9.7).
 3. Weekly metrics: tokens per merged task (KPI-08), retry rate, review token share, context size at task start, usage share per model, automatic compaction count, exploration tokens in analysis tasks (with vs. without the map).
 4. Schedule heavy Opus design work early in the 5-hour window. Stop new loop tasks at 80% usage (§8.9).
-5. On the Pro plan, run Dreaming once a week.
+5. On the Pro plan, run Dreaming once a week. When unused quota is about to reset, run it opportunistically to use quota that would otherwise be lost (§10.4).
 
 ## 9. Workflow Standard: Feedback Loop and HITL
 
@@ -1435,7 +1435,16 @@ stateDiagram-v2
 
 ### 10.4 Dreaming Service
 
-Dreaming is a batch job that runs while the Maker rests (for example, early every morning). It uses the transcript as ground truth to verify and organize the upper layers.
+Dreaming is an **idle-time batch** on the local PC. It uses the transcript as ground truth to verify and organize the upper layers. Dreaming is not time-sensitive: its results are only proposals that go to the approval queue, so running late is fine. The PC may be off or asleep at night, so it does not rely on a fixed time.
+
+| Run condition | Content |
+|---|---|
+| Scheduled run | Once a week by default (Pro, §8.11.6). If the PC was off at the scheduled time, catch up once at next start. Linux/WSL2 use systemd timers with `Persistent=true`; macOS uses launchd's missed-run catch-up. |
+| Opportunistic run | When the loop is idle and the 5-hour usage window is about to reset with usage left, run it. It uses quota that would otherwise be lost, so it does not compete with other work. |
+| Priority | Lowest in the task queue. Never runs at the same time as loop tasks. If a loop task arrives, stop at a batch boundary and wait for the next chance. |
+| Waking the PC | Optional. Windows Task Scheduler wake timers or macOS `pmset` schedules can be used, but are not required. |
+
+Do not move the memory store to a remote server or run Dreaming in the cloud. Moving only the store does not enable night batches, because there would still be no computer to run it and no model auth. It would also split the source of truth, add latency, send raw records off the PC, and add server cost and operations work. If Dreaming load grows with more projects, consider a "stateless remote worker" that keeps the store local and only runs the analysis remotely (Q-20).
 
 | Job | Input | Result | Approval level |
 |---|---|---|---|
@@ -1562,7 +1571,7 @@ Run one batch at a time.
 8. Rename the temporary link over current. At startup, if the link and DB disagree, recover from the DB.
 9. Keep vault versions for 30 days or the latest 14, whichever is more.
 10. In 100 forced kills at random points, every run recovered a valid vault (verified).
-11. Dreaming is the only job that runs on a schedule without a work plan, because it has no tools or network and only proposes.
+11. Dreaming is the only job that runs without a work plan, because it has no tools or network and only proposes. When it runs follows the idle-time batch rules (§10.4).
 12. Until 100 checked sessions accumulate, run it only on test data (proposed).
 
 ### 10.11 Secrets and Personal Data
@@ -2473,6 +2482,7 @@ flowchart LR
 | Q-17 | Which payment provider? | **Confirmed:** Decided in the define stage of a service with payments. For Korean customers, consider Toss Payments first. |
 | Q-18 | Switch to the Max plan (USD 100/month)? | **Confirmed:** Plan changes are not considered by default. After measuring real throughput in Phase 1, only propose a change if needed. |
 | Q-19 | Does automating personal work with a subscription fit the terms? | **Confirmed:** Check the Anthropic terms text; if unclear, ask support. Decide in Phase 0. |
+| Q-20 | Use a stateless remote worker if Dreaming load grows? | Not now. Consider it when the idle-time batch is no longer enough. The store stays local. |
 
 ## 23. Decision Record
 
