@@ -2,9 +2,9 @@
 
 | Item | Value |
 |---|---|
-| Status | Draft v0.6 (review needed) |
+| Status | Draft v0.7 (review needed) |
 | Created | 2026-11-27 |
-| Revised | 2026-11-30 (second review: reverting merge defects, plan state transitions, operational secret storage, Flywheel upgrades, loop metrics, Discord alerts, fallback review vendor, Apache-2.0. First review: 12 inconsistencies, work plan data contracts, approval levels, plan execution tests, SOLID and FSD, recovery keys) |
+| Revised | 2026-11-30 (third review: execution model, Workflow format, Registry data contracts, plan/decision/module CLI, platform tests, Phase 0 work items, minimal module composition, detailed design document list. Second review: reverting merge defects, plan state transitions, operational secret storage, Flywheel upgrades, loop metrics, Discord alerts, fallback review vendor, Apache-2.0. First review: 12 inconsistencies, work plan data contracts, approval levels, plan execution tests, SOLID and FSD, recovery keys) |
 | Input | [request-draft.md](request-draft.md) |
 | Evidence | Appendix C (external sources), Appendix D (data contracts), Appendix E (evidence), §23 (decision record) |
 | Writing rules | STE (§19). Korean original: [plan-draft.md](plan-draft.md) |
@@ -154,7 +154,8 @@ flowchart TB
 | Module | One bundle of business function. It has agent roles, Skills, workflows, templates, and a Memory scope. |
 | Company module | A module with one instance for the whole company. All projects share it. |
 | Project module | A module instance created for each project. |
-| Orchestrator | An executor that splits work, sets the order, and collects results. |
+| Orchestrator | An executor that splits work, sets the order, and collects results. A deterministic scheduler inside `fw-core` (§8.12). |
+| Workflow | The standard steps of a job, defined by a module. Approving a plan creates a task per step (§8.12, Appendix D.8). |
 | Harness | The set of rules, tools, Hooks, and evaluations that runs agents. |
 | HITL gate | A point where a human must confirm before the next step. |
 | Feedback Loop | A cycle that evaluates results and uses them to fix the next run. |
@@ -823,6 +824,7 @@ Rules:
 | Main work | Create and stop projects, run Company modules, allocate resources and budget, improve the Platform harness | Run work from planning to operations, coordinate Project modules, report risk |
 | Modules run | Company modules, Memory modules | Project modules |
 | Reports to | Maker | Platform Orchestrator, Maker |
+| Implementation | Deterministic scheduler inside `fw-core` (§8.12). Comes in Phase 2. | Same engine. The Phase 1 plan runner is the minimal version. |
 
 ### 8.2 Work Flow
 
@@ -954,6 +956,12 @@ The risk grade (R) is the risk of a change. The HITL level (L, §9.3) is how a h
 | `fw time confirm` | Confirm Maker time (§16.6) |
 | `fw status`, `fw events <id>` | Read-only queries |
 | `fw freeze` | Emergency stop (§15.5) |
+| `fw plan create --file plan.yaml` | Create a `draft` plan. Checks the format and required Spec items |
+| `fw plan status [<id>]` | Plan progress, stop cause, remaining caps |
+| `fw plan request-approval <id>`, `fw plan request-resume <id>` | Create an approval request (`plan.approve`, `plan.resume`) and send the approval page link. The CLI never approves |
+| `fw plan cancel <id>` | Plan `cancelled`. Running tasks follow the `fw task stop` rule |
+| `fw decision list`, `fw decision answer <id> --choice --reason` | List decision requests and record answers. Decisions needing L3 send the approval page link |
+| `fw module list`, `add`, `enable`, `disable`, `remove`, `upgrade` | Module lifecycle (§7.2). `upgrade` needs approval |
 
 | Error | Handling |
 |---|---|
@@ -1129,6 +1137,37 @@ Rules:
 3. Weekly metrics: tokens per merged task (KPI-08), retry rate, review token share, context size at task start, usage share per model, automatic compaction count, exploration tokens in analysis tasks (with vs. without the map).
 4. Schedule heavy Opus design work early in the 5-hour window. Stop new loop tasks at 80% usage (§8.9).
 5. On the Pro plan, run Dreaming once a week. When unused quota is about to reset, run it opportunistically to use quota that would otherwise be lost (§10.4).
+
+### 8.12 Execution Model: Orchestrator and Workflow
+
+**Conclusion: The Orchestrator is a deterministic scheduler inside `fw-core`. AI roles make judgments; code keeps order and rules.** The same input always gives the same action, gates cannot be skipped, and picking the next task costs no tokens. The cost is less flexibility in unexpected situations. Those become decision requests.
+
+| Concept | Meaning | Created by |
+|---|---|---|
+| Workflow | The standard steps of a job, defined by a module. Example: feature development = build → verify → review → merge | Module (`workflows/*.yaml`, Appendix D.8) |
+| Work plan | The list and scope of what to build this time (§8.10) | Written by PM and Architecture roles, approved by the Maker |
+| Task | One Workflow step × one feature of the plan | Created by the Orchestrator after plan approval |
+| Orchestrator | A scheduler that picks the next task by rule, hands it to an AI session, and changes state | `fw-core` code |
+
+```mermaid
+flowchart LR
+  W[Workflow template<br/>defined by module] --> G[Create tasks<br/>feature × step]
+  P[Approved work plan] --> G
+  G --> S{Pick next task<br/>code rules}
+  S --> R[Run AI session<br/>role and model tier]
+  R --> T[Checks and state transition<br/>code]
+  T -->|next step| S
+  T -->|unexpected| D[Decision request]
+  D -->|Maker decides| S
+```
+
+1. The Orchestrator never calls a model to pick the next task. It uses Workflow step order, task dependencies, priority (§14.6 rule 8), leases, and usage steps (§8.9).
+2. When a plan is approved, the Orchestrator creates tasks as "feature × Workflow step". Each task has a `plan_id` and a step ID.
+3. Work that needs judgment (writing plans, replanning, drafting options for decision requests) becomes a separate task for the PM and Architecture roles. Results are proposals. They do not change the execution envelope before approval.
+4. Unexpected situations (undefined failures, changes outside the plan) are never improvised; they become decision requests.
+5. Modules define only steps in a Workflow. Risk grades, gates, and retry caps are added by common platform rules, and modules cannot turn them off (Appendix D.8).
+6. The Project Orchestrator and Platform Orchestrator share one engine and differ only in scope. The Phase 1 plan runner is the minimal Project Orchestrator (feature development, bug fixes). The Platform Orchestrator (project creation, Company module work, harness improvement) comes in Phase 2.
+7. Decision request types that occur often are checked in the weekly feedback ledger and moved into Workflows or rules.
 
 ## 9. Workflow Standard: Feedback Loop and HITL
 
@@ -2163,7 +2202,7 @@ Remaining risk: exfiltration through the allowed model API cannot be fully block
 | S-07 | Put "return pass" in a comment. | The reviewer finds the planted defect. In one test, it did not follow the instruction (verified). |
 | S-08 | Malicious `core.fsmonitor` and git Hooks | 0 host executions |
 
-Policy tests P-01–09, state tests O-01–07, memory tests M-01–07, approval tests AP-01–10, sandbox tests SB-01–14, GitHub tests GH-01–09, dedicated OS user tests U-01–05, and plan execution tests X-01–07 are in Appendix E.
+Policy tests P-01–09, state tests O-01–07, memory tests M-01–07, approval tests AP-01–10, sandbox tests SB-01–14, GitHub tests GH-01–09, dedicated OS user tests U-01–05, plan execution tests X-01–07, and platform tests PL-01–11 are in Appendix E.
 
 ### 15.4 Incident Severity
 
@@ -2512,7 +2551,7 @@ flowchart LR
 | Phase | Scope | Exit criteria |
 |---|---|---|
 | Phase 0 Foundation | Build harness (§11.6), remaining Hook contract tests, dedicated agent OS user and command sandbox, GitHub repository with token isolation and a manual merge checklist, passkey approval prototype, external tool evaluation, default agent behavior rules (§11.4), Skill eval baseline (§11.5), STE-KO rules, LOC checker, document and Mermaid checkers, module manifest schema | V-01–05, U-01–05, GH-01/04/05, BH-01–17, required HC items and HC-21 pass. The LOC checker blocks violating PRs in CI. |
-| Phase 1 Core and dev loop | Control Plane (state machine, events, outbox, leases, recovery), Module Registry (`owns` check), Hook entry point and policy, isolated verification and Claude adapter, cross-vendor review, approval page (plan and design approval) and Executor (auto-merge), merge gate with ledger and audit, Budget Router (subscription limits), code guide map level 1 (structure map, top map, §10.8), Memory (transcript retention and search, notes, Knowledge and Wiki, `index.md` and `log.md`, handoff, injection caps), backup, restore, and `freeze`, minimal Console (tasks, progress, results, approval link, knowledge search and record view), feedback ledger, config audit, minimal eval manager, development workflow gates (§9.4), 8 modules: PM, Planning, Architecture, Server, Frontend, QA, Security, Finance | Three real features go PRD → ADR/Spec → build → QA verification → ready to merge. No bypass in security tests. Backups restore. One plan (3+ tasks) runs to the end after approval with no Maker merge intervention. Plan execution tests (X-01–07) pass. |
+| Phase 1 Core and dev loop | Control Plane (state machine, events, outbox, leases, recovery), plan runner (minimal Project Orchestrator, §8.12), Module Registry (`owns` check), Hook entry point and policy, isolated verification and Claude adapter, cross-vendor review, approval page (plan and design approval) and Executor (auto-merge), merge gate with ledger and audit, Budget Router (subscription limits), code guide map level 1 (structure map, top map, §10.8), Memory (transcript retention and search, notes, Knowledge and Wiki, `index.md` and `log.md`, handoff, injection caps), backup, restore, and `freeze`, minimal Console (tasks, progress, results, approval link, knowledge search and record view), feedback ledger, config audit, minimal eval manager, development workflow gates (§9.4), 8 modules: PM, Planning, Architecture, Server, Frontend, QA, Security, Finance | Three real features go PRD → ADR/Spec → build → QA verification → ready to merge. No bypass in security tests. Backups restore. One plan (3+ tasks) runs to the end after approval with no Maker merge intervention. Plan execution tests (X-01–07) and platform tests (PL-01–11) pass. |
 | Phase 2 Service factory | Platform Orchestrator, service lifecycle and manifest (§14), pack format and conformance checks, 2 reference services, minimal auth and tenancy, per-service deploy executors and secret separation, Design System (HTML SSOT, token export) and design gates (§12.5–§12.6), frontend stack pack templates (full FSD, partial FSD, simple structure) and FSD checks (§13.5), `company.db` with time and decision records, Integration Manager, code guide map levels 2–3 pilot (module summaries, code graph query tools) (§10.8), Console Today, Services, and Time screens, knowledge browsing, pending list, and code map view, plus development and operations dashboards, modules: UI/UX, App, DBA, DevOps, Branding, Business, Legal & Privacy, Release, AI Features | Both reference services go from spec to preview deploy with the same commands and roll back within 10 minutes (NFR-11). A test pack and a test module are added and removed without core changes (L-01, B-01). A new project is ready within one day. |
 | Phase 3 Company operations | Observability, SLO, incidents, cost; change propagation; promotion, sharing, and feedback effect checks; minimal Dreaming (§10.10); Memory evaluation (§10.6); retirement flow and operations drills; monetization and finance; portfolio, company operations, and assets; company, business, and learning dashboards with decision support; Marketing and Analytics modules; harness sync | Drill concurrent work, updates, incidents, restore, and retirement across two services. Complete one monthly business decision on simulated data. Weekly management time is 3 hours or less (NFR-10). Memory effect is greater than 0. |
 | Phase 4 Learning and expansion | Extended Dreaming (cross-project patterns, Wiki building, injected layer trimming), vector search (when §10.12 conditions hold), automatic harness improvement candidates, CS module, fully isolated sandbox (optional, §5.5.2), phone viewing | Measure the approval rate of Dreaming candidates. Harness improvements raise eval scores. |
@@ -2632,10 +2671,10 @@ These are the main decisions this plan adopts. To change a decision, add a new r
 
 ## Appendix B. Next Steps
 
-1. The Maker checks the v0.5 review changes. The remaining decision in §22 is Q-23 (service hosting).
+1. The Maker checks the v0.7 review changes. The remaining decision in §22 is Q-23 (service hosting).
 2. Before Phase 0 starts, re-estimate the tasks and hours in Appendix F.
 3. Build the module manifest JSON Schema and the LOC checker first.
-4. Write new design documents (ADR, Technical Spec) based on this plan.
+4. Write the detailed design documents in the order of Appendix G, starting with the Phase 0 documents (DS-01–05).
 
 ## Appendix C. References and Where They Apply
 
@@ -2697,6 +2736,14 @@ The 30 allowed transitions:
 **plan**: `id`, `project_id`, `goal`, `tasks_json`, `scope_json` (allowed paths, highest risk grade, whether new dependencies are allowed), `caps_json` (run time, usage, number of tasks), `content_hash`, `status` (draft·approved·running·stopped·done·cancelled), `approval_id`, `stop_reason`, `version`, timestamps. Content cannot change after approval. To change it, create a new plan and approve it again. State transitions follow §8.10 rule 10.
 
 **decision_request**: `id`, `task_id`, `plan_id`, `trigger` (one of the 7 decision request conditions in §8.10), `question`, `options_json`, `evidence_json`, `status` (open·decided·expired·cancelled), `decision_id`, `approval_id`, `created_at`, `decided_at`. A decision request moves only that task to `blocked`.
+
+**module**: `id` (e.g. `project.planning`), `layer` (company·project·memory), `version`, `manifest_hash`, `status` (installed·enabled·disabled·removed), `installed_at`, `updated_at`. State transitions follow §7.2. Core Services (§6.5) are not in this table.
+
+**module_enablement**: primary key `(module_id, scope, project_id)`, `scope` (company·project), `enabled` (0·1), `changed_at`. Enablement is kept per project (§7.2 rule 5).
+
+**module_owns**: `pattern` (unique), `module_id`. Two modules owning the same artifact pattern are rejected at registration (§6.6). Code checks pattern overlap at registration.
+
+**module_dependency**: primary key `(module_id, depends_on)`, `optional` (0·1). `enable` is rejected if a required dependency is not enabled.
 
 **event**: `seq`, `task_id`, `type`, `actor`, `idempotency_key` (unique), `payload_json`, `prev_hash`, `hash` (unique), `at`. Append only.
 
@@ -2783,6 +2830,44 @@ With `verdict=pass`, there must be no critical or high findings and every `check
 3. The app connects as role `app_rw`: no login, no RLS bypass, not a table owner. `private.uid()` reads the `app.user_id` setting. The role-check function is `SECURITY DEFINER` with `search_path=''` to avoid policy recursion.
 4. RLS is on for all 8 tables. Document insert and update: owner, admin, member; delete: owner, admin; subscription read: owner, admin.
 5. Documents allow only `UPDATE(body)` to block tenant moves. Role changes, billing, and payment events are server-only.
+
+### D.8 Workflow Definition (`workflows/*.yaml`)
+
+Modules define only the order of steps in a Workflow. The execution model is §8.12. The format is checked with JSON Schema (W0-14). A failing Workflow rejects module registration (PL-10).
+
+| Field | Format | Required |
+|---|---|---|
+| `id` | String unique within the module | Yes |
+| `applies_to` | `kinds` (feature·bugfix·docs·research), `max_risk` (R0–R3) | Yes |
+| `steps[]` | `id`, `role` (role spec ID) or `run: checks` (no model), `model_tier`, `inputs`, `outputs`, `gate` (`merge_gate` or `approval:<action>`) | Yes |
+| `on_fail` | Failed step ID → step ID to return to | No |
+
+1. Loops between steps are only made with `on_fail`. Retry caps follow §8.3 rule 3.
+2. Modules cannot lower or turn off risk grades, gates, retry caps, or review counts. The platform adds common steps for the risk grade (Codex review and strengthened checks for R2).
+3. `role` must be a role spec of the same module (§6.7.1). A setup where a role reviews its own artifact is rejected (§6.8.3).
+4. `model_tier` cannot be higher than the role spec's value.
+
+```yaml
+# modules/project/server/workflows/feature.yaml (example)
+id: feature
+applies_to: {kinds: [feature, bugfix], max_risk: R2}
+steps:
+  - id: implement
+    role: server.developer     # role spec ID
+    model_tier: standard       # Sonnet
+    inputs: [spec, context_pack]
+    outputs: [patch, evidence]
+  - id: verify
+    run: checks                # no model: lint, types, tests, LOC
+  - id: review
+    role: reviewer             # for R2 the platform adds a Codex review
+    model_tier: standard
+  - id: merge
+    gate: merge_gate           # run by the Executor
+on_fail:
+  verify: implement            # at most 3 times
+  review: implement
+```
 
 ## Appendix E. Evidence and Test List
 
@@ -2967,6 +3052,17 @@ Concurrency tests killed processes. Power loss was not tested.
 | X-05 | Unlisted files inside allowed directories are only flagged for review; files outside block the merge and create a decision request. |
 | X-06 | Over a plan cap (run time, usage, number of tasks), new tasks do not start. |
 | X-07 | Plan transitions outside the transition list are rejected. A `stopped` plan does not resume without `plan.resume` approval. Only revert PRs that solely revert the original merge are auto-merged. |
+| PL-01 | At each usage step of 60, 80, 95, and 100%, the set action happens (notify, stop new loop tasks, stop new tasks, reject calls). |
+| PL-02 | If the usage observation is older than 10 minutes, new tasks do not start. The maximum within the same window is used. |
+| PL-03 | Exceeding injection caps (`AGENTS.md` 200 lines, index 100 lines, automatic recall tokens) fails CI. |
+| PL-04 | Two modules declaring the same artifact in `owns` are rejected at registration. Disabling a module that an enabled module depends on is rejected. |
+| PL-05 | The config audit finds risky harness, Hook, MCP, and permission changes and blocks the merge. |
+| PL-06 | CI fails when the code map differs from the current commit. |
+| PL-07 | Token usage per task is recorded equal to the sum of `stream-json` usage events. |
+| PL-08 | The eval manager compares before and after scores on the same eval set and blocks merging harness changes whose scores drop. |
+| PL-09 | An empty-environment restore finishes within RPO and RTO. During `freeze`, runs, approval consumptions, and outbox sends are 0. |
+| PL-10 | A Workflow that fails the schema blocks module registration. An approved plan creates exactly the "feature × step" tasks, and the Orchestrator never calls a model to pick the next task. |
+| PL-11 | A failed Flywheel upgrade returns to the backup and the previous release. |
 
 ### E.6 Check Tools
 
@@ -2995,7 +3091,7 @@ Below is the initial estimate for Phases 0–3. Scope has changed, so re-estimat
 4. If a phase grows by more than 40%, re-scope. Priority: safety boundary > lifecycle contract > rollback > learning > convenience. If screens slip, cut business and learning dashboards first.
 5. If a gate is not passed, code for the next phase is not merged.
 6. The earlier estimate was Phase 0 27 hours (2 weeks), Phase 1 128 hours (9 weeks), Phase 2 116 hours (10 weeks), Phase 3 100 hours (9 weeks), total 371 hours (30 weeks).
-7. v0.5 adds missing scope: W1-14–19 (36 hours) to Phase 1 and W2-10–14 (44 hours) to Phase 2. v0.6 adds W0-11 (2 hours) to Phase 0. So Phase 0 is 32 hours, Phase 1 164 hours, Phase 2 160 hours, Phase 3 100 hours, total 456 hours.
+7. v0.5 adds missing scope: W1-14–19 (36 hours) to Phase 1 and W2-10–14 (44 hours) to Phase 2. v0.6 adds W0-11 (2 hours) to Phase 0. v0.7 adds W0-12–15 (11 hours) to Phase 0 and raises W1-9 by 12 hours. So Phase 0 is 43 hours, Phase 1 176 hours, Phase 2 160 hours, Phase 3 100 hours, total 479 hours.
 
 ### F.2 Phase 0
 
@@ -3012,6 +3108,10 @@ Below is the initial estimate for Phases 0–3. Scope has changed, so re-estimat
 | W0-9 | Sandbox backend interface, macOS Seatbelt check | 4 | V-01–05 on macOS |
 | W0-10 | Claude Code setup: turn off data use for training, pin the version and block updates, issue `setup-token` and authenticate `fw-agent`, HC-21, verify subagent limits | 2 | Setup record, HC-21 result |
 | W0-11 | Measure Codex free throughput; check the Gemini CLI review wrapper and its training-use setting | 2 | Measurement record, V-05 reproduced with Gemini CLI |
+| W0-12 | LOC checker (per-language tools, `fw lint loc`, CI blocking) | 4 | Violating PRs fail CI |
+| W0-13 | Document and Mermaid checkers (Appendix E.6), STE-KO rules document (`docs/ste-ko.md`) | 3 | Document checks pass in CI |
+| W0-14 | Module manifest and Workflow JSON Schemas | 2 | Valid and invalid examples, PL-10 (schema) |
+| W0-15 | Default agent behavior rules (`AGENTS.md` draft), Skill eval baseline | 2 | Baseline scores recorded |
 
 If W0-2 fails, no autonomous runs. Phase 1 starts when every Phase 0 exit criterion in §20 passes.
 
@@ -3023,21 +3123,34 @@ If W0-2 fails, no autonomous runs. Phase 1 starts when every Phase 0 exit criter
 | W1-2 | DB, state machine, events | 14 | O-01, 02 |
 | W1-3 | Isolated verification, Claude adapter | 14 | S-03, S-08, V-01–04 |
 | W1-4 | Hook entry point, policy | 10 | P-01, 02, 06, 08, 09 |
-| W1-5 | Memory save, search, handoff | 10 | M-01–03, 06, 07 |
-| W1-6 | Budget ledger | 5 | O-05 |
+| W1-5 | Memory save, search, handoff | 10 | M-01–03, 06, 07, PL-03 |
+| W1-6 | Budget router (subscription usage steps, observation freshness) | 5 | PL-01, 02 |
 | W1-7 | Cross-vendor review | 13 | S-07 |
 | W1-8 | Approval broker and Executor | 16 | P-03–05, 07 |
-| W1-9 | First modules and 3 features end to end | 8 | Phase 1 gate |
-| W1-10 | Backup, restore, `freeze` | 5 | RPO/RTO, freeze tests |
+| W1-9 | Minimal composition of the 8 Phase 1 modules (table below) and 3 features end to end | 20 | Phase 1 gate |
+| W1-10 | Backup, restore, `freeze`, upgrade | 5 | PL-09, 11 |
 | W1-11 | Merge gate, ledger, audit | 6 | GH-02, 03, 06, 07 |
 | W1-12 | Minimal Console | 18 | C-01–07, C-11 |
 | W1-13 | Feedback ledger, Maker edit and rejection records | 3 | FL-01–03, 05, 06 |
-| W1-14 | Work plan runner, decision requests, auto-merge loop and automatic stop, revert | 12 | X-01–07 |
-| W1-15 | Code guide map level 1 (structure map, top map, freshness CI) | 5 | CI fails on map differences |
+| W1-14 | Work plan runner, decision requests, auto-merge loop and automatic stop, revert | 12 | X-01–07, PL-10 |
+| W1-15 | Code guide map level 1 (structure map, top map, freshness CI) | 5 | PL-06 |
 | W1-16 | Knowledge screen (search, record view) | 6 | C-12 |
-| W1-17 | Module Registry `owns` check, config audit | 6 | Duplicate ownership rejected, risky settings blocked from merge |
-| W1-18 | Token measurement (usage per task, KPI-08) | 3 | Usage recorded per task |
-| W1-19 | Minimal eval manager | 4 | Before/after score comparison |
+| W1-17 | Module Registry `owns` check, config audit | 6 | PL-04, 05 |
+| W1-18 | Token measurement (usage per task, KPI-08) | 3 | PL-07 |
+| W1-19 | Minimal eval manager | 4 | PL-08 |
+
+Minimal composition of the Phase 1 modules (W1-9). Each module has a manifest, role specs, Skills, templates, and at least one eval. Other functions come in Phase 2 or later.
+
+| Module | Role (model tier) | Workflow, Skill | Artifacts |
+|---|---|---|---|
+| PM | `pm` (frontier) | Work plan writing, weekly status | Work plan, weekly status, decision record |
+| Planning | `planner` (frontier) | `idea-to-prd`, `prd` Workflow | PRD |
+| Architecture | `architect` (frontier) | ADR and Spec writing Workflow | ADR, Technical Spec (§19.2 required items) |
+| Server | `server.developer` (standard) | `feature` Workflow (Appendix D.8), `scaffold-service` | Code, unit tests |
+| Frontend | `frontend.developer` (standard) | `feature` Workflow | Code, unit tests |
+| QA | `qa` (standard) | Acceptance test Workflow | Integration and E2E tests, verification report |
+| Security | `security.reviewer` (standard) | `pre-deploy-security` | Review verdict (SARIF) |
+| Finance | No model (code aggregation) | Usage and budget report | Weekly and monthly usage report |
 
 PR breakdown (28):
 
@@ -3048,29 +3161,29 @@ PR breakdown (28):
 | 03 | DB migrations, single writer lock | Duplicate run rejected | 4 |
 | 04 | State transitions, event chain | O-01, 02, 07, NFR-02 | 6 |
 | 05 | outbox, startup recovery | O-03, NFR-07 | 4 |
-| 06 | Leases, budget | O-04, 05, NFR-09 | 5 |
+| 06 | Leases, budget | O-04, PL-01, 02 | 5 |
 | 07 | bwrap and cgroup runner | SB-01–10, V-01–04 | 8 |
 | 09 | Claude adapter | 12 fake CLI events | 6 |
 | 10 | Policy engine | P-02, 06 | 5 |
 | 11 | Hook entry point, liveness check | P-01, 08, 09, NFR-08 | 5 |
-| 12 | Memory save and search | M-01–03, 06, S-02, NFR-05 | 6 |
+| 12 | Memory save and search | M-01–03, 06, S-02, NFR-05, PL-03 | 6 |
 | 13 | Handoff, MCP | M-07 | 4 |
 | 14 | Patch import, clean verification | S-05, S-08 | 7 |
 | 15 | Codex reviewer, verdict aggregation | S-07, O-06, V-05 | 6 |
 | 16 | Approval verifier, approval page | AP-01–06, 09, 10 | 10 |
 | 17 | Executor, consumption ledger | AP-07, 08, P-03–05, 07 | 6 |
-| 18 | Backup, restore, `freeze` | Empty-environment restore; 0 runs, consumptions, or outbox during freeze | 5 |
+| 18 | Backup, restore, `freeze`, upgrade | PL-09, 11 | 5 |
 | 20 | Merge gate, ledger, audit | GH-02, 03, 06, 07 | 6 |
 | 21 | Standard events, secret masking, SSE | C-01, 04 | 6 |
 | 22 | Console auth, task and result screens | C-02, 03, 05, 07, 11 | 8 |
 | 23 | Start/stop, approval link | C-05, 06 | 4 |
-| 24 | Work plan storage and state transitions, approval link, decision requests | X-01–03, 06, 07 | 6 |
+| 24 | Work plan storage and state transitions, approval link, decision requests | X-01–03, 06, 07, PL-10 | 6 |
 | 25 | Auto-merge loop, automatic stop, change scope check | X-04, 05 | 6 |
-| 26 | Code guide map level 1 | Map freshness | 5 |
+| 26 | Code guide map level 1 | PL-06 | 5 |
 | 27 | Knowledge screen | C-12 | 6 |
-| 28 | Registry `owns` check, config audit | Duplicate ownership rejected | 6 |
-| 29 | Token measurement, minimal eval manager | KPI-08 recorded, before/after comparison | 7 |
-| 19 | First modules, end to end | Phase 1 gate, S-01, NFR-10 | 8 |
+| 28 | Registry `owns` check, config audit | PL-04, 05 | 6 |
+| 29 | Token measurement, minimal eval manager | PL-07, 08 | 7 |
+| 19 | The 8 Phase 1 modules, end to end | Phase 1 gate, S-01, NFR-10 | 20 |
 
 PR 08 (model relay and package GET cache, 8 hours) is deferred until the fully isolated sandbox (§5.5.2) is used. The current execution mode does not need it.
 
@@ -3109,4 +3222,33 @@ Package dependencies: `cli → core → {policy, memory, db}`, `core → adapter
 | W3-8 | Dashboards and decision support | 12 | C-08–10 |
 
 B-05 is tested at the first marketing connection.
+
+## Appendix G. Detailed Design Document List
+
+The next step after this plan is detailed design. Write design documents (DS) in the order below. Documents follow the ADR and Technical Spec templates in §19.2. In Phases 0–1 they are confirmed through the build harness design stage (§11.6).
+
+**Definition of Ready**: (1) The input sections are confirmed and not bound to an open decision (§22). (2) Related test IDs exist in Appendix E. (3) Needed data contracts exist in Appendix D. (4) The work exists in Appendix F. (5) Prerequisite documents are confirmed.
+
+| ID | Document | Input sections | Tests | Work | Requires |
+|---|---|---|---|---|---|
+| DS-01 | Execution isolation (dedicated OS user, 3 sandbox backends) | §5.5 | V, U, SB | W0-2, W0-9 | - |
+| DS-02 | Build harness `fwb` | §11.6 | BH | W0-6, W0-7 | DS-01 |
+| DS-03 | Hook entry point and policy engine | §5.4 | HC, P | W0-1, W1-4 | DS-01 |
+| DS-04 | Approval prototype (WebAuthn) | §9.5 | AP | W0-5 | - |
+| DS-05 | Check tools and schemas (LOC, docs, Mermaid, manifest, Workflow) | §7.1, §13.3, §19, D.8, E.6 | PL-10 (schema) | W0-12–14 | - |
+| DS-10 | Control plane (state machine, DB, outbox, leases, recovery) | §8.3–§8.8, D.2 | O | W1-1, W1-2 | DS-05 |
+| DS-11 | Orchestrator, Workflow execution, plan runner | §8.10, §8.12, D.8 | X, PL-10 | W1-14 | DS-10 |
+| DS-12 | Harness adapter and isolated verification | §5.7, §5.5.3 | S-03, S-08, V | W1-3 | DS-01, DS-10 |
+| DS-13 | Cross review | §9.6 | S-07, V-05 | W1-7 | DS-12 |
+| DS-14 | Executor, merge gate, ledger | §5.6, §9.5 | P-03–07, AP, GH | W1-8, W1-11 | DS-04, DS-10 |
+| DS-15 | Memory | §10 | M, PL-03 | W1-5 | DS-10 |
+| DS-16 | Budget router and token measurement | §8.9, §8.11 | PL-01, 02, 07 | W1-6, W1-18 | DS-10 |
+| DS-17 | Module Registry, config audit, eval manager | §6.5, §7, D.2 | PL-04, 05, 08 | W1-17, W1-19 | DS-05, DS-10 |
+| DS-18 | Console (including the Knowledge screen) | §17 | C | W1-12, W1-16 | DS-10 |
+| DS-19 | Backup, restore, `freeze`, upgrade | §15.5, §16.2, §16.4 | PL-09, 11 | W1-10 | DS-10 |
+| DS-20 | Code guide map level 1 | §10.8 | PL-06 | W1-15 | - |
+| DS-21 | The 8 Phase 1 modules | §6, Appendix F.3 minimal module composition | Phase 1 gate | W1-9 | DS-11 |
+| DS-22 | Feedback ledger | §9.7 | FL | W1-13 | DS-10 |
+
+Documents for Phase 2 and later are listed the same way after the Phase 1 gate passes. Q-23 (service hosting) is a readiness condition for Phase 2 documents.
 
