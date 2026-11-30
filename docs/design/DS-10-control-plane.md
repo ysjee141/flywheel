@@ -1,0 +1,350 @@
+# DS-10 제어 평면
+
+| 항목 | 값 |
+|---|---|
+| 상태 | 초안 |
+| 입력 | 계획서 §5.1, §5.2, §5.4.6, §5.5.5, §8.3~§8.8, §9.5.1~§9.5.4, §15.5, 부록 D 머리말, D.1, D.2, E.4 |
+| 관련 결정 | D-01, D-13 |
+| 작업 | W1-1(모노레포, CI, 스키마), W1-2(DB, 상태 머신, 이벤트), PR 01~06 |
+| 시험 | O-01~07, NFR-02, NFR-07, 부록 E.6 DDL·동시성 검사기 |
+| 선행 문서 | DS-05(스키마, 검사기) |
+| 후속 문서 | DS-11~19, DS-22 (모두 이 문서의 DB, 소켓, 이벤트를 쓴다) |
+
+`§`는 계획서([plan-draft.md](../../plan-draft.md))의 절이다. 이 문서 안의 절은 "본문 N절"로 쓴다.
+
+## 1. 결론
+
+제어 평면은 메이커 사용자로 도는 단일 프로세스 `fw-core`다. 작업 상태, 이벤트, 외부 작업 대기열(outbox), 임대, 승인 요청의 정본은 SQLite `state.db` 하나다. 쓰기 프로세스는 `fw-core` 하나뿐이다(D-01).
+
+1. 모든 상태 전이는 한 트랜잭션에서 세 가지를 한다: 조건부 `UPDATE`, 이벤트 추가, 필요하면 outbox 추가(§8.3 규칙 7).
+2. 허용 전이 30개는 `task_transition` 표와 트리거가 강제한다. 트리거는 코드 실수를 막는 장치이며 공격 경계가 아니다(§8.3 규칙 8).
+3. 외부와의 통로는 소켓 3개다: `control.sock`(메이커 CLI·Console), `agent.sock`(Hook·Memory MCP, 작업별), `proxy.sock`(완전 격리 모드용, Phase 1에서는 만들지 않음).
+4. HITL Gateway는 `fw-core` 안의 모듈이다. 승인 제안을 검사하고, 승인 파일을 쓰고, 피로 제한을 센다.
+
+## 2. 맥락
+
+- 사용자 1명, 쓰기 프로세스 1개라 SQLite가 충분하다. 대가는 PC 장애 중 작업이 멈추는 것이다(D-01).
+- `REPLACE` 문으로 원장, 승인, 오염 표시를 우회한 사례 5건을 재현했다(§8.3 규칙 9). 그래서 `INSERT OR REPLACE`, `UPDATE OR REPLACE`를 코드 검사로 금지한다.
+- 50개 동시 임대 요청 중 1건만 성공, 100개 동시 예산 예약 중 상한 10건만 성공을 확인했다(부록 E.4). 이 설계는 그 SQL 형태를 그대로 쓴다.
+
+## 3. 범위
+
+| 범위 안 | 범위 밖 (담당 문서) |
+|---|---|
+| `fw-core` 프로세스, 서비스 등록, 단일 쓰기 잠금 | 계획 실행과 작업 선택 (DS-11) |
+| `state.db` 연결 규칙, 마이그레이션, 표 소유권 | 각 기능 표의 세부 (아래 표 소유권 참조) |
+| `task`, `task_transition`, `task_dependency`, `event`, `outbox`, `lease`, `fence_counter`, `approval`, `credential`, `idempotency` | 하네스 실행과 패치 가져오기 (DS-12) |
+| 상태 전이 함수, 멱등 키, 오류 코드 | Executor와 소비 원장 (DS-14) |
+| 소켓 3개의 형식과 인증 | 백업과 `freeze` 동작 (DS-19) |
+| 시작 시 복구 순서 | |
+| HITL Gateway: 승인 제안 검사, 승인 파일, 피로 제한 | |
+| `fw task`, `fw run`, `fw status`, `fw events` 명령 | |
+
+### 3.1 표 소유권
+
+| 표 | 주인 문서 |
+|---|---|
+| `task`, `task_transition`, `task_dependency`, `event`, `outbox`, `lease`, `fence_counter`, `approval`, `credential`, `idempotency` | DS-10 |
+| `plan`, `decision_request` | DS-11 |
+| `review` | DS-13 |
+| `memory`, `memory_evidence`, `vault_version` | DS-15 |
+| `budget_entry`, `usage_observation` | DS-16 |
+| `module`, `module_enablement`, `module_owns`, `module_dependency` | DS-17 |
+| `feedback` | DS-22 |
+
+모든 표의 마이그레이션은 `packages/db` 한 곳에 둔다. 주인 문서는 내용을 정하고, DS-10은 적용 순서와 규칙을 정한다.
+
+## 4. 구조
+
+```mermaid
+flowchart TB
+  subgraph MK["메이커 사용자"]
+    CLI[fw CLI] -->|control.sock| CORE
+    CON[Console] -->|control.sock| CORE
+    subgraph CORE["fw-core (단일 프로세스)"]
+      API[소켓 서버] --> SVC[서비스 계층<br/>전이·Gateway·임대]
+      SVC --> REPO[저장소 계층<br/>SQL]
+      OB[outbox 작업자] --> REPO
+    end
+    REPO --> DB[(state.db<br/>WAL)]
+  end
+  HK[Hook·Memory MCP<br/>fw-agent] -->|agent.sock 작업별| API
+  OB -->|control.sock| EXE[Executor<br/>fw-publish]
+  OB --> DC[Discord webhook]
+```
+
+### 4.1 계층 (Clean Architecture, §13.1)
+
+| 계층 | 패키지 | 내용 |
+|---|---|---|
+| 도메인 | `packages/core/src/domain` | 상태, 전이 규칙, 위험 등급 규칙, 오류 코드. 외부 의존 없음 |
+| 유스케이스 | `packages/core/src/usecases` | `createTask`, `transition`, `acquireLease`, `proposeApproval`… |
+| 어댑터 | `packages/core/src/adapters` | 소켓 서버, SQLite 저장소, Discord, 시계 |
+| 프레임워크 | `apps/cli`, `packages/db` | CLI, 마이그레이션 |
+
+## 5. 결정과 대안
+
+### 5.1 프로세스와 단일 쓰기
+
+- `fw-core`는 systemd 사용자 서비스(Linux·WSL2) 또는 LaunchAgent(macOS)다. 메이커 사용자로 돈다.
+- 시작 때 `$FW_DATA/core.lock`에 `flock(LOCK_EX|LOCK_NB)`을 건다. 실패하면 종료 코드 4로 끝난다(PR 03 "중복 실행 거부").
+- CLI는 DB를 직접 열지 않는다. 모든 쓰기는 `control.sock`으로 `fw-core`에 요청한다. 읽기 전용 조회도 소켓을 쓴다. Console도 같다(§17.1 규칙 1).
+
+| 대안 | 채택하지 않은 이유 |
+|---|---|
+| CLI가 DB를 직접 쓰기 | 쓰기 프로세스가 여럿이 되고 단일 쓰기 전제가 깨진다 |
+| Postgres | 1인·1 PC에 운영 부담이 크다(D-01). 쓰기 머신이 둘이 되면 다시 검토 |
+
+### 5.2 연결 규칙
+
+모든 연결에서 다음을 설정하고 확인한다(부록 D 머리말, §8.3 규칙 9).
+
+```sql
+PRAGMA journal_mode = WAL;
+PRAGMA foreign_keys = ON;      -- 설정 뒤 다시 읽어 1인지 확인
+PRAGMA busy_timeout = 5000;
+PRAGMA synchronous = FULL;
+```
+
+- 모든 표는 `STRICT`다. SQLite 3.45 이상(Node 내장 `node:sqlite` 사용, 부록 E.1 3.53.4 확인).
+- 코드 검사(DS-05 확장): `INSERT OR REPLACE`, `UPDATE OR REPLACE`, `REPLACE INTO` 금지. `ON CONFLICT ... DO UPDATE`는 허용 목록 표에서만.
+
+### 5.3 상태 전이
+
+```ts
+transition(taskId, { from, to, version, actor, idempotencyKey, payload, outbox? })
+```
+
+1. 멱등 키를 `idempotency` 표에서 찾는다. 같은 키·같은 내용이면 첫 결과를 돌려준다. 같은 키·다른 내용이면 `FW-E-CONFLICT`(§8.3 규칙 11).
+2. `BEGIN IMMEDIATE`.
+3. `UPDATE task SET state=:to, version=version+1, … WHERE id=:id AND version=:version AND state=:from`. 변경 행이 0이면 롤백하고 `FW-E-CONFLICT`(종료 코드 4).
+4. 이벤트를 추가한다(본문 5.4절).
+5. 외부 작업이 있으면 outbox 행을 추가한다.
+6. 멱등 키와 결과를 기록하고 `COMMIT`.
+
+트리거:
+
+```sql
+CREATE TRIGGER task_state_guard BEFORE UPDATE OF state ON task
+WHEN NOT EXISTS (SELECT 1 FROM task_transition WHERE from_state = OLD.state AND to_state = NEW.state)
+  AND NOT (OLD.state = 'blocked' AND NEW.state = OLD.resume_state)
+BEGIN SELECT RAISE(ABORT, 'FW-E-TRANSITION'); END;
+
+CREATE TRIGGER task_risk_guard BEFORE UPDATE OF risk ON task
+WHEN NEW.risk < OLD.risk BEGIN SELECT RAISE(ABORT, 'FW-E-RISK-LOWER'); END;
+
+CREATE TRIGGER task_taint_guard BEFORE UPDATE OF tainted ON task
+WHEN OLD.tainted = 1 AND NEW.tainted = 0 BEGIN SELECT RAISE(ABORT, 'FW-E-TAINT'); END;
+```
+
+- `risk`는 `'R0'~'R3'` 문자열이라 사전 순 비교가 등급 순과 같다.
+- `blocked → resume_state`는 표 대신 트리거 조건으로 허용한다(부록 D.2 "blocked → resume_state 또는 cancelled").
+- 오염 전파: 자식 작업 삽입 트리거가 부모의 `tainted`를 복사한다. 부모가 나중에 오염되면 재귀 CTE로 모든 후손을 갱신한다(§5.5.4 규칙 2).
+- 삽입은 `draft`로만 한다(부록 D.2). 삽입 트리거가 확인한다.
+
+### 5.4 이벤트와 해시 사슬
+
+```text
+hash = SHA256(prev_hash || canonical_json(type, actor, task_id, payload, at))
+```
+
+- `canonical_json`은 DS-04의 `canonicalize`다.
+- `event` 표는 추가만 한다. `UPDATE`, `DELETE` 트리거가 거부한다.
+- 매일 0시(Asia/Seoul) 마지막 해시를 Discord 기록 채널과 백업 대상(DS-19)에 함께 보낸다. DB 주인의 위조를 사후에 찾기 위해서다(§8.3 규칙 13, R-20).
+- 이벤트에는 개인정보를 넣지 않는다. 산출물 ID만 넣는다(§10.11 규칙 5).
+
+### 5.5 outbox
+
+| 필드 | 설명 |
+|---|---|
+| `kind` | `executor.merge`, `executor.deploy`, `notify.discord`, `github.pr.open`… |
+| `status` | pending → sending → sent, 또는 dead |
+| `attempts`, `next_at` | 재시도. `FW-E-RATE`는 1, 2, 4, 8분 ±20%(§8.6) |
+| `idempotency_key` | 고유. 받는 쪽에 함께 보낸다 |
+
+- 작업자는 `UPDATE outbox SET status='sending' WHERE id=? AND status='pending'`으로 한 건씩 가져간다. 최소 1회 실행이고, 중복은 받는 쪽의 멱등 키가 막는다(§8.3 규칙 12, O-03).
+- 5회 실패하면 `dead`다. `dead`는 하루 요약과 즉시 알림(실행 관련 종류만)에 올린다.
+- `fw freeze` 중에는 작업자가 멈춘다(§15.5).
+
+### 5.6 임대와 펜싱
+
+부록 E.4에서 확인한 두 문장 방식을 쓴다(§8.7).
+
+```sql
+-- BEGIN IMMEDIATE 안에서
+UPDATE fence_counter SET value = value + 1
+ WHERE resource = :r
+   AND NOT EXISTS (SELECT 1 FROM lease WHERE resource = :r AND expires_at > :now);
+-- 변경 행 0 → 실패
+INSERT INTO lease(resource, task_id, fence, expires_at)
+VALUES (:r, :task, (SELECT value FROM fence_counter WHERE resource = :r), :now + 60000)
+ON CONFLICT(resource) DO UPDATE SET task_id = excluded.task_id, fence = excluded.fence, expires_at = excluded.expires_at
+ WHERE lease.expires_at <= :now;
+```
+
+- 임대는 60초, 20초마다 갱신한다. 여러 임대는 키 순서로 잡는다.
+- 펜싱 토큰을 받는 쪽(Executor, 작업별 DB 등)은 마지막으로 본 값보다 작으면 거부한다(O-04).
+- 해제는 행 삭제다. `fence_counter`는 지우지 않는다.
+
+### 5.7 시작 시 복구 (§8.8)
+
+1. `PRAGMA quick_check`, 이벤트 사슬 검증. 실패하면 읽기 전용으로 시작하고 즉시 알림.
+2. 볼트 링크를 DB에 맞춘다(DS-15 함수 호출).
+3. 자식 프로세스가 없는 `running` 작업을 `ready`로 되돌리고 시도 횟수를 올린다. PID 재사용은 시작 시각 비교로 거른다. `verifying`·`reviewing`은 같은 상태에서 새 실행 ID로 다시 시작한다. 남은 cgroup 범위를 먼저 정리한다.
+4. 만료된 승인과 임대를 정리한다.
+5. outbox를 재개한다.
+6. `merging` 작업의 원격 상태를 Executor에 묻는다.
+
+### 5.8 소켓
+
+| 소켓 | 위치 | 권한 | 인증 | 메서드 |
+|---|---|---|---|---|
+| `control.sock` | `$FW_DATA/run/control.sock` | 디렉터리 0700, 파일 0600(메이커) | 파일 권한. `SO_PEERCRED`로 UID 확인(가능한 호스트) | 모든 CLI 명령, Console 조회 |
+| `agent.sock` | `$FW_RUN/tasks/<id>/agent.sock` | 메이커:`fw-sock` 0660 | 작업 토큰(256비트, DB에는 해시) | `hook.event`, `memory.search`(≤10), `memory.propose`, `checkpoint.put`, `artifact.put`(≤50MiB), `approval.propose` |
+
+- 메시지는 4바이트 길이 접두 JSON, 최대 1MiB(§5.4.6 규칙 2).
+- `agent.sock` 제한: `hook.event` 200/s, 그 외 메서드 각 10/s, 작업당 제안 20건, 연결 8개, 유휴 30초(§5.4.6 규칙 4).
+- `agent.sock` 응답에는 다른 작업, 경로, 정책 원문을 넣지 않는다(§5.4.6 규칙 5).
+- `artifact.put`은 내용을 소켓으로 받지 않는다. 출력 폴더의 일반 파일을 `O_NOFOLLOW`로 읽고 해시를 다시 계산한다(§5.4.6 규칙 6).
+- 작업이 끝나면 소켓 파일을 지우고 작업 토큰을 폐기한다.
+
+### 5.9 HITL Gateway
+
+1. `approval.propose`를 받으면 스키마(DS-05 `approval-payload`), 허용 목록, 위험 등급을 검사한다(§9.5.1 규칙 2).
+2. 산출물 해시와 커밋은 Gateway가 직접 계산한다. 에이전트가 보낸 해시를 쓰지 않는다.
+3. 피로 제한을 센다: 하루 10건, 작업당 하루 2건. L2 같은 종류 묶음과 작업 계획은 1건이다(§9.5.4). 넘으면 다음 날로 미루고 낮은 우선순위부터 묶는다.
+4. 페이로드를 정규화해 `payload_hash`를 계산하고, 128비트 nonce를 만들고, `approval` 행(`pending`)을 넣는다.
+5. `$FW_RUN/approvals/<id>/payload.json`을 쓴다(DS-04 본문 4.1절). 화면 자료(대상, 차이 요약, 비용, 되돌리는 방법)는 Gateway가 만든다. 에이전트 설명은 별도 필드다.
+6. outbox에 `notify.discord`(승인 ID와 링크만)를 넣는다.
+7. 승인 페이지가 `assertion.json` 또는 `denial.json`을 쓰면, 파일 감시로 읽어 `approval`의 표시 상태를 `approved`·`denied`로 맞춘다. 효력 판정은 Executor가 한다(DS-14).
+8. 만료가 지나면 `expired`로 바꾸고 작업을 `blocked(resume_state=awaiting_approval)`로 보낸다(§9.5.2 규칙 4).
+
+## 6. 데이터 모델
+
+부록 D.2를 따른다. 이 문서가 더하는 것:
+
+| 표 | 필드 | 설명 |
+|---|---|---|
+| `task_transition` | `from_state`, `to_state` 기본 키 | 30개 허용 전이 중 `blocked` 재개를 뺀 26개 행 |
+| `idempotency` | `key`(기본 키), `request_sha256`, `response_json`, `created_at` | 30일 보존 뒤 삭제 |
+| `task` | `run_id`, `pid`, `pid_started_at` 추가 | 복구 때 PID 재사용 판별 |
+| `schema_migrations` | `version`, `applied_at`, `sha256` | 마이그레이션 기록 |
+
+마이그레이션 규칙:
+
+- 번호 순 SQL 파일(`packages/db/migrations/0001_init.sql` …). 적용 전 백업을 만든다(DS-19).
+- 이미 적용된 파일의 해시가 바뀌면 시작을 거부한다.
+- 되돌리기 SQL은 두지 않는다. 확장 → 이전 → 축소 순서로 바꾸고, 실패하면 백업으로 복원한다(§6.7.4 `safe-db-migration`과 같은 원칙).
+
+## 7. 인터페이스 시그니처
+
+```ts
+// packages/core/src/usecases/tasks.ts
+export function createTask(spec: TaskSpec, actor: Actor, key: string): Result<TaskId>;
+export function transition(id: TaskId, req: TransitionRequest): Result<TaskView>;
+export function cancelTask(id: TaskId, actor: Actor, key: string): Result<TaskView>; // merging이면 원격 확인 먼저
+
+// packages/core/src/usecases/leases.ts
+export function acquireLeases(task: TaskId, resources: string[]): Result<Lease[]>;   // 키 순서로
+export function renewLeases(task: TaskId): Result<void>;
+export function releaseLeases(task: TaskId): void;
+
+// packages/core/src/usecases/gateway.ts
+export function proposeApproval(task: TaskId, proposal: ApprovalProposal): Result<ApprovalId>;
+export function syncApprovalFiles(id: ApprovalId): Result<ApprovalView>;
+
+// packages/core/src/adapters/socket/protocol.ts
+export interface Request { id: string; method: string; params: object; idempotency_key?: string; task_token?: string }
+export type Response = { id: string; ok: true; value: unknown } | { id: string; ok: false; code: FwErrorCode; retryable: boolean; message: string; next: string };
+```
+
+오류 코드는 §8.6을 따르고 다음을 더한다: `FW-E-TRANSITION`, `FW-E-RISK-LOWER`, `FW-E-TAINT`, `FW-E-FATIGUE`(피로 제한으로 미룸), `FW-E-READONLY`(복구 실패로 읽기 전용).
+
+명령(§8.6): `fw task create|ready|resume|cancel|stop`, `fw run`, `fw status`, `fw events`, `fw freeze`. 계획·결정·모듈 명령은 DS-11, DS-17이 정한다.
+
+## 8. 오류 처리
+
+| 상황 | 동작 |
+|---|---|
+| `SQLITE_BUSY` | `busy_timeout` 뒤 재시도 3회, 그래도 실패면 `FW-E-CONFLICT` |
+| 트리거 거부 | 롤백, 해당 오류 코드. 코드 버그로 보고 이벤트에 기록 |
+| `quick_check` 실패 | 읽기 전용 시작, 즉시 알림, DB 손상 런북(§16.3) |
+| 소켓 메시지 1MiB 초과 | 연결 종료 |
+| 작업 토큰 불일치 | 거부, 이벤트 `agent.auth_failed`, 같은 작업에서 3회면 작업 `blocked` |
+| outbox 5회 실패 | `dead`, 알림 |
+
+## 9. 보안 고려
+
+1. `state.db`의 주인은 메이커 사용자다. 같은 사용자의 프로그램은 DB를 바꿀 수 있다. 그래서 승인 효력과 병합 판단은 Executor가 서명과 자기 원장으로 한다(§9.5.2 규칙 1).
+2. 트리거는 실수를 막는다. 공격을 막지 못한다(§8.3 규칙 8). 사후 탐지는 외부로 보낸 일일 해시다.
+3. `agent.sock`에는 상태 전이, 승인 결정, 위험 등급 변경 메서드가 없다. 에이전트는 제안만 한다.
+4. 작업 토큰은 그 작업의 권한만 준다. 작업이 끝나면 폐기한다.
+
+## 10. 시험 사례
+
+| ID | 입력 | 기대 결과 |
+|---|---|---|
+| O-01 | 110개 상태 쌍 전부 전이 시도 | 허용 30개만 성공, 나머지 `FW-E-TRANSITION` |
+| O-02 | 각 전이 직전·직후에 프로세스 SIGKILL | 재시작 뒤 상태와 이벤트가 일치 |
+| O-03 | 같은 outbox 행을 두 작업자가 처리 | PR 1개(받는 쪽 멱등 키) |
+| O-04 | 만료 뒤 새 임대 획득, 이전 펜싱 토큰으로 쓰기 | 거부 |
+| O-05 | (API 모드) 동시 예약 100건, 상한 10 | DS-16에서 시험. 구독 모드에서는 PL-01·02 |
+| O-06 | 기준 브랜치 변경 | 이전 CI·리뷰 무효, `verifying`으로 (DS-11·13과 함께) |
+| O-07 | `REPLACE` 문으로 이벤트, 승인, 예산, 오염 변경 시도 | 코드 검사 실패. 직접 실행해도 트리거 거부 |
+| NFR-02 | 강제 종료 100회 | 완료된 전이 손실 0 |
+| NFR-07 | 같은 멱등 키로 명령 2회, 같은 키·다른 내용 | 첫 결과 반환, `FW-E-CONFLICT` |
+| 추가-1 | `fw-core` 두 번 실행 | 두 번째 종료 코드 4 |
+| 추가-2 | 위험 등급 R2 → R1, 오염 1 → 0 | 트리거 거부 |
+| 추가-3 | 하루 11번째 승인 제안 | `FW-E-FATIGUE`, 다음 날로 |
+| 추가-4 | 다른 작업의 토큰으로 `agent.sock` 접속 | 거부 |
+
+## 11. 변경 범위
+
+| 경로 | 역할 |
+|---|---|
+| `pnpm-workspace.yaml`, 루트 `package.json`, `tsconfig.base.json` | 모노레포(W1-1) |
+| `packages/db/migrations/*.sql`, `packages/db/src/{migrate,connect}.ts` | 마이그레이션, 연결 규칙 |
+| `packages/core/src/domain/**` | 상태, 전이, 오류 코드 |
+| `packages/core/src/usecases/{tasks,leases,gateway,recovery,events}.ts` | 유스케이스 |
+| `packages/core/src/adapters/{sqlite,socket,discord,clock}/**` | 어댑터 |
+| `packages/core/src/outbox/worker.ts` | outbox 작업자 |
+| `apps/cli/src/**` | `fw` CLI |
+| `apps/core/src/main.ts` | `fw-core` 진입점 |
+| `tools/install/fw-core.service`, `com.flywheel.core.plist` | 서비스 정의 |
+| `tools/checks/sql/no-replace.ts` | 코드 검사(DS-05 확장) |
+| `packages/core/test/**`, `tools/verify/ddl/**`, `tools/verify/concurrency/**` | 본문 10절 |
+
+**허용 디렉터리:** 루트 설정 파일, `packages/db/`, `packages/core/`, `apps/cli/`, `apps/core/`, `tools/install/`, `tools/checks/sql/`, `tools/verify/ddl/`, `tools/verify/concurrency/`.
+
+## 12. 단계별 검증
+
+| 단계 | 검증 |
+|---|---|
+| 1. 모노레포, CI, 스키마 생성 형식(PR 01·02) | → 검증: 새 clone에서 설치·시험·빌드 통과 |
+| 2. 마이그레이션, 연결 규칙, 단일 쓰기 잠금(PR 03) | → 검증: 추가-1, `foreign_keys` 확인 시험 |
+| 3. 전이, 트리거, 이벤트 사슬(PR 04) | → 검증: O-01, O-02, O-07, NFR-02, 추가-2 |
+| 4. outbox, 복구(PR 05) | → 검증: O-03, NFR-07 |
+| 5. 임대(PR 06) | → 검증: O-04, 부록 E.4의 50개 동시 임대 1건 성공 |
+| 6. 소켓과 작업 토큰 | → 검증: 추가-4, 메시지 크기·속도 제한 |
+| 7. Gateway | → 검증: 추가-3, 승인 파일이 DS-04 형식과 맞음 |
+
+## 13. 하지 말 것
+
+1. `fw-core` 밖에서 `state.db`에 쓰지 않는다. 시험 도구도 소켓을 쓴다(DDL 검사기 제외).
+2. `REPLACE` 계열 문을 쓰지 않는다.
+3. 에이전트가 보낸 해시, 위험 등급, 오염 값을 믿지 않는다.
+4. 이벤트를 고치거나 지우지 않는다.
+5. 승인 상태(`approved`)를 실행 근거로 쓰지 않는다. 실행 근거는 Executor의 서명 검증이다.
+
+## 14. 결과
+
+- **얻는 것:** 상태와 이벤트가 한 곳에서 일관되게 바뀐다. 강제 종료와 재시도에도 부작용이 한 번만 일어난다.
+- **대가:** 단일 PC, 단일 프로세스라 PC 장애 중에는 멈춘다. 모든 기능이 `fw-core`를 거쳐 결합이 생긴다.
+- **다시 검토할 조건:** 쓰기 머신이 둘이 될 때, 복원 시간이 목표(2시간)를 넘을 때(D-01).
+
+## 15. 열린 질문
+
+| ID | 질문 | 확인 방법 | 작업 |
+|---|---|---|---|
+| OQ-01 | macOS에서 Unix 소켓의 상대 UID 확인(`LOCAL_PEERCRED`)을 Node에서 쓸 수 있는가? | 실측. 안 되면 파일 권한만 쓴다 | W1-2 |
+| OQ-02 | Node 내장 `node:sqlite`의 트리거·`STRICT`·FTS5 지원이 고정 Node 버전에서 충분한가? | 부록 E.4의 DDL 시험 재실행 | W1-2 |
