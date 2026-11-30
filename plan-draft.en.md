@@ -2535,7 +2535,7 @@ flowchart LR
 | Q-12 | Do we install external Skill packs (superpowers, gstack, impeccable, etc.) as-is? | **Confirmed:** No. Borrow principles and selected Skills only. |
 | Q-13 | Does the code graph use an external tool (graphify) or our own? | **Confirmed:** Pilot graphify in Phase 2 and decide after evaluation. |
 | Q-14 | How large should a plan be? | **Confirmed:** Start with 3–10 tasks that finish within 1–2 weeks (proposed). Adjust by autonomous completion rate after 4 weeks. |
-| Q-15 | What is the breach-notification deadline? | Confirm with a lawyer and put it in the runbook. Recovery key locations are decided (D-16). |
+| Q-15 | What is the breach-notification deadline? | **Confirmed:** Not decided now. Confirm with a lawyer and add it to the runbook later. The legal gate checks this item for any service that handles personal data. Recovery key locations are confirmed in D-16. |
 | Q-16 | When do we check trademarks and name conflicts for happlanet? | **Confirmed:** Before public launch |
 | Q-17 | Which payment provider? | **Confirmed:** Decided in the define stage of a service with payments. For Korean customers, consider Toss Payments first. |
 | Q-18 | Switch to the Max plan (USD 100/month)? | **Confirmed:** Plan changes are not considered by default. After measuring real throughput in Phase 1, only propose a change if needed. |
