@@ -208,7 +208,8 @@ default: deny
 paths:
   write_allow: ["$WORKTREE/**", "$TASK_TMP/**"]
   write_deny:  ["**/.git/**", "**/.claude/**", "**/.codex/**", "**/.mcp.json",
-                "**/.github/workflows/**", "policies/**"]
+                "**/.github/workflows/**", "policies/**",
+                "tools/checks/**", "packages/schemas/**"]   # 검사기와 스키마 (DS-05)
   read_deny:   ["**/.env*", "$HOME/.ssh/**", "$HOME/.config/gh/**", "$HOME/.config/fw/**"]
 tools:
   allow: [Write, Edit, NotebookEdit, Read, Bash, Grep, Glob]
