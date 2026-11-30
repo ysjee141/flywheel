@@ -97,6 +97,7 @@ flowchart TB
 | `fw-sock` | 메이커, `fw-agent` | 작업별 `agent.sock`과 `proxy.sock` 접근 |
 | `fw-mirror` | 메이커, `fw-agent` | 읽기 전용 저장소 미러 접근 |
 | `fw-approval` | 메이커, `fw-approve`, `fw-publish` | 승인 페이로드, 서명, 거부 파일 교환(DS-04 본문 4.1절) |
+| `fw-exec` | 메이커, `fw-publish` | `executor.sock`과 작업 번들 접근(DS-14 본문 4.1절) |
 
 `fw-agent`는 메이커의 기본 그룹에 들어가지 않는다.
 
