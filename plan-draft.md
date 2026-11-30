@@ -2840,12 +2840,12 @@ flowchart LR
 |---|---|---|
 | `id` | 모듈 안에서 고유한 문자열 | 예 |
 | `applies_to` | `kinds`(feature·bugfix·docs·research), `max_risk`(R0~R3) | 예 |
-| `steps[]` | `id`, `role`(역할 명세 ID) 또는 `run: checks`(모델 없음), `model_tier`, `inputs`, `outputs`, `gate`(`merge_gate` 또는 `approval:<action>`) | 예 |
+| `steps[]` | `id`, `role`(역할 명세 ID) 또는 `run: checks`·`run: script:<id>`(모델 없음), `model_tier`, `inputs`, `outputs`, `gate`(`merge_gate` 또는 `approval:<action>`) | 예 |
 | `on_fail` | 실패한 단계 ID → 돌아갈 단계 ID | 아니오 |
 
 1. 단계 사이의 순환은 `on_fail`로만 만든다. 재시도 상한은 §8.3 규칙 3을 따른다.
 2. 모듈은 위험 등급, 관문, 재시도 상한, 리뷰 수를 낮추거나 끌 수 없다. 플랫폼이 위험 등급에 맞는 공통 단계(R2의 Codex 리뷰, 강화 검사)를 덧붙인다.
-3. `role`은 같은 모듈의 역할 명세(§6.7.1)여야 한다. 만든 역할이 자기 산출물을 검토하는 구성은 거부한다(§6.8.3).
+3. `role`은 같은 모듈의 역할 명세(§6.7.1), `depends_on`에 있는 다른 모듈의 역할(`<모듈 ID>/<역할 ID>`), 또는 플랫폼 리뷰 역할(`platform.reviewer`)이어야 한다. 만든 역할이 자기 산출물을 검토하는 구성은 거부한다(§6.8.3). `run: script:<id>`의 스크립트는 매니페스트에 해시와 함께 선언한다.
 4. `model_tier`는 역할 명세의 값보다 높일 수 없다.
 
 ```yaml

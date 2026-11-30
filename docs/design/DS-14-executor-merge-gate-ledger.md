@@ -53,7 +53,7 @@ flowchart LR
   end
   EXE -->|REST, 저장소별 토큰| GH[GitHub]
   EXE -->|서명 태그| GH
-  APR[승인 페이지 파일] -.assertion.json.-> EXE
+  APR[승인 페이지 파일] -. "assertion.json" .-> EXE
   DEP[배포 실행기] -->|서명 확인| GH
 ```
 

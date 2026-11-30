@@ -2840,12 +2840,12 @@ Modules define only the order of steps in a Workflow. The execution model is §8
 |---|---|---|
 | `id` | String unique within the module | Yes |
 | `applies_to` | `kinds` (feature·bugfix·docs·research), `max_risk` (R0–R3) | Yes |
-| `steps[]` | `id`, `role` (role spec ID) or `run: checks` (no model), `model_tier`, `inputs`, `outputs`, `gate` (`merge_gate` or `approval:<action>`) | Yes |
+| `steps[]` | `id`, `role` (role spec ID) or `run: checks`/`run: script:<id>` (no model), `model_tier`, `inputs`, `outputs`, `gate` (`merge_gate` or `approval:<action>`) | Yes |
 | `on_fail` | Failed step ID → step ID to return to | No |
 
 1. Loops between steps are only made with `on_fail`. Retry caps follow §8.3 rule 3.
 2. Modules cannot lower or turn off risk grades, gates, retry caps, or review counts. The platform adds common steps for the risk grade (Codex review and strengthened checks for R2).
-3. `role` must be a role spec of the same module (§6.7.1). A setup where a role reviews its own artifact is rejected (§6.8.3).
+3. `role` must be a role spec of the same module (§6.7.1), a role of another module listed in `depends_on` (`<module ID>/<role ID>`), or the platform review role (`platform.reviewer`). A setup where a role reviews its own artifact is rejected (§6.8.3). Scripts for `run: script:<id>` are declared with their hash in the manifest.
 4. `model_tier` cannot be higher than the role spec's value.
 
 ```yaml

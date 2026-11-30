@@ -265,7 +265,7 @@ export function runVerification(task: TaskView): Promise<Result<VerifyReport>>;
 
 **허용 디렉터리:** `packages/harness-adapters/`, `packages/core/src/usecases/`, `tools/launch/`, `packages/db/migrations/`, `packages/core/test/`.
 
-**고칠 파일:** `docs/design/DS-01-execution-isolation.md`(본문 7.2절에 모드 추가).
+**고칠 파일:** `docs/design/DS-01-execution-isolation.md`(DS-01 본문 7.2절에 모드 추가).
 
 ## 12. 단계별 검증
 

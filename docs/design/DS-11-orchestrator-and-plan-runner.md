@@ -56,7 +56,7 @@ flowchart TB
   DR -->|메이커 답| TICK
   CHK -->|자동 정지 조건| ST[(plan: stopped)]
   ST -->|plan.resume| TICK
-  TICK -->|모든 작업 끝| DONE[(plan: done)<br/>회고, 보고]
+  TICK -->|모든 작업 끝| DONE["plan: done<br/>회고, 보고"]
 ```
 
 ## 5. 결정과 대안

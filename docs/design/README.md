@@ -18,17 +18,17 @@
 | DS-02 | [구축 하네스 `fwb`](DS-02-build-harness-fwb.md) | 초안 | DS-01 |
 | DS-03 | [Hook 진입점과 정책 엔진](DS-03-hook-entry-and-policy.md) | 초안 | DS-01 |
 | DS-04 | [승인 시제품(WebAuthn)](DS-04-approval-prototype.md) | 초안 | - |
-| DS-05 | 검사 도구와 스키마 | 예정 | - |
-| DS-10 | 제어 평면 | 예정 | DS-05 |
-| DS-11 | Orchestrator, Workflow 실행, 계획 실행기 | 예정 | DS-10 |
-| DS-12 | 하네스 어댑터와 검증 격리 | 예정 | DS-01, DS-10 |
-| DS-13 | 교차 리뷰 | 예정 | DS-12 |
-| DS-14 | Executor, 병합 게이트, 원장 | 예정 | DS-04, DS-10 |
-| DS-15 | Memory | 예정 | DS-10 |
-| DS-16 | 예산 라우터와 토큰 측정 | 예정 | DS-10 |
-| DS-17 | Module Registry, 설정 감사, eval 관리자 | 예정 | DS-05, DS-10 |
-| DS-18 | Console | 예정 | DS-10 |
-| DS-19 | 백업, 복원, `freeze`, 업그레이드 | 예정 | DS-10 |
-| DS-20 | 코드 가이드 맵 1단계 | 예정 | - |
-| DS-21 | Phase 1 모듈 8개 | 예정 | DS-11 |
-| DS-22 | 피드백 대장 | 예정 | DS-10 |
+| DS-05 | [검사 도구와 스키마](DS-05-check-tools-and-schemas.md) | 초안 | - |
+| DS-10 | [제어 평면](DS-10-control-plane.md) | 초안 | DS-05 |
+| DS-11 | [Orchestrator, Workflow 실행, 계획 실행기](DS-11-orchestrator-and-plan-runner.md) | 초안 | DS-10 |
+| DS-12 | [하네스 어댑터와 검증 격리](DS-12-harness-adapter-and-verification.md) | 초안 | DS-01, DS-10 |
+| DS-13 | [교차 리뷰](DS-13-cross-review.md) | 초안 | DS-12 |
+| DS-14 | [Executor, 병합 게이트, 원장](DS-14-executor-merge-gate-ledger.md) | 초안 | DS-04, DS-10 |
+| DS-15 | [Memory](DS-15-memory.md) | 초안 | DS-10 |
+| DS-16 | [예산 라우터와 토큰 측정](DS-16-budget-router-and-token-metrics.md) | 초안 | DS-10 |
+| DS-17 | [Module Registry, 설정 감사, eval 관리자](DS-17-registry-config-audit-eval.md) | 초안 | DS-05, DS-10 |
+| DS-18 | [Console](DS-18-console.md) | 초안 | DS-10 |
+| DS-19 | [백업, 복원, `freeze`, 업그레이드](DS-19-backup-restore-freeze-upgrade.md) | 초안 | DS-10 |
+| DS-20 | [코드 가이드 맵 1단계](DS-20-code-guide-map.md) | 초안 | - |
+| DS-21 | [Phase 1 모듈 8개](DS-21-phase1-modules.md) | 초안 | DS-11 |
+| DS-22 | [피드백 대장](DS-22-feedback-ledger.md) | 초안 | DS-10 |
