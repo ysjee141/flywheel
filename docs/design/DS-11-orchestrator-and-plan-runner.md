@@ -112,6 +112,7 @@ design_refs: ["docs/adr/0007-memory-fts.md"]            # 승인된 ADR. 없으�
 3. 각 작업은 `plan_id`, `feature_id`, `step_id`, `role`, `model_tier`, `risk`(기능 위험 등급), `change_scope`, `acceptance`를 가진다.
 4. Workflow의 단계에 `run: checks`가 있으면 모델 없는 작업이다. DS-12의 검증 실행으로 처리한다.
 5. 위험 등급에 따라 플랫폼 공통 단계를 덧붙인다: R1은 리뷰 1회, R2는 리뷰 단계 뒤 Codex 리뷰 단계와 강화 검사(§9.6.1). 모듈 Workflow가 이것을 끌 수 없다(부록 D.8 규칙 2).
+6. R0 기능은 다른 모듈 역할을 부르는 수용 단계(`acceptance`)와 그 뒤 검사 단계를 만들지 않는다(DS-21 본문 5.2절, 메이커 결정).
 
 | 대안 | 채택하지 않은 이유 |
 |---|---|
