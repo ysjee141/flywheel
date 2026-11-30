@@ -137,7 +137,7 @@ challenge = SHA-256( "fw-approval-v1" || 0x00 || payload_hash_bytes(32) || UTF-8
 | `rp` | `{ id: "localhost", name: "Flywheel" }` | |
 | `user.id` | 임의 16바이트 | 개인정보를 넣지 않는다 |
 | `pubKeyCredParams` | `[{ type: "public-key", alg: -7 }]` | ES256(P-256)만 쓴다. 검증 코드를 하나로 유지한다 |
-| `authenticatorSelection` | `{ residentKey: "preferred", userVerification: "required" }` | UV 필수(§9.5.1 규칙 6) |
+| `authenticatorSelection` | `{ authenticatorAttachment: "cross-platform", residentKey: "preferred", userVerification: "required" }` | UV 필수(§9.5.1 규칙 6). PC 밖의 기기를 쓰도록 브라우저에 알린다(본문 5.8절) |
 | `attestation` | `"none"` | 기기 증명은 1인 환경에서 이득이 작다 |
 | `timeout` | 120000 | |
 
@@ -181,7 +181,7 @@ challenge = SHA-256( "fw-approval-v1" || 0x00 || payload_hash_bytes(32) || UTF-8
 |---|---|
 | `GET /a/<approval_id>` | 승인 화면 HTML |
 | `GET /api/approvals/<id>` | 화면 자료: 페이로드, `payload_hash`, Gateway가 만든 보기(대상, 차이 요약, 비용, 되돌리는 방법), 에이전트 설명, 경고 목록 |
-| `POST /api/approvals/<id>/options` | `navigator.credentials.get()` 옵션: 도전값, `rpId`, `allowCredentials`, `userVerification: "required"`, `timeout` |
+| `POST /api/approvals/<id>/options` | `navigator.credentials.get()` 옵션: 도전값, `rpId`, `allowCredentials`(각 항목 `transports: ["hybrid"]`), `userVerification: "required"`, `timeout` |
 | `POST /api/approvals/<id>/assertion` | 서명을 받아 미리 검증하고 `assertion.json`을 쓴다 |
 | `POST /api/approvals/<id>/deny` | 사유(필수, 1~500자)를 받아 `denial.json`을 쓴다. 거부는 패스키가 필요 없다 |
 | `GET /register/<token>`, `POST /api/register/*` | 등록(본문 5.3절) |
@@ -227,6 +227,21 @@ Cache-Control: no-store
 
 - `sudo -u fw-publish fw-executor credential revoke <자격증명 ID>`. 효력 있는 목록에서 `revoked_at`을 기록한다. 대기와 승인 상태의 요청은 모두 `revoked`가 된다(§9.5.5 규칙 5). 이 연쇄 처리는 DS-14가 구현한다.
 - 기기 분실 런북(§16.3)은 이 명령을 쓴다.
+
+### 5.8 인증기 정책 (메이커 결정)
+
+| 구분 | 기기 | 패스키 저장소 | 사용 방식 |
+|---|---|---|---|
+| 기본 | iPhone | iCloud 키체인 | PC 브라우저의 하이브리드(QR 코드, 블루투스) |
+| 예비 | Android | Google 비밀번호 관리자 | 같음 |
+
+1. 승인 인증기는 PC 밖의 기기로만 둔다. PC의 Windows Hello, 보안 칩, 브라우저에 저장한 패스키는 등록하지 않는다. PC가 장악되어도 휴대폰의 생체 확인 없이는 서명할 수 없다.
+2. 두 휴대폰은 따로 등록한다. `credentials.json`에 자격증명이 2개 있다. 하나를 잃으면 그 자격증명을 폐기하고(본문 5.7절) 다른 휴대폰으로 계속 승인한다.
+3. 두 기기는 다른 계정 체계(Apple ID, Google 계정)에 있다. 계정 하나가 탈취되어도 다른 쪽 자격증명은 영향을 받지 않는다. 두 계정 모두 2단계 인증을 켠다.
+4. **동기화 주의:** iCloud 키체인 패스키는 같은 Apple ID의 다른 Apple 기기로 복사된다. Google 비밀번호 관리자 패스키는 같은 Google 계정으로 로그인한 데스크톱 Chrome에서도 쓸 수 있다. 그래서 승인에 쓰는 PC의 브라우저 프로필에는 그 Google 계정으로 로그인하지 않는다. 이 규칙은 서버가 강제할 수 없다. 처음 설치 런북과 `fw doctor` 점검 목록에 둔다.
+5. 서버는 등록 때 `authenticatorAttachment: "cross-platform"`, 승인 때 `transports: ["hybrid"]`를 브라우저에 알린다. 이것은 힌트이며 강제가 아니다. 서명이 어느 기기에서 왔는지 서버는 알 수 없다(attestation `none`).
+6. 하이브리드 서명에는 PC와 휴대폰의 블루투스, 두 기기의 인터넷 연결이 필요하다. 서명은 Apple 또는 Google의 중계 서버를 거친다. 중계 서버는 서명 내용을 바꿀 수 없다. 바꾸면 검증(본문 5.4절)에서 실패한다.
+7. 두 휴대폰을 모두 잃으면 OS 비밀번호로 새 기기를 등록한다(본문 5.3절). 이것이 복구 키의 "승인 패스키 재등록 수단"이다(§16.2 규칙 6, D-16).
 
 ## 6. 데이터 모델
 
@@ -323,7 +338,7 @@ export function verifyRegistration(input: RegistrationInput, ctx: RegistrationCo
 1. **승인 페이지 장악:** 공격자는 화면을 바꿔 메이커를 속일 수 있다. 하지만 서명 대상은 Executor가 가진 페이로드의 해시다. 화면과 다른 내용으로 서명을 받으면 Executor 검증(본문 5.4절 3번)에서 실패한다. 남는 위험은 "메이커가 원래 내용을 잘못 읽는 것"이다.
 2. **같은 PC의 다른 `localhost` 서버:** RP ID `localhost`로 서명을 요청할 수 있다. 출처 검사로 막는다. 메이커는 승인 페이지 주소가 아닌 곳의 패스키 요청을 거절해야 한다. 런북과 승인 화면 머리말에 적는다.
 3. **메이커 사용자의 악성 프로그램:** 브라우저를 조작할 수 있다. 하지만 UV(생체 또는 PIN)가 필수이고, 등록에는 OS 비밀번호가 필요하다.
-4. **Linux 데스크톱:** 플랫폼 인증기가 없을 수 있다. 보안 키(FIDO2) 또는 휴대폰 패스키(하이브리드)를 쓴다. 메이커의 호스트별 인증기는 W0-5에서 정한다(본문 13절 OQ-03).
+4. **인증기:** 승인 인증기는 PC 밖의 휴대폰 2대다(본문 5.8절). PC가 장악되어도 휴대폰의 생체 확인 없이는 서명할 수 없다.
 5. **로그:** 서명 원본은 남기되, 화면 자료의 본문(차이, 메시지 본문)은 로그에 남기지 않는다. 해시만 남긴다.
 
 ## 10. 시제품 범위 (W0-5, 3시간)
@@ -334,7 +349,7 @@ export function verifyRegistration(input: RegistrationInput, ctx: RegistrationCo
 | 단일 파일 서버: `GET /a/<id>`, `options`, `assertion` | 거부 화면과 사유 |
 | 등록: 1회용 토큰과 후보 파일까지. `credential accept`는 수동 복사로 대신 | `fw-executor credential accept/revoke` 명령 |
 | 변조 시험 스크립트(AP-01~05, AP-10) | 표시 경고(AP-09), 2초 지연, 동시 소비(AP-06) |
-| 메이커의 실제 기기 1대로 등록과 승인 1회 | 서비스 등록(systemd, launchd) |
+| iPhone과 Android로 각각 등록과 승인 1회 | 서비스 등록(systemd, launchd) |
 
 시제품 종료 조건: 계획서 W0-5의 "변조 거부"다. 구체적으로 AP-01~05와 AP-10이 통과하고, 실제 기기로 승인 1건이 검증된다.
 
@@ -390,7 +405,7 @@ export function verifyRegistration(input: RegistrationInput, ctx: RegistrationCo
 | 1. `canonicalize`와 `payloadHash` | → 검증: RFC 8785 예제 일치, 추가-1 통과, AP-01 통과 |
 | 2. `challengeFor`, `verifyAssertion` | → 검증: 시험 키로 만든 벡터에서 AP-02~05, AP-10, 추가-2·4 통과 |
 | 3. 승인 페이지 서버와 헤더 | → 검증: 추가-3·5 통과, 응답 헤더 스냅샷 일치 |
-| 4. 등록 | → 검증: 실제 기기로 등록, 지문이 터미널과 화면에서 같다 |
+| 4. 등록 | → 검증: iPhone과 Android를 각각 하이브리드로 등록, 지문이 터미널과 화면에서 같다 |
 | 5. 실제 승인 1건 | → 검증: 실제 서명이 `verifyAssertion`을 통과하고, 1바이트 변조 시 실패한다 |
 | 6. (Phase 1) 표시 경고와 묶음 승인 | → 검증: AP-09 통과, 묶음 5건이 서명 1회로 승인된다 |
 
@@ -407,7 +422,7 @@ export function verifyRegistration(input: RegistrationInput, ctx: RegistrationCo
 ## 15. 결과
 
 - **얻는 것:** 승인 위조, 내용 바꿔치기, 재사용, Console을 통한 승인이 모두 서명 검증에서 막힌다. 의존성이 거의 없는 작은 코드라 검토하기 쉽다.
-- **대가:** 등록에 sudo와 OS 비밀번호가 필요하다. 승인 페이지와 Console을 따로 운영한다. Linux에서는 별도 인증기가 필요할 수 있다.
+- **대가:** 등록에 sudo와 OS 비밀번호가 필요하다. 승인 페이지와 Console을 따로 운영한다. 승인할 때 휴대폰과 PC의 블루투스, 인터넷 연결이 필요하다.
 - **다시 검토할 조건:** 휴대폰 승인을 열 때(Phase 2 뒤, RP ID 변경), 브라우저가 `localhost` 보안 컨텍스트 정책을 바꿀 때.
 
 ## 16. 열린 질문
@@ -416,5 +431,6 @@ export function verifyRegistration(input: RegistrationInput, ctx: RegistrationCo
 |---|---|---|---|
 | OQ-01 | 메이커가 쓸 브라우저가 `getPublicKey()`, `getAuthenticatorData()`를 지원하는가? | 실제 브라우저에서 확인 | W0-5 |
 | OQ-02 | WSL2에서 Windows 브라우저와 Windows Hello로 `localhost:7710`의 WSL 서비스에 서명할 수 있는가? | 실측 | W0-5 |
-| OQ-03 | 호스트별로 어떤 인증기를 쓰는가(Touch ID, Windows Hello, 보안 키, 휴대폰 하이브리드)? | 메이커 결정 | W0-5 |
+| OQ-03 | 호스트별로 어떤 인증기를 쓰는가? | **결정:** iPhone(기본)과 Android(예비)의 휴대폰 패스키를 하이브리드로 쓴다. PC의 인증기는 등록하지 않는다(본문 5.8절, 계획서 D-20) | - |
 | OQ-04 | 포트 7710과 7700이 메이커 환경의 다른 프로그램과 겹치는가? | 설치 때 점검. 겹치면 설정으로 바꾼다 | W0-5 |
+| OQ-05 | iPhone과 Android에서 RP ID `localhost` 패스키를 하이브리드로 만들고 쓸 수 있는가? | 메이커의 두 휴대폰과 PC 브라우저로 실측. 안 되면 FIDO2 보안 키 2개로 바꾼다 | W0-5 |
