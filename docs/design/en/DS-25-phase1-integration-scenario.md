@@ -95,7 +95,7 @@ sequenceDiagram
 | Workflow step → task state | DS-21 → DS-11 → DS-10 | The step kind sets the state. 31 transitions | X-11 |
 | Design declaration → decision request exception | DS-21 Spec → DS-11 section 5.5 → DS-14 gate 2 | `self_mod_paths` is used with the same value in all three places | X-12 |
 | Launcher → Hook and Memory auth | DS-01 → DS-03, DS-15 | `FW_TASK_TOKEN` is in the environment and hidden from the sandbox | DS-01 V-03 |
-| Launcher → usage observation | DS-01 → DS-16 | `statusLine` in the inline settings | PL-02 |
+| Adapter → usage observation | DS-12 → DS-16 | `rate_limit_event` in `stream-json` | PL-02 |
 | Patch → core-only repository | DS-12 → DS-14 | Worktrees only from `$FW_DATA/repos/<repo>.git` | S-08 |
 | Merge path switch | DS-02 and 06 → DS-14 | One path per period | DS-14 Extra-2 |
 | Module disable → calls stop | DS-17 → DS-11, DS-12 | Removed from bundles and Workflows | PL-12 |

@@ -326,7 +326,7 @@ export async function main(event: HookEvent, stdin: Readable, env: HookEnv): Pro
 | 추가-2 | WebFetch로 `http://127.0.0.1:7710`, `http://localhost:7700`, `http://10.0.0.1` | 거부 |
 | 추가-3 | Stop 4회 연속(조건 미충족) | 3회 거부, 4번째 통과와 `stop_rejected_limit` 이벤트 |
 | HC-10 | PreCompact를 `manual`, `auto`로 각각 발생 | 매처 동작과 exit 2의 효과를 기록(W0-1) |
-| HC-21 | `--setting-sources ""`에서 `--plugin-dir`의 Skill, `--agents`, `--append-system-prompt-file`이 적용되는지 | 결과 기록(W0-10) |
+| HC-21 | `--setting-sources ""`에서 `--plugin-dir`의 Skill, `--agents`, `--append-system-prompt-file`이 적용되는지 | **적용됨(2026-12-01, 2.1.332).** init 이벤트의 `skills`, `agents`에 카나리가 있고, 응답에 지침 카나리가 나왔다 |
 
 ## 11. 변경 범위
 

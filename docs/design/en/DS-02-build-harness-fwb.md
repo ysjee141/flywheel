@@ -200,7 +200,7 @@ In Phase 1, the patch import (DS-12, §5.5.3) replaces this procedure.
 
 1. **Where it runs:** Reject if any of these holds (§11.6 limit 3).
    - Standard input is not a terminal (`!process.stdin.isTTY`).
-   - Environment variables set by Claude Code (`CLAUDECODE` etc.) are present. **Needs checking (W0-6):** the variable names the pinned version puts in the Bash tool environment.
+   - The Claude Code environment variable `CLAUDECODE` or `CLAUDE_CODE_SESSION_ID` is present (measured on 2.1.332, OQ-01).
    - The running user is `fw-agent`.
 2. **`fwb` from `main`:** Confirmation uses only the `fwb` on the `main` branch of the Leader's checkout. Even if the task branch changed `fwb`, that code is not used for confirmation (BH-06). `fwb` checks that its own path is `tools/fwb/dist/fwb.js` in the `main` worktree and that its content equals the `main` blob.
 3. **Re-verification:** Run the verification in section 5.5 again on the Leader side. Do not trust the results in `verify.json` (BH-07).
@@ -400,7 +400,7 @@ Appendix E.5 of the plan defines BH as four groups (BH-01–04, 05–08, 09–12
 
 | ID | Question | How to check | Work |
 |---|---|---|---|
-| OQ-01 | Which identifying variables does Claude Code put in the Bash tool environment? | Check `env` in the pinned version | W0-6 |
+| OQ-01 | Which identifying variables does Claude Code put in the Bash tool environment? | Check `env` in the pinned version. **Result (W0-10, 2.1.332):** `CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `CLAUDE_CODE_SESSION_ID`, `AI_AGENT`, and others | W0-6, resolved |
 | OQ-02 | Which `git` option combination reliably turns off filter and diff drivers for Leader-side clones and diffs? | Test with a malicious `.gitattributes` | W0-7 |
 | OQ-03 | How to pre-fill a verification dependency cache from the lock file (network-less verification) | Check pnpm `fetch` and offline install | W0-6 |
 | OQ-04 | Does committing `work/` to the repository make records too large? | Measure size at the end of Phase 0. If large, keep only `retro.md` and the chain, and archive the rest compressed | W0-8 |

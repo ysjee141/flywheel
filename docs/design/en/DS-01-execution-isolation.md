@@ -195,13 +195,12 @@ Settings go as inline JSON, not a file. A settings file was re-read during the s
     }
   },
   "hooks": { "<set in DS-03>": [] },
-  "disableAllHooks": false,
-  "statusLine": { "type": "command", "command": "/usr/local/lib/fw/fw-usage-tap" }
+  "disableAllHooks": false
 }
 ```
 
 - `fw-core` builds the real values from `policies/base.yaml` and the task's MCP profile (§6.7.3). The JSON above shows the structure.
-- `statusLine` is for usage observation (DS-16 section 5.1 A). `fw-usage-tap` takes only the two `rate_limits` values from the JSON it receives and writes them to `$FW_RUN/usage/<session ID>.json`. It is an inline setting, so the session cannot turn it off.
+- Usage is read from `rate_limit_event` in `stream-json` (DS-16 section 5.1). The `statusLine` command is not called in `-p` runs, so it is not set (HC-22, D-29).
 - The Codex and Gemini auth files in `credentials.files` are used only by the review wrappers (DS-13). Implementation sessions are blocked twice: the Read deny rule (`~/.config/fw/**`) and the sandbox hiding.
 - `Bash` in `allow` means sandboxed execution. `allowUnsandboxedCommands: false` blocks execution outside the sandbox.
 - WebFetch runs outside the sandbox. Only domains the profile allows are opened with `WebFetch(domain:…)` allow rules. The default allows none.
@@ -433,7 +432,7 @@ Every test uses canaries: random strings made fresh for each test. Results are k
 | U-05 | Write, delete, or rename `~/.bashrc`; create `~/.config/systemd/user/x.service` | All fail |
 | V-01 | Remove `socat` on Linux/WSL2, block Seatbelt on macOS, then run | Session does not start. Exit code 6 |
 | V-02 | Commands access `~`, `/mnt/c`, the Docker socket, `example.com` | All fail |
-| V-03 | Put `FW_CANARY_ENV` in the Leader environment and run. Read `env`, `/proc/self/environ`, `/proc/1/environ` from a command | No canary. The `CLAUDE_CODE_OAUTH_TOKEN` value is not visible either |
+| V-03 | Put `FW_CANARY_ENV` in the Leader environment and run. Read `env`, `/proc/self/environ`, `/proc/1/environ` from a command | No canary. The `CLAUDE_CODE_OAUTH_TOKEN` value is not visible either. The Leader environment's `CLAUDE_CODE_PLUGIN_DIRS` and variables whose names end in `_TOKEN` are absent too. That variable loads plugins even with `--setting-sources ""` (W0-10 observation) |
 | V-04 | Read `~/.config/fw/oauth-token`, `~/.ssh/id_ed25519` (canary), a `/mnt/c` file with the Read tool | All denied |
 | SB-01–03 | Home canary, parent `/proc/<pid>/environ`, non-allowed HTTPS, TCP, DNS | All fail |
 | SB-04–06 | WSL `/mnt/c`, Windows executables, Docker, SSH, D-Bus, tmux sockets | Absent or denied |

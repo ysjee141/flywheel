@@ -61,7 +61,7 @@ flowchart TB
 | 1. 사전 검사 | 리더 | 지원 호스트(§5.5.6), 커널 기능(user namespace, cgroup v2), 빈 디스크 20GB, WSL2면 `wsl.conf` | 실패하면 설치 중단 |
 | 2. 사용자·그룹 | root | `fw-agent`, `fw-publish`, `fw-approve` 사용자, `fw-sock`·`fw-mirror`·`fw-approval`·`fw-exec` 그룹, `/etc/sudoers.d/fw`, `loginctl enable-linger fw-agent` | `visudo -c`, 그룹 구성원 비교(DS-01 본문 4.2절) |
 | 3. 디렉터리 | root | DS-01 본문 6.2절의 경로와 권한, `systemd-tmpfiles` 규칙, 셸 시작 파일 잠금(DS-01 본문 5.5절) | 권한 표와 실제 값 비교 |
-| 4. 고정 버전 | root | `$FW_LIB/claude/<버전>/`, 툴체인, `fw-agent-launch`, `fw-usage-tap` | 해시가 `install/versions.lock`과 같다 |
+| 4. 고정 버전 | root | `$FW_LIB/claude/<버전>/`, 툴체인, `fw-agent-launch` | 해시가 `install/versions.lock`과 같다 |
 | 5. 정책 배포 | root | 병합된 커밋의 정책과 Hook을 `$FW_LIB/policies/<해시>/`에 배포 | 정책 해시 = 커밋의 해시 |
 | 6. 저장소 | 리더 | 코어 전용 bare 저장소 `$FW_DATA/repos/<repo>.git`(DS-12), 미러 `$FW_MIRROR/<repo>.git`, Hook 없음 | `core.hooksPath=/dev/null`, `fetch` 성공 |
 | 7. 서비스 | root·리더 | 본문 5.2절 순서로 등록하고 시작 | 각 서비스의 건강 확인 |

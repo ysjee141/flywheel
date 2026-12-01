@@ -61,7 +61,7 @@ flowchart TB
 | 1. Pre-checks | Leader | Supported host (§5.5.6), kernel features (user namespaces, cgroup v2), 20 GB free disk, `wsl.conf` on WSL2 | On failure, install stops |
 | 2. Users and groups | root | Users `fw-agent`, `fw-publish`, `fw-approve`; groups `fw-sock`, `fw-mirror`, `fw-approval`, `fw-exec`; `/etc/sudoers.d/fw`; `loginctl enable-linger fw-agent` | `visudo -c`, group members compared (DS-01 section 4.2) |
 | 3. Directories | root | Paths and permissions of DS-01 section 6.2, `systemd-tmpfiles` rules, locked shell startup files (DS-01 section 5.5) | Permission table compared with actual values |
-| 4. Pinned versions | root | `$FW_LIB/claude/<version>/`, toolchain, `fw-agent-launch`, `fw-usage-tap` | Hashes equal `install/versions.lock` |
+| 4. Pinned versions | root | `$FW_LIB/claude/<version>/`, toolchain, `fw-agent-launch` | Hashes equal `install/versions.lock` |
 | 5. Policy deploy | root | Deploy the policy and Hooks of the merged commit to `$FW_LIB/policies/<hash>/` | Policy hash = the commit's hash |
 | 6. Repositories | Leader | Core-only bare repository `$FW_DATA/repos/<repo>.git` (DS-12), mirror `$FW_MIRROR/<repo>.git`, no Hooks | `core.hooksPath=/dev/null`, `fetch` succeeds |
 | 7. Services | root and Leader | Register and start in the order of section 5.2 | Health check of each service |

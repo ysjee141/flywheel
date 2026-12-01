@@ -95,7 +95,7 @@ sequenceDiagram
 | Workflow 단계 → 작업 상태 | DS-21 → DS-11 → DS-10 | 단계 종류가 상태를 정한다. 전이 31개 | X-11 |
 | 설계 선언 → 결정 요청 예외 | DS-21 Spec → DS-11 본문 5.5절 → DS-14 게이트 2 | `self_mod_paths`가 같은 값으로 세 곳에 쓰인다 | X-12 |
 | 실행기 → Hook·Memory 인증 | DS-01 → DS-03, DS-15 | `FW_TASK_TOKEN`이 환경에 있고 샌드박스에서 숨는다 | DS-01 V-03 |
-| 실행기 → 사용량 관측 | DS-01 → DS-16 | 인라인 설정의 `statusLine` | PL-02 |
+| 어댑터 → 사용량 관측 | DS-12 → DS-16 | `stream-json`의 `rate_limit_event` | PL-02 |
 | 패치 → 코어 전용 저장소 | DS-12 → DS-14 | worktree는 `$FW_DATA/repos/<repo>.git`에서만 | S-08 |
 | 병합 경로 전환 | DS-02·06 → DS-14 | 기간마다 한 경로만 | DS-14 추가-2 |
 | 모듈 끄기 → 호출 중지 | DS-17 → DS-11, DS-12 | 묶음과 Workflow에서 빠진다 | PL-12 |
