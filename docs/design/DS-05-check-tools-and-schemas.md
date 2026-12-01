@@ -138,6 +138,7 @@ flowchart LR
 | `plan.schema.json` | 부록 D.2 `plan` | `fw plan create`(DS-11) |
 | `role.schema.json` | §6.7.1 역할 명세 | Registry(DS-17) |
 | `approval-payload.schema.json` | 부록 D.3 | Gateway(DS-10), 승인 페이지(DS-04) |
+| `approval-assertion.schema.json` | DS-04 본문 4.1절(`assertion.json`, `denial.json`: 서명, 검증 결과, `viewed_at`, `decided_at`) | 승인 페이지(DS-04), Gateway(DS-10), Executor(DS-14) |
 | `review-verdict.schema.json` | 부록 D.4 | 교차 리뷰(DS-13) |
 | `policy.schema.json` | DS-03 본문 5.6절 | 정책 배포(DS-03) |
 

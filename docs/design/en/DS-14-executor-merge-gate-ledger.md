@@ -100,7 +100,7 @@ Checks the conditions of §5.6.1 rule 2 in order. Stops at the first failure and
 | Order | Condition | How it is checked | Failure code |
 |---|---|---|---|
 | 1 | The task is inside an approved execution envelope | Plan task: the consumption ledger has the plan's `plan.approve` as `succeeded`, the recorded `plan_hash` equals the requested plan hash, and the task's feature ID is in that plan. The signature is not re-verified (expiry only at first consumption, §8.10 rule 13). Artifact task: the consumption ledger has the artifact's approval as `succeeded`, and the hash of the files to merge equals the hash in the approval payload. For an L2 batch approval, compare with the per-item `artifact_sha256` (§8.10 rule 12) | `GATE-PLAN` |
-| 2 | For R2+, the design is approved | The `design.approve` that the feature's `design_ref` points to is `succeeded` in the consumption ledger and still in effect (this plan was approved within 30 days of it, and this plan is not in an end state, §8.10 rule 13). The ADR and Spec file hash equals that approval's `artifact_sha256`. Every changed file on a self-modification path is inside that approval's `self_mod_paths` | `GATE-DESIGN` |
+| 2 | For R2+, the design is approved | Every approval in the feature's `design_ref` list is `succeeded` in the consumption ledger and in effect. For the first design approval, this plan must have been approved within 30 days of it, and this plan is not in an end state (§8.10 rule 13). Decision answer approvals were consumed inside this plan. The ADR and Spec file hash equals the design approval's `artifact_sha256`. Every changed file on a self-modification path is inside the union of `self_mod_paths` of the listed approvals | `GATE-DESIGN` |
 | 3 | The approved base and head SHA are unchanged | Query the PR's `head.sha` and `base.sha` on GitHub and compare. If the base changed, request re-verification | `GATE-SHA` |
 | 4 | The designated workflow passed on that head SHA | `GET /repos/{o}/{r}/commits/{sha}/check-runs` and `actions/runs?head_sha=`. The app is GitHub Actions, the workflow file path is `.github/workflows/checks.yml`, and the conclusion is `success`. Same-name checks from other sources are ignored (GH-06) | `GATE-CI` |
 | 5 | Review verdicts for the risk grade are bound to that head SHA | Verdict schema (Appendix D.4), matching `head_sha`, one for R1, two from different vendors for R2, 0 critical or high | `GATE-REVIEW` |
@@ -252,6 +252,7 @@ CLI (run as the `fw-publish` user): `fw-executor credential accept|revoke`, `fw-
 | PL-13 | Audit a copy of the merge ledger with one consumption record removed from an R2+ entry | Audit fails and flags the entry |
 | Extra-3 | Change a policy file inside `self_mod_paths` / outside it | The first merges; the second gets `GATE-DESIGN` |
 | Extra-4 | An R2 task in a plan first approved 31 days after the design approval / a new plan after every plan referencing the design ended | Both `GATE-DESIGN` |
+| Extra-5 | A merge that changes a policy file added to `self_mod_paths` by a decision answer | Passes (the decision answer approval is in the `design_ref` list) |
 
 ## 11. Change Scope
 
@@ -280,7 +281,7 @@ CLI (run as the `fw-publish` user): `fw-executor credential accept|revoke`, `fw-
 | 6. Audit | → verify: GH-07 |
 | 7. Revert | → verify: Extra-1 |
 | 8. Manual mode before the Phase 1 gate, path switch | → verify: Extra-2, the `fwb` merge command is off |
-| 9. Ledger-based gates 1 and 2, artifact tasks, startup check | → verify: X-08–10, PL-13, Extra-3, Extra-4 |
+| 9. Ledger-based gates 1 and 2, artifact tasks, startup check | → verify: X-08–10, PL-13, Extra-3–5 |
 
 ## 13. Do Not
 

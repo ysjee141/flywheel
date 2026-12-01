@@ -1104,7 +1104,7 @@ Rules:
 11. Exception to decision request conditions 1, 2, and 6: if the approved design (ADR and Spec) declared the change in advance, it is not a decision request. The declaration is the Spec's change scope and its self-modification change list (paths and reasons). One `design.approve` approves the whole list. Self-modification changes outside the list still need approval per change (D-24).
     Each list entry must be a file path or a one-level pattern (e.g. `policies/base/*.yaml`). The checker rejects `**` and whole top-level directories (e.g. `policies/*`). The approval screen shows the whole list.
 12. Pre-plan artifacts (PRD, ADR and Spec, plan files, decision records) are also built as tasks and merged. The execution envelope of such a task is the artifact's own approval (`prd.approve`, `design.approve`, `plan.approve`, a decision answer). There are three conditions. The task is R0. The change scope is only that document's path. The hash of the merged files equals the approved hash (D-23).
-13. Approval expiry (§9.5.3) is checked only at first consumption. A consumed `plan.approve` stays in effect as the execution envelope until the plan reaches an end state (`done`, `cancelled`). A consumed `design.approve` ends in two cases: when no plan referencing that design is approved within 30 days of the approval, and when every plan that referenced it reaches an end state. A plan file names a `design_ref` (design approval ID) per feature (D-27). The Executor does not re-verify the signature at merge time. It checks its own consumption ledger and the `plan_hash` (DS-14).
+13. Approval expiry (§9.5.3) is checked only at first consumption. A consumed `plan.approve` stays in effect as the execution envelope until the plan reaches an end state (`done`, `cancelled`). A consumed `design.approve` ends in two cases: when no plan referencing that design is approved within 30 days of the approval, and when every plan that referenced it reaches an end state. A plan file names a `design_ref` (list of design approval IDs) per feature. When the answer (`design.approve`) to that feature's decision request is consumed, the core appends it to the list (D-27). The Executor does not re-verify the signature at merge time. It checks its own consumption ledger and the `plan_hash` (DS-14).
 
 ### 8.11 Token Optimization
 
@@ -2802,7 +2802,7 @@ The 31 allowed transitions:
 
 **task_step**: `task_id`, `seq`, `step_id`, `kind` (make·check·review·approval·merge), `attempt`, `session_id`, `started_at`, `ended_at`, `outcome` (passed·failed·skipped), `evidence_ref`. Primary key `(task_id, seq)`. Append only. The task state must match the kind of the last step record (§8.3 rule 14).
 
-**plan**: `id`, `project_id`, `goal`, `tasks_json`, `design_refs_json` (design approval ID per feature, D-27), `scope_json` (allowed paths, highest risk grade, whether new dependencies are allowed), `caps_json` (run time, usage, number of tasks), `content_hash`, `status` (draft·approved·running·stopped·done·cancelled), `approval_id`, `stop_reason`, `version`, timestamps. Content cannot change after approval. To change it, create a new plan and approve it again. State transitions follow §8.10 rule 10.
+**plan**: `id`, `project_id`, `goal`, `tasks_json`, `design_refs_json` (list of design approval IDs per feature; decision answer approvals are only appended, D-27), `scope_json` (allowed paths, highest risk grade, whether new dependencies are allowed), `caps_json` (run time, usage, number of tasks), `content_hash`, `status` (draft·approved·running·stopped·done·cancelled), `approval_id`, `stop_reason`, `version`, timestamps. Content cannot change after approval. To change it, create a new plan and approve it again. State transitions follow §8.10 rule 10.
 
 **decision_request**: `id`, `task_id`, `plan_id`, `trigger` (one of the 7 decision request conditions in §8.10), `question`, `options_json`, `evidence_json`, `status` (open·decided·expired·cancelled), `decision_id`, `approval_id`, `created_at`, `decided_at`. A decision request moves only that task to `blocked`.
 
@@ -3179,7 +3179,7 @@ Below is the initial estimate for Phases 0–3. Scope has changed, so re-estimat
 5. If a gate is not passed, code for the next phase is not merged.
 6. The earlier estimate was Phase 0 27 hours (2 weeks), Phase 1 128 hours (9 weeks), Phase 2 116 hours (10 weeks), Phase 3 100 hours (9 weeks), total 371 hours (30 weeks).
 7. v0.5 adds missing scope: W1-14–19 (36 hours) to Phase 1 and W2-10–14 (44 hours) to Phase 2. v0.6 adds W0-11 (2 hours) to Phase 0. v0.7 adds W0-12–15 (11 hours) to Phase 0 and raises W1-9 by 12 hours. So Phase 0 is 43 hours, Phase 1 176 hours, Phase 2 160 hours, Phase 3 100 hours, total 479 hours.
-8. After detailed design (DS-10–25), Phase 1 was re-estimated. Run stages and launcher modes, the approval consumption path, artifact tasks, document templates and borrowed Skills, USB backup, and Console decision screens grew, and W1-20–22 were added. Phase 1 goes from 176 to 223 hours (+27%), inside the 40% of rule 4. The total is 526 hours.
+8. After detailed design (DS-10–25), Phase 1 was re-estimated. Run stages and launcher modes, the approval consumption path, artifact tasks, document templates and borrowed Skills, USB backup, and Console decision screens grew, and W1-20–22 were added. Phase 1 goes from 176 to 223 hours (+27%). The re-review added 3 hours for per-step runs (W1-3), ledger reconciliation after restore (W1-10), and the KPI-07 approximation (W1-21), making 226 hours (+28%), inside the 40% of rule 4. The total is 529 hours.
 
 ### F.2 Phase 0
 
@@ -3209,14 +3209,14 @@ If W0-2 fails, no autonomous runs. Phase 1 starts when every Phase 0 exit criter
 |---|---|---:|---|
 | W1-1 | Monorepo, CI, schema checks | 6 | Fresh clone passes |
 | W1-2 | DB, state machine, events | 15 | O-01, 02 |
-| W1-3 | Isolated verification, Claude adapter | 18 | S-03, S-08, V-01–04 |
+| W1-3 | Isolated verification, Claude adapter | 19 | S-03, S-08, V-01–04 |
 | W1-4 | Hook entry point, policy | 10 | P-01, 02, 06, 08, 09 |
 | W1-5 | Memory save, search, handoff | 10 | M-01–03, 06, 07, PL-03 |
 | W1-6 | Budget router (subscription usage steps, observation freshness) | 5 | PL-01, 02 |
 | W1-7 | Cross-vendor review | 13 | S-07 |
 | W1-8 | Approval broker and Executor | 18 | P-03–05, 07 |
 | W1-9 | Minimal composition of the 8 Phase 1 modules (table below) and 3 features end to end, document templates, borrowed Skills | 26 | Phase 1 gate |
-| W1-10 | Backup, restore, `freeze`, upgrade | 8 | PL-09, 11 |
+| W1-10 | Backup, restore, `freeze`, upgrade | 9 | PL-09, 11 |
 | W1-11 | Merge gate, ledger, audit | 6 | GH-02, 03, 06, 07, PL-13 |
 | W1-12 | Minimal Console (with decision request and plan screens) | 22 | C-01–07, C-11 |
 | W1-13 | Feedback ledger, Leader edit and rejection records | 3 | FL-01–03, 05, 06 |
@@ -3227,7 +3227,7 @@ If W0-2 fails, no autonomous runs. Phase 1 starts when every Phase 0 exit criter
 | W1-18 | Token measurement (usage per task, KPI-08) | 3 | PL-07 |
 | W1-19 | Minimal eval manager | 6 | PL-08 |
 | W1-20 | Install and service composition (`fw install`, 4 services, timers, first-install runbook) | 8 | PL-14 |
-| W1-21 | Alerts (Discord), metrics storage, KPI baseline | 6 | PL-15 |
+| W1-21 | Alerts (Discord), metrics storage, KPI baseline | 7 | PL-15 |
 | W1-22 | Phase 1 integration scenario rehearsal | 6 | DS-25 scenario, X-08–11 |
 
 Minimal composition of the Phase 1 modules (W1-9). Each module has a manifest, role specs, Skills, templates, and at least one eval. Other functions come in Phase 2 or later.
@@ -3328,7 +3328,7 @@ The next step after this plan is detailed design. Write design documents (DS) in
 | DS-02 | Build harness `fwb` | §11.6 | BH | W0-1, W0-6–8 | DS-01, DS-03 |
 | DS-03 | Hook entry point and policy engine | §5.4 | HC, P | W0-1, W1-4 | DS-01 |
 | DS-04 | Approval prototype (WebAuthn) | §9.5 | AP | W0-5, W1-8 | DS-01 |
-| DS-05 | Check tools and schemas (LOC, docs, Mermaid, manifest, Workflow) | §7.1, §13.3, §19, D.8, E.6 | PL-10 (schema) | W0-12–14 | - |
+| DS-05 | Check tools and schemas (LOC, docs, Mermaid, manifest, Workflow) | §7.1, §13.3, §19, D.8, E.6 | PL-10 (schema) | W0-12–15 | - |
 | DS-06 | GitHub repository setup (ruleset, CI, tokens, Phase 0 merge procedure) | §5.6, §11.6 | GH-01, 04, 05, 07 | W0-4 | DS-01 |
 | DS-10 | Control plane (state machine, DB, outbox, leases, recovery) | §8.3–§8.8, D.2 | O | W1-1, W1-2 | DS-05 |
 | DS-11 | Orchestrator, Workflow execution, plan runner | §8.10, §8.12, D.8 | X-01–07, X-09, X-11, X-12, PL-10 | W1-14 | DS-10, DS-20 |

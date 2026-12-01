@@ -83,13 +83,12 @@ features:
     workflow: project.server/feature                     # module ID/Workflow ID
     risk: R1
     spec: docs/design/specs/mem-search.md               # §19.2 required items
-    design_ref: apr_01J...                               # design approval ID (D-27). Required for R2 features
+    design_ref: [apr_01J...]                             # design approval IDs (D-27). Required for R2 features. Decision answer approvals are appended
     change_scope: { modify: [...], create: [...], allowed_dirs: [...] }
     acceptance: [ { id: AC-1, given: "...", when: "...", then: "...", verify: { kind: test, ref: "packages/memory/test/search.test.ts" } } ]
     depends_on: []
   - id: F2
     ...
-design_refs: ["docs/adr/0007-memory-fts.md"]            # approved ADRs. Features without one become decision requests
 ```
 
 - Checks at plan creation: schema, Spec required items (§19.2), each feature's `change_scope` inside `scope.allowed_paths`, feature risk grade at or below `max_risk`, the Workflow is in the Registry and matches `applies_to` (Appendix D.8), and the `design_ref` of each R2 feature is a design approval still in effect (§8.10 rule 13).
@@ -207,7 +206,7 @@ The Orchestrator builds it when a judgment or implementation task starts (§8.11
 |---|---|---|
 | Task spec, acceptance criteria | `task` | - |
 | Spec excerpt | The feature's `spec` | 6,000 tokens |
-| Related ADR excerpts | `design_refs` | 3,000 tokens |
+| Related ADR excerpts | ADRs that the feature's `design_ref` approvals point to | 3,000 tokens |
 | Change scope files and related signatures | DS-20 `filesForScope`, `signaturesOf` | 20 files |
 | Memory automatic recall | DS-15 | 1,000 tokens (Pro) |
 | Handoff bundle from the previous step | DS-15 `handoff` | 1,500 tokens |
@@ -242,6 +241,7 @@ Rules:
 6. Replanning is a new `plan` task. An approved plan is never edited (section 5.2).
 7. **Report jobs** (retro draft, daily digest prose) have no approval and no merge. They run as core jobs (`job`) outside the state machine. Events and usage are recorded like tasks. Results go to `$FW_DATA/reports/`.
 8. Hash order of decision records: when the option-draft task ends, the decision request opens. When the Leader picks an answer, the core fills the answer into the "Decision" section of the record (agents never write it). Then the checks run again, and `design.approve` is requested with that final file hash. If the file changes after approval, rule 3 applies.
+   When the `design.approve` of a decision answer is consumed, the core appends that approval ID to the `design_ref` list of the stopped task's feature. The `self_mod_paths` declared by the decision record go into that approval too. Gate 2 looks at every approval in the list (DS-14 section 5.3). The plan content does not change, so `plan_hash` stays the same. The list in `plan.design_refs_json` is append-only.
 9. Effect of design approvals (§8.10 rule 13, D-27): for each design approval, the core keeps the list of plans that reference it and the expiry date (30 days after approval). It is listed in the daily digest 7 days before expiry; once expired, creating a new plan that references that design is refused. The real boundary is Executor gate 2 (DS-14).
 
 ### 5.11 Progress Records and Judgment Records
@@ -265,6 +265,7 @@ Adds to `plan` and `decision_request` in Appendix D.2.
 | `task` | `feature_id`, `kind`, `workflow_id`, `step_id`, `envelope_approval_id`, `queue_class` (incident·security·deadline·normal), `service_id` |
 | `task_step` | Appendix D.2 fields plus `role` and `model_tier` |
 | `task_judgment` | `task_id`, `step_seq`, `text`, `reason`, `at`. Append only |
+| `design_approval_ref` | `approval_id`, `kind` (design·decision), `consumed_at`, `expires_at` (30 days after consumption), `plan_ids_json`, `status` (active·expired·closed). Effect tracking for rule 9 |
 | `decision_request` | `trigger_detail_json` (condition number and evidence: file list, signature diff, etc.) |
 
 ## 7. Interface Signatures

@@ -83,13 +83,12 @@ features:
     workflow: project.server/feature                     # 모듈 ID/Workflow ID
     risk: R1
     spec: docs/design/specs/mem-search.md               # §19.2 필수 항목
-    design_ref: apr_01J...                               # 설계 승인 ID(D-27). R2 기능은 필수
+    design_ref: [apr_01J...]                             # 설계 승인 ID 목록(D-27). R2 기능은 필수. 결정 답 승인이 뒤에 더해진다
     change_scope: { modify: [...], create: [...], allowed_dirs: [...] }
     acceptance: [ { id: AC-1, given: "...", when: "...", then: "...", verify: { kind: test, ref: "packages/memory/test/search.test.ts" } } ]
     depends_on: []
   - id: F2
     ...
-design_refs: ["docs/adr/0007-memory-fts.md"]            # 승인된 ADR. 없으면 해당 기능은 결정 요청
 ```
 
 - 계획 생성 때 검사: 스키마, Spec 필수 항목(§19.2), 기능별 `change_scope`가 `scope.allowed_paths` 안인지, 기능 위험 등급이 `max_risk` 이하인지, Workflow가 Registry에 있고 `applies_to`에 맞는지(부록 D.8), R2 기능의 `design_ref`가 효력 있는 설계 승인인지(§8.10 규칙 13).
@@ -207,7 +206,7 @@ design_refs: ["docs/adr/0007-memory-fts.md"]            # 승인된 ADR. 없으�
 |---|---|---|
 | 작업 명세, 수용 기준 | `task` | - |
 | Spec 발췌 | 기능의 `spec` | 6,000토큰 |
-| 관련 ADR 발췌 | `design_refs` | 3,000토큰 |
+| 관련 ADR 발췌 | 기능의 `design_ref` 승인이 가리키는 ADR | 3,000토큰 |
 | 변경 범위 파일과 관련 시그니처 | DS-20 `filesForScope`, `signaturesOf` | 파일 20개 |
 | Memory 자동 회상 | DS-15 | 1,000토큰(Pro) |
 | 앞 단계 인계 묶음 | DS-15 `handoff` | 1,500토큰 |
@@ -242,6 +241,7 @@ design_refs: ["docs/adr/0007-memory-fts.md"]            # 승인된 ADR. 없으�
 6. 재계획은 새 `plan` 작업이다. 승인된 계획은 고치지 않는다(본문 5.2절).
 7. **보고 작업**(회고 초안, 하루 요약 문장)은 승인과 병합이 없다. 상태 머신에 넣지 않는 코어 작업(`job`)으로 돌린다. 이벤트와 사용량은 작업과 같이 기록한다. 결과는 `$FW_DATA/reports/`에 둔다.
 8. 결정 기록의 해시 순서: 선택지 초안 작업이 끝나면 결정 요청이 열린다. 리더가 답을 고르면 코어가 결정 기록의 "결정" 절에 답을 채운다(에이전트가 쓰지 않는다). 그다음 검사를 다시 돌리고, 그 최종 파일 해시로 `design.approve`를 요청한다. 승인 뒤 파일이 바뀌면 규칙 3을 따른다.
+   결정 답의 `design.approve`가 소비되면 코어가 그 승인 ID를 멈춘 작업의 기능 `design_ref` 목록에 더한다. 결정 기록이 선언한 `self_mod_paths`도 그 승인에 들어간다. 게이트 2는 목록의 승인 전체를 본다(DS-14 본문 5.3절). 계획 내용은 바뀌지 않으므로 `plan_hash`는 그대로다. 목록은 `plan.design_refs_json`에 추가만 한다.
 9. 설계 승인의 효력(§8.10 규칙 13, D-27): 코어는 설계 승인마다 참조한 계획 목록과 만료 예정일(승인 뒤 30일)을 관리한다. 만료 7일 전에 하루 요약에 올리고, 만료되면 그 설계를 참조하는 새 계획 생성을 거부한다. 진짜 경계는 Executor 게이트 2다(DS-14).
 
 ### 5.11 진행 기록과 판단 기록
@@ -265,6 +265,7 @@ design_refs: ["docs/adr/0007-memory-fts.md"]            # 승인된 ADR. 없으�
 | `task` | `feature_id`, `kind`, `workflow_id`, `step_id`, `envelope_approval_id`, `queue_class`(incident·security·deadline·normal), `service_id` |
 | `task_step` | 부록 D.2 필드에 `role`, `model_tier`를 더한다 |
 | `task_judgment` | `task_id`, `step_seq`, `text`, `reason`, `at`. 추가만 한다 |
+| `design_approval_ref` | `approval_id`, `kind`(design·decision), `consumed_at`, `expires_at`(소비 뒤 30일), `plan_ids_json`, `status`(active·expired·closed). 규칙 9의 효력 관리 |
 | `decision_request` | `trigger_detail_json`(조건 번호와 근거: 파일 목록, 시그니처 diff 등) |
 
 ## 7. 인터페이스 시그니처

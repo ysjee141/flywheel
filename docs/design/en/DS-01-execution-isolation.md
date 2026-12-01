@@ -296,11 +296,12 @@ Claude Code provides the command sandbox. `packages/sandbox` is for other isolat
 
 1. `fw-core` updates `$FW_MIRROR/<repo>.git` from the remote. Agents do not write this mirror.
 2. `fw-agent-launch` creates the clone as `fw-agent`.
+   The starting point differs per step. The first role step uses `start_ref=<base branch>` and `start_sha=<base_sha>`. Later role steps use `start_ref=fw/<id>` and `start_sha=<head of that branch>`. Each time `fw-core` commits a patch, it also pushes `fw/<id>` from the core-only repository into the mirror (DS-12 section 5.9). Both values are in `launch.json`.
 
 ```bash
 git -c core.hooksPath=/dev/null -c core.fsmonitor=false -c protocol.file.allow=always \
-  clone --no-hardlinks --branch "$BASE_BRANCH" "file://$FW_MIRROR/$REPO.git" "$TASK_DIR/repo"
-git -C "$TASK_DIR/repo" checkout --detach "$BASE_SHA"
+  clone --no-hardlinks --branch "$start_ref" "file://$FW_MIRROR/$REPO.git" "$TASK_DIR/repo"
+git -C "$TASK_DIR/repo" checkout --detach "$start_sha"
 ```
 
 3. The clone's `.git/config` gets no push address (`git remote set-url --push origin no-push`). `fw-agent` has no remote write credentials either.
@@ -378,7 +379,8 @@ One mode may come before the task ID: `--stop`, `--export`, `--fetch`, `--verify
 |---|---|---|
 | `schema` | `1` | |
 | `task_id` | `tsk_` + 26 characters | |
-| `repo`, `base_branch`, `base_sha` | string, 40 hex | Clone target |
+| `repo`, `base_branch`, `base_sha` | string, 40 hex | Task baseline |
+| `step_seq`, `start_ref`, `start_sha` | integer, string, 40 hex | Clone starting point for this step (section 6.3). The first role step uses the base branch and `base_sha`; later steps use `fw/<id>` and its head |
 | `claude_version` | semver | Must be on the allowlist |
 | `model_id` | string | Chosen by tier from the config file (§8.9 rule 9) |
 | `max_turns`, `wall_seconds` | integer | The smaller of the role spec and the base policy |

@@ -138,6 +138,7 @@ flowchart LR
 | `plan.schema.json` | Appendix D.2 `plan` | `fw plan create` (DS-11) |
 | `role.schema.json` | §6.7.1 role spec | Registry (DS-17) |
 | `approval-payload.schema.json` | Appendix D.3 | Gateway (DS-10), approval page (DS-04) |
+| `approval-assertion.schema.json` | DS-04 section 4.1 (`assertion.json`, `denial.json`: signature, verification result, `viewed_at`, `decided_at`) | Approval page (DS-04), Gateway (DS-10), Executor (DS-14) |
 | `review-verdict.schema.json` | Appendix D.4 | Cross review (DS-13) |
 | `policy.schema.json` | DS-03 section 5.6 | Policy deployment (DS-03) |
 

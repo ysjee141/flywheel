@@ -296,11 +296,12 @@ env -i \
 
 1. `fw-core`가 `$FW_MIRROR/<repo>.git`을 원격에서 갱신한다. 이 미러는 에이전트가 쓰지 않는다.
 2. `fw-agent-launch`가 `fw-agent`로 clone을 만든다.
+   시작점은 단계마다 다르다. 첫 역할 단계는 `start_ref=<기준 브랜치>`, `start_sha=<base_sha>`다. 다음 역할 단계는 `start_ref=fw/<id>`, `start_sha=<그 브랜치의 머리>`다. `fw-core`는 패치를 커밋할 때마다 코어 전용 저장소의 `fw/<id>`를 미러에도 밀어 둔다(DS-12 본문 5.9절). 두 값은 `launch.json`에 있다.
 
 ```bash
 git -c core.hooksPath=/dev/null -c core.fsmonitor=false -c protocol.file.allow=always \
-  clone --no-hardlinks --branch "$BASE_BRANCH" "file://$FW_MIRROR/$REPO.git" "$TASK_DIR/repo"
-git -C "$TASK_DIR/repo" checkout --detach "$BASE_SHA"
+  clone --no-hardlinks --branch "$start_ref" "file://$FW_MIRROR/$REPO.git" "$TASK_DIR/repo"
+git -C "$TASK_DIR/repo" checkout --detach "$start_sha"
 ```
 
 3. clone 안의 `.git/config`에 `remote` 푸시 주소를 두지 않는다(`git remote set-url --push origin no-push`). `fw-agent`에는 원격 쓰기 자격증명도 없다.
@@ -378,7 +379,8 @@ fw-agent-launch <task-id>
 |---|---|---|
 | `schema` | `1` | |
 | `task_id` | `tsk_` + 26자 | |
-| `repo`, `base_branch`, `base_sha` | 문자열, 40 hex | clone 대상 |
+| `repo`, `base_branch`, `base_sha` | 문자열, 40 hex | 작업의 기준 |
+| `step_seq`, `start_ref`, `start_sha` | 정수, 문자열, 40 hex | 이번 단계의 clone 시작점(본문 6.3절). 첫 역할 단계는 기준 브랜치와 `base_sha`, 다음 단계는 `fw/<id>`와 그 머리 |
 | `claude_version` | semver | 허용 목록에 있어야 한다 |
 | `model_id` | 문자열 | 설정 파일에서 등급으로 고른 값(§8.9 규칙 9) |
 | `max_turns`, `wall_seconds` | 정수 | 역할 명세와 기본 정책 중 작은 값 |

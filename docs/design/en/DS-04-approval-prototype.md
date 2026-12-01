@@ -65,7 +65,7 @@ sequenceDiagram
 |---|---|---|---|
 | Approval page process | `fw-approve` | - | systemd system service `fw-approve.service`, macOS LaunchDaemon. Bound to `127.0.0.1:7710` only |
 | `$FW_RUN/approvals/<id>/payload.json` | Leader:`fw-approval` | 0640 | Written by `fw-core`. Raw payload before canonicalization and screen data |
-| `$FW_RUN/approvals/<id>/assertion.json` | `fw-approve`:`fw-approval` | 0640 | Written by the approval page. Signature and verification result |
+| `$FW_RUN/approvals/<id>/assertion.json` | `fw-approve`:`fw-approval` | 0640 | Written by the approval page. Signature, verification result, `viewed_at`, `decided_at` (KPI-07 approximation, D-28) |
 | `$FW_RUN/approvals/<id>/denial.json` | `fw-approve`:`fw-approval` | 0640 | Denial reason |
 | `/var/lib/fw-approve/credentials.json` | `fw-approve` | 0600 | Copy of public keys for pre-checks |
 | `/var/lib/fw-publish/credentials.json` | `fw-publish` | 0600 | Effective public key list. Only the Executor reads it |

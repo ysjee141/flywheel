@@ -65,7 +65,7 @@ sequenceDiagram
 |---|---|---|---|
 | 승인 페이지 프로세스 | `fw-approve` | - | systemd 시스템 서비스 `fw-approve.service`, macOS LaunchDaemon. `127.0.0.1:7710`에만 묶는다 |
 | `$FW_RUN/approvals/<id>/payload.json` | 리더:`fw-approval` | 0640 | `fw-core`가 쓴다. 정규화 전 원본 페이로드와 화면 자료 |
-| `$FW_RUN/approvals/<id>/assertion.json` | `fw-approve`:`fw-approval` | 0640 | 승인 페이지가 쓴다. 서명과 검증 결과 |
+| `$FW_RUN/approvals/<id>/assertion.json` | `fw-approve`:`fw-approval` | 0640 | 승인 페이지가 쓴다. 서명, 검증 결과, `viewed_at`, `decided_at`(KPI-07 근사, D-28) |
 | `$FW_RUN/approvals/<id>/denial.json` | `fw-approve`:`fw-approval` | 0640 | 거부 사유 |
 | `/var/lib/fw-approve/credentials.json` | `fw-approve` | 0600 | 미리 검증용 공개 키 사본 |
 | `/var/lib/fw-publish/credentials.json` | `fw-publish` | 0600 | 효력 있는 공개 키 목록. Executor만 읽는다 |
