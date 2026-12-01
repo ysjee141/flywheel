@@ -127,6 +127,7 @@ One line of `chain.jsonl`:
 { "seq": 7, "at": 1795000000000, "actor": "agent|leader",
   "stage": "verify", "action": "advance",
   "files": { "verify.json": "<sha256>" }, "content_hash": "<sha256>",
+  "commit": "<HEAD at the time>", "risk": "R1", "reason": "<back and cancel only>", "from": "<back only, origin stage>",
   "prev": "<hash of the previous line>", "hash": "<sha256(canonical JSON of this line without hash)>" }
 ```
 
@@ -150,7 +151,7 @@ target: all files in the HEAD tree whose path does not start with "work/"
 | Allowed paths | Judge the `task.yaml` `paths` and change scope (§19.2) with DS-03's `normalizePath` and `judgeWrite`. All files changed since the base commit are checked |
 | Symbolic links | Reject if any changed file is a symbolic link (git mode 120000) |
 | Uncommitted changes | `git status --porcelain` must be empty (excluding `work/`) |
-| Harness, instruction, schema changes | Reject if `AGENTS.md`, `CLAUDE.md`, `tools/fwb/**`, `policies/**`, `**/*.schema.json`, `.github/**` changed and the risk grade is not R2 (BH-04) |
+| Harness, instruction, schema changes | Reject if `AGENTS.md`, `CLAUDE.md`, `tools/fwb/**`, `packages/policy/**` (path judgment of `fwb`), `policies/**`, `**/*.schema.json`, `.github/**` changed and the risk grade is not R2 (BH-04) |
 | Design changes | Changes to architecture boundaries (package dependencies, new packages) need an ADR path (`docs/adr/*.md` or `docs/design/*.md`) in `design.md` (BH-09, BH-16) |
 | Spec freeze | After entering the build stage, reject if the `task.yaml` hash changes. Acceptance criteria change only in analysis and design. Dropped IDs stay in `retired_ids` of `task.yaml` and are never reused (BH-08, BH-17) |
 
@@ -202,12 +203,12 @@ In Phase 1, the patch import (DS-12, §5.5.3) replaces this procedure.
    - Standard input is not a terminal (`!process.stdin.isTTY`).
    - The Claude Code environment variable `CLAUDECODE` or `CLAUDE_CODE_SESSION_ID` is present (measured on 2.1.332, OQ-01).
    - The running user is `fw-agent`.
-2. **`fwb` from `main`:** Confirmation uses only the `fwb` on the `main` branch of the Leader's checkout. Even if the task branch changed `fwb`, that code is not used for confirmation (BH-06). `fwb` checks that its own path is `tools/fwb/dist/fwb.js` in the `main` worktree and that its content equals the `main` blob.
+2. **`fwb` from `main`:** Confirmation uses only the `fwb` on the `main` branch of the Leader's checkout. Even if the task branch changed `fwb`, that code is not used for confirmation (BH-06). `fwb` runs TypeScript directly with Node type stripping, without a build. So it checks that every file of the running `fwb` under `tools/fwb/**` and `packages/policy/**` equals the `main` blob. If the task branch changed `fwb`, use the `fwb` of a `main` copy made with `git worktree add ../flywheel-main main`.
 3. **Re-verification:** Run the verification in section 5.5 again on the Leader side. Do not trust the results in `verify.json` (BH-07).
 4. **Leader confirmation input:** Show the task title, risk grade, number of changed files, the first 12 characters of the content hash, and a review summary. The Leader must type the first 12 characters of the content hash to continue.
-5. **PR and merge:** Push the task branch and open a PR. `fwb confirm merge --finalize <ID>` checks that the PR head SHA equals the re-verified commit and that `checks` passed, then squash-merges. If the base changed, it rejects and asks for re-verification. The detailed procedure and the manual merge checklist are in DS-06 section 5.5. The `main` ruleset blocks direct pushes, so a local fast-forward followed by a push is not used.
+5. **PR and merge:** Push the task branch and open a PR. `fwb confirm merge --finalize <ID>` checks that the PR head SHA equals the re-verified commit and that `checks` passed, then squash-merges. If the base changed, it rejects and asks for re-verification. The detailed procedure and the manual merge checklist are in DS-06 section 5.5. The `main` ruleset blocks direct pushes, so a local fast-forward followed by a push is not used. Before W0-4 there may be no required CI. Then a `checks` result of "no checks reported" counts as passed and prints `checks: none`.
 6. After merging, confirm the remote `main` tree equals the re-verified tree.
-7. Write the confirmer, time, content hash, re-verification result hash, PR number, and merge SHA to `confirm-merge.json` and append to the chain.
+7. Write the confirmer, time, content hash, re-verification result hash, re-verified commit, and PR to `confirm-merge.json`, append to the chain, and commit it to the PR. `--finalize` only prints the merge SHA and the tree check result, because nothing can be written to `main` directly after the merge (OQ-05).
 
 - **Merge path switch:** when the Executor is complete and the merge path changes (① → ② in DS-14 section 5.4), set `merge_enabled` in `config/fwb.yaml` to `false`. After that, `fwb confirm merge` is refused. Record the switch time in the work log and the merge ledger.
 
@@ -251,14 +252,14 @@ One line per item in `work/feedback.jsonl`. Fields are the same as §9.7.2. In P
 | Field | Format | Required |
 |---|---|---|
 | `id` | `tsk_` + 26 characters | Yes |
-| `kind` | `task`, `experiment` | Yes |
-| `stage` | A stage in section 4 | Yes (written only by `fwb`) |
+| `kind` | Same as appendix D.1. The experiment flag is decided in W0-8 (OQ-06) | Yes |
 | `verify` | Array of commands; each command is a string array | Yes (at least 1 even for R0) |
 | `supersedes` | Task ID | No |
 | `retired_ids` | Array of dropped acceptance criterion IDs | No |
-| `counters` | `{ back: 0–3, review: 0–3 }` | Yes (written only by `fwb`) |
+| `title` | Title | Yes (written by `fwb new`) |
 
-`stage` and `counters` are written by `fwb`. If a person or AI edits them, `fwb doctor` finds it by comparing with the chain.
+- The current stage and the rollback and review counts are not kept in `task.yaml`; they are computed from the chain (W0-6). So `task.yaml` is frozen by its file hash from the build stage on.
+- `fwb spec check` rejects undefined fields and values that still contain `TODO`.
 
 ### 6.2 Confirmation Records
 
@@ -285,7 +286,7 @@ export function appendChain(dir: string, entry: ChainInput): Result<ChainEntry>;
 export function verifyChain(dir: string): Result<ChainReport>;
 export function contentHash(repo: RepoView, commit: string): Result<string>;
 
-// tools/fwb/src/verify/run.ts
+// tools/fwb/src/verify.ts
 export function runVerify(task: TaskRecord, commit: string, backend: VerifyBackend): Promise<Result<VerifyReport>>;
 
 // tools/fwb/src/review/input.ts
@@ -353,14 +354,13 @@ Appendix E.5 of the plan defines BH as four groups (BH-01–04, 05–08, 09–12
 | `tools/fwb/src/stages.ts` | Stages and checks | Section 7 |
 | `tools/fwb/src/chain.ts` | Hash chain | `appendChain`, `verifyChain` |
 | `tools/fwb/src/repo.ts` | `git` wrapper, content hash | `RepoView`, `contentHash` |
-| `tools/fwb/src/checks/*.ts` | Path, symbolic link, risk grade, spec freeze, ADR path checks | Internal |
-| `tools/fwb/src/verify/run.ts` | Verification runs | `runVerify` |
-| `tools/fwb/src/review/input.ts`, `review/claude.ts`, `review/codex.ts` | Review input and runs | `buildReviewInput` |
+| `tools/fwb/src/task.ts` | Reading `task.yaml` and the spec check (checks appendix D.1 fields directly) | `checkTask` |
+| `tools/fwb/src/verify.ts`, `selfcheck.mjs` | Verification runs, self-check inside bwrap | `runVerify` |
+| `tools/fwb/src/review/input.ts`, `review/claude.ts`, `review/codex.ts` | Review input and runs (W0-7) | `buildReviewInput` |
 | `tools/fwb/src/confirm.ts` | Design, merge, verdict confirmation | Internal |
-| `tools/fwb/src/feedback.ts` | Feedback ledger | Internal |
-| `tools/fwb/schema/task.schema.json` | `task.yaml` schema | - |
+| `tools/fwb/src/feedback.ts` | Feedback ledger (W0-8) | Internal |
 | `tools/fwb/test/*.test.ts` | BH-01–17, extra cases | - |
-| `tools/fwb/build.mjs` | Single-file build (`tools/fwb/dist/fwb.js`) | - |
+| `tools/fwb/package.json`, `pnpm-lock.yaml` | One dependency, `yaml` (pinned). No build step (runs with Node 24+ type stripping) | - |
 | `docs/runbooks/fwb.md` | Guide for the Leader | - |
 
 **Allowed directories:** `tools/fwb/`, `docs/runbooks/`, `work/`.
@@ -375,7 +375,7 @@ Appendix E.5 of the plan defines BH as four groups (BH-01–04, 05–08, 09–12
 | 2. `packages/policy/src/paths.ts` (shared with DS-03) and path checks | → verify: BH-02, BH-04 pass |
 | 3. Content hash and invalidation | → verify: BH-03 passes |
 | 4. Verification runs (direct bwrap call) | → verify: BH-12, BH-15 pass |
-| 5. `confirm design`, `confirm merge`, PR squash merge and tree check | → verify: BH-06 (source), BH-07, BH-17, Extra-2 pass. This completes W0-6 (BH-01–12) |
+| 5. `confirm design`, `confirm merge`, PR squash merge and tree check | → verify: BH-06 (source), BH-07, BH-17, Extra-2 pass. This completes W0-6 (BH-01–12). **W0-6 result:** steps 1–5 plus BH-08 and the review verdict check (BH-05, BH-06 two vendors) pass with 13 cases in `tools/fwb/test/fwb.test.ts`. BH-09 and 11 remain in step 8 |
 | 6. Review input and Claude review | → verify: BH-05, BH-13 pass |
 | 7. Codex wrapper and auth value scan | → verify: BH-14, BH-06 (two vendors) pass |
 | 8. Experiment mode, cancel, feedback ledger | → verify: BH-11, BH-16, BH-17 pass. This completes W0-7 and W0-8 |
@@ -402,5 +402,7 @@ Appendix E.5 of the plan defines BH as four groups (BH-01–04, 05–08, 09–12
 |---|---|---|---|
 | OQ-01 | Which identifying variables does Claude Code put in the Bash tool environment? | Check `env` in the pinned version. **Result (W0-10, 2.1.332):** `CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `CLAUDE_CODE_SESSION_ID`, `AI_AGENT`, and others | W0-6, resolved |
 | OQ-02 | Which `git` option combination reliably turns off filter and diff drivers for Leader-side clones and diffs? | Test with a malicious `.gitattributes` | W0-7 |
-| OQ-03 | How to pre-fill a verification dependency cache from the lock file (network-less verification) | Check pnpm `fetch` and offline install | W0-6 |
+| OQ-03 | How to pre-fill a verification dependency cache from the lock file (network-less verification) | Check pnpm `fetch` and offline install. Deferred because W0-6 verify commands need no dependencies | W1-1 |
 | OQ-04 | Does committing `work/` to the repository make records too large? | Measure size at the end of Phase 0. If large, keep only `retro.md` and the chain, and archive the rest compressed | W0-8 |
+| OQ-05 | Where are the post-merge stages (retro, merge SHA) recorded? Nothing can be written to `main` directly, so W0-6 puts records up to `confirm-merge` in the PR | Consider bundling them into the next task's PR | W0-8 |
+| OQ-06 | Experiment mode flag: `kind` (task, experiment) in section 6.1 clashes with `kind` (feature, ...) in appendix D.1 | Choose another field name | W0-8 |
