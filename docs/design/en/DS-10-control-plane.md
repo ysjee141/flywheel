@@ -1,0 +1,354 @@
+# DS-10 Control Plane
+
+| Item | Value |
+|---|---|
+| Status | Draft |
+| Input | Plan §5.1, §5.2, §5.4.6, §5.5.5, §8.3–§8.8, §9.5.1–§9.5.4, §15.5, Appendix D preamble, D.1, D.2, E.4 |
+| Related decisions | D-01, D-13 |
+| Work | W1-1 (monorepo, CI, schemas), W1-2 (DB, state machine, events), PR 01–06 |
+| Tests | O-01–07, NFR-02, NFR-07, Appendix E.6 DDL and concurrency checkers |
+| Prerequisites | DS-05 (schemas, checkers) |
+| Followed by | DS-11–19, DS-22 (all use this document's DB, sockets, and events) |
+
+`§` refers to sections of the plan ([plan-draft.en.md](../../../plan-draft.en.md)). Sections inside this document are written as "section N".
+
+## 1. Conclusion
+
+The control plane is a single process, `fw-core`, running as the Leader user. The source of truth for task state, events, the external work queue (outbox), leases, and approval requests is one SQLite file, `state.db`. `fw-core` is the only writer process (D-01).
+
+1. Every state transition does three things in one transaction: a conditional `UPDATE`, an appended event, and an outbox row if needed (§8.3 rule 7).
+2. The 31 allowed transitions are enforced by the `task_transition` table and triggers. Triggers prevent code mistakes; they are not an attacker boundary (§8.3 rule 8).
+   The same triggers also check that the task state matches the kind of the last step record (`task_step`) (§8.3 rule 14, DS-11 section 5.3). The `task_step` table is created by DS-11's migration.
+3. There are three external channels: `control.sock` (Leader CLI, Console), `agent.sock` (Hooks, Memory MCP, per task), and `proxy.sock` (fully isolated mode; not created in Phase 1).
+4. The HITL Gateway is a module inside `fw-core`. It checks approval proposals, writes approval files, and counts fatigue limits.
+
+## 2. Context
+
+- One user and one writer process make SQLite enough. The cost is that work stops during PC failures (D-01).
+- We reproduced 5 cases where `REPLACE` statements bypassed the ledger, approvals, or taint marks (§8.3 rule 9). So code checks ban `INSERT OR REPLACE` and `UPDATE OR REPLACE`.
+- We confirmed that of 50 concurrent lease requests only 1 succeeds, and of 100 concurrent budget reservations only the cap of 10 succeeds (Appendix E.4). This design uses the same SQL shapes.
+
+## 3. Scope
+
+| In scope | Out of scope (owner) |
+|---|---|
+| `fw-core` process, service registration, single-writer lock | Plan execution and task selection (DS-11) |
+| `state.db` connection rules, migrations, table ownership | Details of each feature's tables (see table ownership below) |
+| `task`, `task_transition`, `task_dependency`, `event`, `outbox`, `lease`, `fence_counter`, `approval`, `credential`, `idempotency` | Harness runs and patch import (DS-12) |
+| Transition functions, idempotency keys, error codes | Executor and consumption ledger (DS-14) |
+| Format and authentication of the three sockets | Backup and `freeze` behavior (DS-19) |
+| Startup recovery order | |
+| HITL Gateway: approval proposal checks, approval files, fatigue limits | |
+| `fw task`, `fw run`, `fw status`, `fw events` commands | |
+
+### 3.1 Table Ownership
+
+| Table | Owner document |
+|---|---|
+| `task`, `task_transition`, `task_dependency`, `event`, `outbox`, `lease`, `fence_counter`, `approval`, `credential`, `idempotency` | DS-10 |
+| `plan`, `decision_request`, plan fields of `task` | DS-11 |
+| `run`, run fields of `task` (`tree_hash`, `patch_sha256`, `flags_json`) | DS-12 |
+| `review` | DS-13 |
+| `memory`, `memory_evidence`, `vault_version`, `transcript`, `transcript_fts`, `handoff`, `deletion_marker` | DS-15 |
+| `budget_entry`, `usage_observation`, `token_usage`, `usage_alert` | DS-16 |
+| `module`, `module_enablement`, `module_owns`, `module_dependency`, `config_audit`, `eval_run`, `eval_verdict` | DS-17 |
+| `console_session`, `console_login_token` | DS-18 |
+| `backup_run`, `restore_test` | DS-19 |
+| `feedback` | DS-22 |
+
+Migrations for all tables live in one place, `packages/db`. Owner documents set the content; DS-10 sets the order and rules for applying them.
+
+## 4. Structure
+
+```mermaid
+flowchart TB
+  subgraph MK["Leader user"]
+    CLI[fw CLI] -->|control.sock| CORE
+    CON[Console] -->|control.sock| CORE
+    subgraph CORE["fw-core (single process)"]
+      API[Socket server] --> SVC[Service layer<br/>transitions, Gateway, leases]
+      SVC --> REPO[Repository layer<br/>SQL]
+      OB[outbox worker] --> REPO
+    end
+    REPO --> DB[(state.db<br/>WAL)]
+  end
+  HK[Hooks, Memory MCP<br/>fw-agent] -->|agent.sock per task| API
+  OB -->|executor.sock| EXE[Executor<br/>fw-publish]
+  OB --> DC[Discord webhook]
+```
+
+### 4.1 Layers (Clean Architecture, §13.1)
+
+| Layer | Package | Content |
+|---|---|---|
+| Domain | `packages/core/src/domain` | States, transition rules, risk grade rules, error codes. No external dependencies |
+| Use cases | `packages/core/src/usecases` | `createTask`, `transition`, `acquireLease`, `proposeApproval`… |
+| Adapters | `packages/core/src/adapters` | Socket server, SQLite repository, Discord, clock |
+| Frameworks | `apps/cli`, `packages/db` | CLI, migrations |
+
+## 5. Decisions and Alternatives
+
+### 5.1 Process and Single Writer
+
+- `fw-core` is a systemd user service (Linux, WSL2) or LaunchAgent (macOS), running as the Leader user.
+- At start it takes `flock(LOCK_EX|LOCK_NB)` on `$FW_DATA/core.lock`. On failure it exits with code 4 (PR 03 "duplicate run refused").
+- The CLI never opens the DB directly. All writes go to `fw-core` through `control.sock`. Read-only queries also use the socket. So does the Console (§17.1 rule 1).
+
+| Alternative | Why not |
+|---|---|
+| CLI writes the DB directly | Multiple writer processes break the single-writer premise |
+| Postgres | Too much operating burden for one person on one PC (D-01). Revisit with two writer machines |
+
+### 5.2 Connection Rules
+
+Every connection sets and checks the following (Appendix D preamble, §8.3 rule 9).
+
+```sql
+PRAGMA journal_mode = WAL;
+PRAGMA foreign_keys = ON;      -- read back after setting to confirm it is 1
+PRAGMA busy_timeout = 5000;
+PRAGMA synchronous = FULL;
+```
+
+- Every table is `STRICT`. SQLite 3.45 or later (Node built-in `node:sqlite`; 3.53.4 confirmed in Appendix E.1).
+- Code checks (DS-05 extension): `INSERT OR REPLACE`, `UPDATE OR REPLACE`, and `REPLACE INTO` are banned. `ON CONFLICT ... DO UPDATE` is allowed only on allowlisted tables.
+
+### 5.3 State Transitions
+
+```ts
+transition(taskId, { from, to, version, actor, idempotencyKey, payload, outbox? })
+```
+
+1. Look up the idempotency key in the `idempotency` table. Same key and same content returns the first result. Same key and different content is `FW-E-CONFLICT` (§8.3 rule 11).
+2. `BEGIN IMMEDIATE`.
+3. `UPDATE task SET state=:to, version=version+1, … WHERE id=:id AND version=:version AND state=:from`. If 0 rows change, roll back with `FW-E-CONFLICT` (exit code 4).
+4. Append an event (section 5.4).
+5. Add an outbox row if there is external work.
+6. Record the idempotency key and result, then `COMMIT`.
+
+Triggers:
+
+```sql
+CREATE TRIGGER task_state_guard BEFORE UPDATE OF state ON task
+WHEN NOT EXISTS (SELECT 1 FROM task_transition WHERE from_state = OLD.state AND to_state = NEW.state)
+  AND NOT (OLD.state = 'blocked' AND NEW.state = OLD.resume_state)
+BEGIN SELECT RAISE(ABORT, 'FW-E-TRANSITION'); END;
+
+CREATE TRIGGER task_risk_guard BEFORE UPDATE OF risk ON task
+WHEN NEW.risk < OLD.risk BEGIN SELECT RAISE(ABORT, 'FW-E-RISK-LOWER'); END;
+
+CREATE TRIGGER task_taint_guard BEFORE UPDATE OF tainted ON task
+WHEN OLD.tainted = 1 AND NEW.tainted = 0 BEGIN SELECT RAISE(ABORT, 'FW-E-TAINT'); END;
+```
+
+- `risk` is the string `'R0'`–`'R3'`, so lexical comparison equals grade order.
+- `blocked → resume_state` is allowed by a trigger condition instead of table rows (Appendix D.2 "blocked → the resume_state state, or cancelled").
+- Taint propagation: an insert trigger on child tasks copies the parent's `tainted`. If a parent becomes tainted later, a recursive CTE updates all descendants (§5.5.4 rule 2).
+- Inserts happen only as `draft` (Appendix D.2). An insert trigger checks it.
+
+### 5.4 Events and Hash Chain
+
+```text
+hash = SHA256(prev_hash || canonical_json(type, actor, task_id, payload, at))
+```
+
+- `canonical_json` is DS-04's `canonicalize`.
+- The `event` table is append-only. `UPDATE` and `DELETE` triggers reject changes.
+- Every day at midnight (Asia/Seoul), the last hash is sent to both a Discord record channel and the backup target (DS-19). This detects forgery by the DB owner after the fact (§8.3 rule 13, R-20).
+- Events hold no personal data, only artifact IDs (§10.11 rule 5).
+
+### 5.5 outbox
+
+| Field | Description |
+|---|---|
+| `kind` | `executor.merge`, `executor.deploy`, `notify.discord`, `github.pr.open`… |
+| `status` | pending → sending → sent, or dead |
+| `attempts`, `next_at` | Retries. `FW-E-RATE` uses 1, 2, 4, 8 minutes ±20% (§8.6) |
+| `idempotency_key` | Unique. Sent to the receiver too |
+
+- The worker takes one row at a time with `UPDATE outbox SET status='sending' WHERE id=? AND status='pending'`. It runs at least once, and receivers' idempotency keys stop duplicates (§8.3 rule 12, O-03).
+- After 5 failures the row is `dead`. `dead` rows go to the daily digest and, for execution-related kinds, an immediate alert.
+- During `fw freeze`, the worker stops (§15.5).
+
+### 5.6 Leases and Fencing
+
+Uses the two-statement method confirmed in Appendix E.4 (§8.7).
+
+```sql
+-- inside BEGIN IMMEDIATE
+UPDATE fence_counter SET value = value + 1
+ WHERE resource = :r
+   AND NOT EXISTS (SELECT 1 FROM lease WHERE resource = :r AND expires_at > :now);
+-- 0 rows changed → failure
+INSERT INTO lease(resource, task_id, fence, expires_at)
+VALUES (:r, :task, (SELECT value FROM fence_counter WHERE resource = :r), :now + 60000)
+ON CONFLICT(resource) DO UPDATE SET task_id = excluded.task_id, fence = excluded.fence, expires_at = excluded.expires_at
+ WHERE lease.expires_at <= :now;
+```
+
+- Leases last 60 seconds and renew every 20 seconds. Multiple leases are taken in key order.
+- Receivers of fencing tokens (Executor, per-task DBs, etc.) reject values smaller than the last one they saw (O-04).
+- Release deletes the row. `fence_counter` is never deleted.
+
+### 5.7 Startup Recovery (§8.8)
+
+1. `PRAGMA quick_check`, verify the event chain. On failure, start read-only and alert at once.
+2. Align vault links with the DB (calls a DS-15 function).
+3. Return `running` tasks whose child process is gone to `ready` and increment attempts. Start-time comparison filters PID reuse. `verifying` and `reviewing` restart in the same state with a new run ID. Clean leftover cgroup scopes first.
+4. Clean up expired approvals and leases.
+5. Resume the outbox.
+6. Ask the Executor for the remote state of `merging` tasks.
+
+### 5.8 Sockets
+
+| Socket | Location | Permissions | Authentication | Methods |
+|---|---|---|---|---|
+| `control.sock` | `$FW_DATA/run/control.sock` | Directory 0700, file 0600 (Leader) | File permissions. Peer UID check with `SO_PEERCRED` (on hosts that support it) | All CLI commands, Console queries |
+| `agent.sock` | `$FW_RUN/tasks/<id>/agent.sock` | Leader:`fw-sock` 0660 | Task token (256 bits; only the hash is in the DB) | `hook.event`, `memory.search` (≤10), `memory.propose`, `checkpoint.put`, `artifact.put` (≤50 MiB), `approval.propose` |
+
+- Messages are JSON with a 4-byte length prefix, at most 1 MiB (§5.4.6 rule 2).
+- `agent.sock` limits: `hook.event` 200/s, other methods 10/s each, 20 proposals per task, 8 connections, 30 s idle (§5.4.6 rule 4).
+- `agent.sock` responses never include other tasks, paths, or raw policy text (§5.4.6 rule 5).
+- `artifact.put` does not receive content over the socket. It reads regular files in the output folder with `O_NOFOLLOW` and recomputes the hash (§5.4.6 rule 6).
+- When a task ends, the socket file is removed and the task token revoked.
+
+### 5.9 HITL Gateway
+
+1. On `approval.propose`, check the schema (DS-05 `approval-payload`), the allowlist, and the risk grade (§9.5.1 rule 2).
+2. The Gateway computes artifact hashes and commits itself. It never uses hashes sent by agents.
+3. Count fatigue limits: 10 a day, 2 per task per day. A batch of the same L2 kind and a work plan each count as one (§9.5.4). Over the limit, defer to the next day, batching lower priorities first.
+4. Canonicalize the payload, compute `payload_hash`, create a 128-bit nonce, and insert an `approval` row (`pending`).
+5. Write `$FW_RUN/approvals/<id>/payload.json` (DS-04 section 4.1). The Gateway builds the screen data (target, diff summary, cost, how to revert). The agent's explanation is a separate field.
+6. Add `notify.discord` (approval ID and link only) to the outbox.
+7. When the approval page writes `assertion.json` or `denial.json`, a file watcher (inotify, with 30-second polling as backup) reads it and sets the display status of `approval` to `approved` or `denied`. For `approved`, it sends `approval.consume` (approval ID) to `executor.sock` at once. The Executor decides the effect and consumes it (DS-14 section 5.8). Signatures written while the core was off are consumed by the Executor's startup check (X-10). When the consumption result arrives, the core makes the task and plan transitions (the matching action for L2; `draft → approved` for `plan.approve`).
+8. After expiry, set `expired` and send the task to `blocked(resume_state=awaiting_approval)` (§9.5.2 rule 4).
+
+## 6. Data Model
+
+Follows Appendix D.2. This document adds:
+
+| Table | Fields | Description |
+|---|---|---|
+| `task_transition` | `from_state`, `to_state` primary key | 27 rows: the 31 allowed transitions minus the `blocked` resumes |
+| `idempotency` | `key` (primary key), `request_sha256`, `response_json`, `created_at` | Deleted after 30 days |
+| `task` | Adds `run_id`, `pid`, `pid_started_at` | PID reuse detection during recovery |
+| `schema_migrations` | `version`, `applied_at`, `sha256` | Migration records |
+
+Migration rules:
+
+- Numbered SQL files (`packages/db/migrations/0001_init.sql` …). A backup is made before applying (DS-19).
+- If the hash of an applied file changes, startup is refused.
+- No rollback SQL. Changes go expand → migrate → contract, and failures restore from backup (same principle as `safe-db-migration` in §6.7.4).
+
+## 7. Interface Signatures
+
+```ts
+// packages/core/src/usecases/tasks.ts
+export function createTask(spec: TaskSpec, actor: Actor, key: string): Result<TaskId>;
+export function transition(id: TaskId, req: TransitionRequest): Result<TaskView>;
+export function cancelTask(id: TaskId, actor: Actor, key: string): Result<TaskView>; // checks remote first when merging
+
+// packages/core/src/usecases/leases.ts
+export function acquireLeases(task: TaskId, resources: string[]): Result<Lease[]>;   // in key order
+export function renewLeases(task: TaskId): Result<void>;
+export function releaseLeases(task: TaskId): void;
+
+// packages/core/src/usecases/gateway.ts
+export function proposeApproval(task: TaskId, proposal: ApprovalProposal): Result<ApprovalId>;
+export function syncApprovalFiles(id: ApprovalId): Result<ApprovalView>;
+
+// packages/core/src/adapters/socket/protocol.ts
+export interface Request { id: string; method: string; params: object; idempotency_key?: string; task_token?: string }
+export type Response = { id: string; ok: true; value: unknown } | { id: string; ok: false; code: FwErrorCode; retryable: boolean; message: string; next: string };
+```
+
+Error codes follow §8.6 and add: `FW-E-TRANSITION`, `FW-E-RISK-LOWER`, `FW-E-TAINT`, `FW-E-FATIGUE` (deferred by fatigue limits), `FW-E-FROZEN` (refused during `freeze`, DS-14 and DS-19), `FW-E-READONLY` (read-only after failed recovery).
+
+Commands (§8.6): `fw task create|ready|resume|cancel|stop`, `fw run`, `fw status`, `fw events`, `fw freeze`. Plan, decision, and module commands are set in DS-11 and DS-17.
+
+## 8. Error Handling
+
+| Situation | Behavior |
+|---|---|
+| `SQLITE_BUSY` | Retry 3 times after `busy_timeout`; then `FW-E-CONFLICT` |
+| Trigger rejection | Roll back with the matching error code. Treated as a code bug and recorded as an event |
+| `quick_check` failure | Start read-only, alert at once, DB corruption runbook (§16.3) |
+| Socket message over 1 MiB | Close the connection |
+| Task token mismatch | Reject, event `agent.auth_failed`; after 3 on the same task, task `blocked` |
+| outbox fails 5 times | `dead`, alert |
+
+## 9. Security Considerations
+
+1. `state.db` belongs to the Leader user, so programs under the same user can change it. That is why approval effect and merge decisions are made by the Executor with signatures and its own ledger (§9.5.2 rule 1).
+2. Triggers stop mistakes, not attacks (§8.3 rule 8). Detection after the fact relies on the daily hash sent outside.
+3. `agent.sock` has no methods for state transitions, approval decisions, or risk changes. Agents only propose.
+4. A task token grants only that task's rights and is revoked when the task ends.
+
+## 10. Test Cases
+
+| ID | Input | Expected result |
+|---|---|---|
+| O-01 | Try all 110 state pairs | Only the 31 allowed succeed; the rest give `FW-E-TRANSITION` |
+| O-02 | SIGKILL the process right before and after each transition | After restart, state and events agree |
+| O-03 | Two workers process the same outbox row | One PR (receiver's idempotency key) |
+| O-04 | Acquire a new lease after expiry, then write with the old fencing token | Rejected |
+| O-05 | (API mode) 100 concurrent reservations, cap 10 | Tested in DS-16. In subscription mode, PL-01 and 02 |
+| O-06 | Base branch changes | Earlier CI and reviews void; back to `verifying` (with DS-11 and DS-13) |
+| O-07 | Try changing events, approvals, budget, or taint with `REPLACE` statements | Code check fails. Even if run directly, triggers reject |
+| NFR-02 | 100 forced kills | 0 completed transitions lost |
+| NFR-07 | A command twice with the same idempotency key; same key with different content | First result returned; `FW-E-CONFLICT` |
+| Extra-1 | Run `fw-core` twice | The second exits with code 4 |
+| Extra-2 | Risk grade R2 → R1; taint 1 → 0 | Triggers reject |
+| Extra-3 | The 11th approval proposal of the day | `FW-E-FATIGUE`, deferred to the next day |
+| Extra-4 | Connect to `agent.sock` with another task's token | Rejected |
+
+## 11. Change Scope
+
+| Path | Role |
+|---|---|
+| `pnpm-workspace.yaml`, root `package.json`, `tsconfig.base.json` | Monorepo (W1-1) |
+| `packages/db/migrations/*.sql`, `packages/db/src/{migrate,connect}.ts` | Migrations, connection rules |
+| `packages/core/src/domain/**` | States, transitions, error codes |
+| `packages/core/src/usecases/{tasks,leases,gateway,recovery,events}.ts` | Use cases |
+| `packages/core/src/adapters/{sqlite,socket,discord,clock}/**` | Adapters |
+| `packages/core/src/outbox/worker.ts` | outbox worker |
+| `apps/cli/src/**` | `fw` CLI |
+| `apps/core/src/main.ts` | `fw-core` entry point |
+| `tools/install/fw-core.service`, `com.flywheel.core.plist` | Service definitions |
+| `tools/checks/sql/no-replace.ts` | Code check (DS-05 extension) |
+| `packages/core/test/**`, `tools/verify/ddl/**`, `tools/verify/concurrency/**` | Section 10 |
+
+**Allowed directories:** root config files, `packages/db/`, `packages/core/`, `apps/cli/`, `apps/core/`, `tools/install/`, `tools/checks/sql/`, `tools/verify/ddl/`, `tools/verify/concurrency/`.
+
+## 12. Step Verification
+
+| Step | Verification |
+|---|---|
+| 1. Monorepo, CI, schema-generated types (PR 01, 02) | → verify: install, test, build pass in a fresh clone |
+| 2. Migrations, connection rules, single-writer lock (PR 03) | → verify: Extra-1, `foreign_keys` check test |
+| 3. Transitions, triggers, event chain (PR 04) | → verify: O-01, O-02, O-07, NFR-02, Extra-2 |
+| 4. outbox, recovery (PR 05) | → verify: O-03, NFR-07 |
+| 5. Leases (PR 06) | → verify: O-04; 1 of 50 concurrent leases succeeds as in Appendix E.4 |
+| 6. Sockets and task tokens | → verify: Extra-4, message size and rate limits |
+| 7. Gateway | → verify: Extra-3; approval files match the DS-04 format |
+
+## 13. Do Not
+
+1. Do not write `state.db` outside `fw-core`. Test tools also use the socket (except the DDL checker).
+2. Do not use `REPLACE`-family statements.
+3. Do not trust hashes, risk grades, or taint values sent by agents.
+4. Do not edit or delete events.
+5. Do not use the approval status (`approved`) as the basis for execution. The basis is the Executor's signature verification.
+
+## 14. Consequences
+
+- **Gains:** State and events change consistently in one place. Even with forced kills and retries, side effects happen once.
+- **Costs:** One PC and one process mean work stops during PC failures. Every feature goes through `fw-core`, which creates coupling.
+- **Revisit when:** There are two writer machines, or restore time exceeds the target (2 hours) (D-01).
+
+## 15. Open Questions
+
+| ID | Question | How to check | Work |
+|---|---|---|---|
+| OQ-01 | Can Node use the peer UID check on Unix sockets (`LOCAL_PEERCRED`) on macOS? | Measure. If not, use file permissions only | W1-2 |
+| OQ-02 | Is trigger, `STRICT`, and FTS5 support in Node's built-in `node:sqlite` enough in the pinned Node version? | Re-run the Appendix E.4 DDL tests | W1-2 |
