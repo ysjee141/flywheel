@@ -16,7 +16,7 @@
 
 지금은 구독 모드다. LLM API 예산은 0이고, 제한은 달러가 아니라 구독의 5시간·7일 사용량이다(§8.9 규칙 1). 예산 라우터는 세 가지를 한다.
 
-1. **사용량 관측:** 5시간·7일 사용률을 모으고, 같은 창에서 최댓값을 쓴다. 관측값이 10분보다 오래되면 새 작업을 시작하지 않는다.
+1. **사용량 관측:** 5시간·7일 사용률을 모으고, 같은 창에서 최댓값을 쓴다. 관측값이 10분보다 오래되면 마지막 값이 80% 미만일 때만 새 작업을 시작한다(D-29).
 2. **단계 판정:** 60% 알림, 80% 새 루프 작업 중지, 95% 새 작업 중지, 100% 호출 거부(§8.9 규칙 5). `usageGate()` 하나로 DS-11이 묻는다.
 3. **모델 등급과 토큰 측정:** 등급(`small`·`standard`·`frontier`)을 설정 파일의 모델 ID로 바꾸고, 작업별 토큰을 기록해 주간 지표를 만든다.
 
@@ -40,8 +40,7 @@
 
 ```mermaid
 flowchart LR
-  SL[상태 줄 명령<br/>fw-usage-tap] -->|파일| OBS
-  SE[stream-json<br/>한도 이벤트] -->|DS-12| OBS
+  SE[stream-json<br/>rate_limit_event] -->|DS-12| OBS
   OBS[(usage_observation)] --> EFF[창별 최댓값<br/>신선도 확인]
   EFF --> GATE{usageGate}
   GATE --> ORCH[DS-11 틱]
@@ -57,12 +56,11 @@ flowchart LR
 
 | 경로 | 설명 | 상태 |
 |---|---|---|
-| A. 상태 줄 | Claude Code는 상태 줄 명령에 `rate_limits.five_hour`, `rate_limits.seven_day`(`used_percentage`, `resets_at`)가 든 JSON을 준다. 첫 응답 뒤, 구독 요금제에서만 나온다(§8.9 규칙 3). 인라인 설정의 `statusLine`에 `fw-usage-tap`을 등록한다. 이 명령은 받은 JSON에서 두 값만 골라 `$FW_RUN/usage/<세션 ID>.json`에 쓴다 | 문서 확인됨 |
-| B. 스트림 이벤트 | `stream-json`에 한도 관련 이벤트가 있으면 DS-12가 `rate_limit` 표준 이벤트로 넘긴다 | 확인 필요(DS-12 OQ-01) |
-| C. 리더 세션 | 리더의 대화형 Claude Code 설정에도 `fw-usage-tap`을 선택적으로 등록한다. 리더 사용분을 함께 볼 수 있다 | 선택 |
+| 스트림 이벤트 | `-p --output-format stream-json`은 모델 응답마다 `rate_limit_event`를 낸다. `rate_limit_info.unifiedWindows`의 `five_hour`, `seven_day`에 `utilization`(0~1), `resetsAt`, `status`가 있다. DS-12가 창마다 `rate_limit` 표준 이벤트로 바꾼다. `used_percentage`는 `utilization` × 100을 반올림한 값이다 | 확인됨(HC-22, 2.1.332) |
+| 상태 줄 | `-p` 실행에서 `statusLine` 명령이 호출되지 않는다(HC-22). 쓰지 않는다(D-29) | 쓰지 않음 |
 
-- **확인 필요(OQ-01, HC-22, W0-10):** `-p` 비대화형 실행에서 상태 줄 명령이 호출되는가. 호출되지 않으면 B가 주 경로이고, B도 없으면 C와 "실행 중 세션 없음 → 마지막 값 유지" 규칙으로 버틴다. 이 경우 10분 신선도 규칙 때문에 루프가 자주 멈출 수 있다. 측정 뒤 규칙을 조정한다.
-- `fw-usage-tap`은 단일 빌드 파일이고 정책 배포본에 들어간다(DS-03과 같은 위치). 네트워크를 쓰지 않는다.
+- 이 이벤트는 세션이 실행 중일 때만 나온다. 작업 사이에는 관측이 없으므로 본문 5.2절의 `stale` 규칙을 따른다.
+- 이벤트는 계정 전체의 사용률이다. 리더의 직접 사용분도 들어 있다.
 
 ### 5.2 유효 사용률
 
@@ -74,7 +72,9 @@ flowchart LR
 ```
 
 - `resets_at`이 바뀌면 새 창이다. 이전 창의 최댓값은 쓰지 않는다.
-- 마지막 관측이 10분보다 오래되면 `stale`이다. `stale`이면 새 작업을 시작하지 않는다(§8.9 규칙 4, PL-02). 실행 중 작업은 계속한다.
+- 마지막 관측이 10분보다 오래되면 `stale`이다. 작업 사이에는 대부분 `stale`이다.
+- `stale`이고 판정값이 80% 미만이면 판정값대로 판정한다. 새 작업을 시작하고, 첫 응답의 관측으로 다시 판정한다(§8.9 규칙 4, D-29, PL-02).
+- `stale`이고 판정값이 80% 이상이면 `no_new_tasks`다. 실행 중 작업은 계속한다.
 
 ### 5.3 단계 판정
 
@@ -85,7 +85,7 @@ flowchart LR
 | 80~94% | `no_new_loop` — 새 루프 작업 금지, 판단 작업과 리더 요청 작업은 허용 | 알림 |
 | 95~99% | `no_new_tasks` — 실행 중 작업만 마무리 | 계획 `stopped(usage_95)`(DS-11) |
 | ≥ 100% | `reject` — 호출 거부, 실행 중 작업도 `blocked` | 즉시 알림 |
-| `stale` | `no_new_tasks` | 하루 요약에 관측 경로 점검 |
+| `stale`이고 판정값 ≥ 80% | `no_new_tasks` | - |
 
 - 7일 한도가 2주 연속 소진되면 R0 작업을 멈추고, 다음 계획의 작업 크기를 줄이라는 피드백 후보를 만든다(§8.9 규칙 6).
 - 판정 함수는 순수 함수다. 입력은 관측 목록과 현재 시각뿐이다.
@@ -141,7 +141,7 @@ Dreaming의 기회 실행(§10.4)이 쓴다. Phase 1에는 함수와 시험만 �
 
 | 표 | 필드 |
 |---|---|
-| `usage_observation` | `id`, `source`(statusline·stream·leader), `session_id`, `window`(five_hour·seven_day), `used_percentage`(0~100 정수), `resets_at`, `observed_at` |
+| `usage_observation` | `id`, `source`(stream), `session_id`, `window`(five_hour·seven_day), `used_percentage`(0~100 정수), `resets_at`, `observed_at` |
 | `token_usage` | `id`, `task_id`, `run_id`, `model_tier`, `model_id`, `input`, `output`, `cache_read`, `cache_write`, `at` |
 | `usage_alert` | `window`, `resets_at`, `level`(60·80·95·100), `sent_at` — 창마다 단계별 1회 |
 | `budget_entry` | 부록 D.2. API 모드 전까지 쓰지 않는다 |
@@ -160,31 +160,29 @@ export function resolveModel(tier: "small" | "standard" | "frontier", vendor: "c
 export function recordUsage(e: UsageEvent, ctx: { taskId: string; runId: string; tier: string }): Result<void>;
 export function weeklyMetrics(weekStart: number): Result<WeeklyTokenMetrics>;
 export function overBudget(taskId: string): Result<{ over: boolean; ratio: number }>;
-
-// tools/usage-tap/src/main.ts  (상태 줄 명령)
-export function main(stdin: Readable, outDir: string): Promise<0>;              // 항상 0, 상태 줄에는 짧은 문자열만 출력
 ```
 
 ## 8. 오류 처리
 
 | 상황 | 동작 |
 |---|---|
-| 상태 줄 JSON에 `rate_limits` 없음(첫 응답 전, API 키 인증) | 기록하지 않음 |
-| 관측 파일 형식 오류 | 무시, 개수 기록 |
-| 관측 경로 전체가 24시간 없음 | 즉시 알림. 루프는 `stale` 규칙으로 이미 멈춰 있음 |
+| `rate_limit_event`에 `unifiedWindows` 없음(API 키 인증) | 기록하지 않음 |
+| 이벤트 형식 오류 | 무시, 개수 기록 |
+| 작업을 실행했는데 관측이 24시간 없음 | 즉시 알림. 이벤트 형식이 바뀌었을 수 있다 |
 | `config/models.yaml`에 등급 없음 | 작업 시작 거부 `FW-E-POLICY` |
 
 ## 9. 보안 고려
 
-1. `fw-usage-tap`은 Claude 프로세스가 부르는 명령이다. `fw-agent`로 돌고 관측 파일만 쓴다. 관측 파일은 위조될 수 있다. 위조로 낮은 값을 쓰면 루프가 한도를 넘을 수 있다. 그래서 같은 창에서 최댓값을 쓰고, 여러 경로(A·B·C)의 최댓값을 함께 쓴다. 높은 값 위조는 루프를 멈출 뿐이다.
-2. 구독 약관의 "일반적인 개인 사용" 범위를 지키기 위해 루프는 계획 단위로만 돈다. 상시 실행은 없다(§8.9 규칙 13, R-24).
+1. 관측값은 `fw-agent`로 실행한 Claude 프로세스의 출력에서 온다. 낮은 값이 들어오면 루프가 한도를 넘을 수 있다. 그래서 같은 창에서 최댓값을 쓴다. 높은 값은 루프를 멈출 뿐이다.
+2. `stale`에서 시작한 작업은 첫 응답 하나만큼 상한을 넘을 수 있다. 첫 관측 뒤에는 본문 5.3절의 판정을 따른다(D-29).
+3. 구독 약관의 "일반적인 개인 사용" 범위를 지키기 위해 루프는 계획 단위로만 돈다. 상시 실행은 없다(§8.9 규칙 13, R-24).
 
 ## 10. 시험 사례
 
 | ID | 입력 | 기대 결과 |
 |---|---|---|
 | PL-01 | 판정값 59, 60, 80, 95, 100 | `open`, `open`+알림, `no_new_loop`, `no_new_tasks`, `reject` |
-| PL-02 | 마지막 관측 11분 전 | `no_new_tasks`. 같은 창에 93과 81 관측 → 93 사용 |
+| PL-02 | 마지막 관측 11분 전, 판정값 79 / 85 | 79는 `open`, 85는 `no_new_tasks`. 같은 창에 93과 81 관측 → 93 사용 |
 | PL-07 | 가짜 스트림 이벤트 50개 | `token_usage` 합 = 이벤트 합 |
 | 추가-1 | `resets_at`이 바뀐 새 창의 첫 관측 20 | 이전 창 최댓값을 쓰지 않음 |
 | 추가-2 | 5시간 40%, 7일 85% | `no_new_loop`(높은 쪽) |
@@ -196,12 +194,11 @@ export function main(stdin: Readable, outDir: string): Promise<0>;              
 | 경로 | 역할 |
 |---|---|
 | `packages/core-services/budget/src/{usage,gate,models,tokens,metrics,quota}.ts` | 예산 라우터 |
-| `tools/usage-tap/src/main.ts` | 상태 줄 명령 |
 | `config/models.yaml`, `config/token-budgets.yaml` | 설정(R2) |
 | `packages/db/migrations/00xx_usage.sql` | 표 |
 | `packages/core-services/budget/test/**` | 본문 10절 |
 
-**허용 디렉터리:** `packages/core-services/budget/`, `tools/usage-tap/`, `config/`, `packages/db/migrations/`.
+**허용 디렉터리:** `packages/core-services/budget/`, `config/`, `packages/db/migrations/`.
 
 ## 12. 단계별 검증
 
@@ -209,26 +206,26 @@ export function main(stdin: Readable, outDir: string): Promise<0>;              
 |---|---|
 | 1. 관측 표와 유효값 | → 검증: PL-02, 추가-1·2 |
 | 2. `usageGate`와 알림 | → 검증: PL-01 |
-| 3. `fw-usage-tap`과 실측 | → 검증: 대화형·`-p` 각각 관측 파일이 생기는지(OQ-01) |
+| 3. 스트림 이벤트 실측 | → 검증: 고정 버전의 `-p` 실행에서 `rate_limit` 표준 이벤트가 관측 표에 쌓인다(HC-22) |
 | 4. 모델 등급 해석 | → 검증: 등급 없음 거부 |
 | 5. 토큰 기록과 지표 | → 검증: PL-07, 추가-4, 주간 지표 표 |
 
 ## 13. 하지 말 것
 
 1. 모델 ID를 코드와 문서에 쓰지 않는다.
-2. 오래된 관측값으로 새 작업을 시작하지 않는다.
+2. 판정값이 80% 이상이면 오래된 관측값으로 새 작업을 시작하지 않는다.
 3. 토큰 예산 초과로 실행 중 작업을 멈추지 않는다(지표용).
 4. 요금제 변경을 자동으로 하지 않는다.
 
 ## 14. 결과
 
 - **얻는 것:** 리더 몫 20%를 지키면서 남는 한도에서 루프를 돌린다. 모델별 사용과 작업당 토큰이 보인다.
-- **대가:** 관측 경로가 Claude Code 내부 동작(상태 줄, 스트림)에 기대므로 버전마다 다시 확인해야 한다.
+- **대가:** 관측 경로가 Claude Code의 스트림 이벤트(`rate_limit_event`)에 기대므로 버전마다 다시 확인해야 한다.
 - **다시 검토할 조건:** API 모드를 도입할 때(달러 원장 사용), 관측 경로가 바뀔 때.
 
 ## 15. 열린 질문
 
 | ID | 질문 | 확인 방법 | 작업 |
 |---|---|---|---|
-| OQ-01 | `-p` 실행에서 상태 줄 명령이 호출되는가? | 고정 버전 실측(HC-22) | W0-10 |
+| OQ-01 | `-p` 실행에서 상태 줄 명령이 호출되는가? | 고정 버전 실측(HC-22). **결과(2026-12-01, 2.1.332):** 호출되지 않는다. 스트림 이벤트를 쓴다(D-29) | W0-10, 해결 |
 | OQ-02 | 작업 유형별 기본 예산이 실제와 맞는가? | 4주 분포 | Phase 1 뒤 |

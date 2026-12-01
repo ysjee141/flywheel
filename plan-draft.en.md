@@ -4,7 +4,7 @@
 |---|---|
 | Status | Draft v0.9 (review needed) |
 | Created | 2026-11-27 |
-| Revised | 2026-12-01 (v0.9 detailed design re-review: design approval validity (D-27), KPI-07 approximation (D-28), design approval payload, artifact task kinds, self-modification list scope, ledger reconciliation after restore, HC-22, list sync. v0.8 full review of the Phase 1 detailed design: tasks versus Workflow steps (D-23), self-modification approval unit (D-24), approval expiry and the consumption ledger, merging pre-plan artifacts, three document templates (D-25), three borrowed Skills (D-26), tests X-08–12 and PL-12–15, Phase 1 re-estimate, DS-23–25. 2026-11-30 third review: execution model, Workflow format, Registry data contracts, plan/decision/module CLI, platform tests, Phase 0 work items, minimal module composition, detailed design document list. Second review: reverting merge defects, plan state transitions, operational secret storage, Flywheel upgrades, loop metrics, Discord alerts, fallback review vendor, Apache-2.0. First review: 12 inconsistencies, work plan data contracts, approval levels, plan execution tests, SOLID and FSD, recovery keys) |
+| Revised | 2026-12-01 (W0-10 measurements: HC-21, HC-22, usage observation path (D-29). v0.9 detailed design re-review: design approval validity (D-27), KPI-07 approximation (D-28), design approval payload, artifact task kinds, self-modification list scope, ledger reconciliation after restore, HC-22, list sync. v0.8 full review of the Phase 1 detailed design: tasks versus Workflow steps (D-23), self-modification approval unit (D-24), approval expiry and the consumption ledger, merging pre-plan artifacts, three document templates (D-25), three borrowed Skills (D-26), tests X-08–12 and PL-12–15, Phase 1 re-estimate, DS-23–25. 2026-11-30 third review: execution model, Workflow format, Registry data contracts, plan/decision/module CLI, platform tests, Phase 0 work items, minimal module composition, detailed design document list. Second review: reverting merge defects, plan state transitions, operational secret storage, Flywheel upgrades, loop metrics, Discord alerts, fallback review vendor, Apache-2.0. First review: 12 inconsistencies, work plan data contracts, approval levels, plan execution tests, SOLID and FSD, recovery keys) |
 | Input | [request-draft.md](request-draft.md) |
 | Evidence | Appendix C (external sources), Appendix D (data contracts), Appendix E (evidence), §23 (decision record) |
 | Writing rules | STE (§19). Korean original: [plan-draft.md](plan-draft.md) |
@@ -377,7 +377,7 @@ Each condition was tested once. Retest whenever the Claude Code version changes 
 | Host change monitoring | Check the Leader's home and system settings for changes once a day. Report suspicious changes in the daily digest. If Hook or policy file hashes differ, `fw freeze` at once. | Relaxed |
 | Work folder | An independent clone per task. Never opened with the Leader's shell or IDE. Results come back only as patches (§5.5.3). | Required |
 
-1. The run command clears environment variables with `env -i` and uses `--setting-sources ""`, inline settings, `--strict-mcp-config`, `--permission-mode dontAsk`, and `--max-turns` (§5.4.2, §5.7). Subagents run one at a time via `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS=1`, `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=1`, and `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` (the default allows 20 at once). On Linux/WSL2, install `socat`. With `failIfUnavailable: true`, startup is refused when the sandbox is unavailable. Without that option it ran with no sandbox (verified).
+1. The run command clears environment variables with `env -i` and uses `--setting-sources ""`, inline settings, `--strict-mcp-config`, `--permission-mode dontAsk`, and `--max-turns` (§5.4.2, §5.7). Subagents run one at a time via `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS=1`, `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=1`, and `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` (the default allows 20 at once). On 2.1.332 with the limit at 1, the second call was refused with "limit reached". Without the limit, two subagents ran at the same time (verified, W0-10). On Linux/WSL2, install `socat`. With `failIfUnavailable: true`, startup is refused when the sandbox is unavailable. Without that option it ran with no sandbox (verified).
 2. In non-interactive runs, permission questions are treated as denials (verified and documented). `dontAsk` mode denies every call not covered by allow rules. So the plan approval sets the needed allow rules in advance. If a task is blocked, only that task becomes a decision request. `auto` and `bypassPermissions` modes are not used.
 3. Do not use bypass flags such as `--dangerously-*`, `--yolo`, `--skip-trust`. `--bare` skips Hooks and does not read subscription auth, so it is not used.
 4. Authentication: `fw-agent` gets a one-year token issued by `claude setup-token` as `CLAUDE_CODE_OAUTH_TOKEN`. Login under a different OS user is not documented, and the macOS Keychain can be locked for a user with no GUI login. The token is hidden from commands (table above), and the runbook covers renewal before expiry and revocation on leak (§16.3).
@@ -1024,8 +1024,8 @@ Worktrees split only files. DBs, ports, caches, and vault writes collide. So eac
 
 1. We are in subscription mode now. LLM API budget is 0; the fixed cost is USD 20/month. The Budget Router limits tasks by the subscription's 5-hour and weekly limits, run time, and turns instead of dollars.
 2. The default task limit is 45 minutes and 60 turns (proposed, role spec `limits`). The base policy's 60 minutes (§5.4.5) is a hard cap that even a role spec cannot exceed.
-3. Read usage from the JSON that the Claude Code status line receives: `rate_limits.five_hour` and `rate_limits.seven_day` (`used_percentage`, `resets_at`). These are documented. They appear only after the first response and only on subscription plans. Use the highest value observed in the same reset window. When values from several sessions mix, older values can overwrite newer ones. We saw 93% turn into 81% (verified).
-4. If the last observation is older than 10 minutes, start no new tasks.
+3. Read usage from `rate_limit_event` in `-p --output-format stream-json`. `rate_limit_info.unifiedWindows` has `five_hour` and `seven_day` with `utilization` (0 to 1) and `resetsAt`. It appears after each model response and only on subscription plans. The status line command is not called in `-p` runs (HC-22, verified). Use the highest value observed in the same reset window. When values from several sessions mix, older values can overwrite newer ones. We saw 93% turn into 81% (verified).
+4. If the last observation is older than 10 minutes, start a new task only when the last value is below 80%. The started task decides again with its first response's observation (D-29).
 5. Usage steps (the higher of the 5-hour and weekly limits):
 
 | Usage | Action |
@@ -2631,7 +2631,7 @@ flowchart LR
 | R-13 | External Skill packs and tools are imported as-is. | Supply-chain risk, telemetry, license issues | Borrow principles only. Pin borrowed Skills, turn off telemetry, and pass the config audit (§11.5). |
 | R-14 | Agent-written text is hard to read, so the Leader approves without understanding. | HITL becomes a formality. Wrong changes pass. | Apply readability rules and checks to human-facing outputs (§19.4). Set an approval request format (§9.3). |
 | R-15 | Auto-merge lets defects into `main` without Leader review. Private repositories have no server protection, so `main` can be polluted if compromised. | Late discovery raises rollback cost. | Strengthened checks, cross-vendor review, Friday sample audit of 10, automatic loop stop (§8.10, §9.6.3). Deploy only signed releases and find gaps within 10 minutes with the ledger audit (§5.6). |
-| R-16 | Usage observations get overwritten, so limits are misread. | Exceeding limits | Use the window maximum; stop new tasks if the observation is older than 10 minutes (§8.9). |
+| R-16 | Usage observations get overwritten, so limits are misread. | Exceeding limits | Use the window maximum; stop new tasks if the observation is older than 10 minutes and at 80% or more (§8.9). |
 | R-17 | Defects remain even when cross-vendor reviewers agree. | Defective merges | Measure detection monthly with 20 planted defects (§9.6.2). |
 | R-18 | Passing Phase 2 does not guarantee Types C and D can run. | Delayed mobile or marketplace starts | Verify builds and isolation when those packs start (§14.5). |
 | R-19 | Agents run without Leader supervision. File tools and Hooks run outside the sandbox, and `fw-agent` can read the subscription token. | Host file tampering, token exposure | Dedicated OS user, read-only Hooks and policy, limited write paths, resource limits, host change monitoring (§5.5.1). Token exposure is accepted. |
@@ -2706,6 +2706,7 @@ These are the main decisions this plan adopts. To change a decision, add a new r
 | D-26 | Three public Skills (humanizer, ponytail, unslop) are borrowed. Take only instructions at a pinned commit, and check the effect with evals (§11.5.1). | Skills already exist for AI writing style, over-engineering, and AI-looking screens. | Evals cost usage. They were built for English, so the effect on Korean must be checked separately. | When eval scores do not improve over the baseline | Adopted (Leader proposal) |
 | D-27 | A design approval ends when no plan referencing it is approved within 30 days of approval, or when every plan that referenced it ends. A plan file names a `design_ref` per feature (§8.10 rule 13). | Old designs do not linger as execution envelopes, and gate 2 checks the self-modification list per feature exactly. | A design older than 30 days must be approved again. | When design re-approvals exceed 3 per month | Confirmed (Leader decision) |
 | D-28 | In Phase 1, KPI-07 (Leader time per plan) is approximated by time spent on the approval page and the decision screen. Exact values start with `leader_time` in Phase 2 (DS-24 section 5.6). | The baseline can start in Phase 1. | Thinking time away from the screens is missed. | When `leader_time` and the approximation differ by more than 30% in Phase 2 | Confirmed (Leader decision) |
+| D-29 | Read subscription usage from `rate_limit_event` in the `stream-json` of `-p` sessions. Do not use the status line path (`fw-usage-tap`). If the observation is older than 10 minutes, start a new task only when the last value is below 80%, and decide again at the first response (§8.9 rules 3 and 4, DS-16 sections 5.1 and 5.2). | The status line command was not called in `-p` runs (HC-22). The event appears only while a session runs, so the unchanged 10-minute rule would always stop work after idle time. | One response can exceed the limit. Observation depends on Claude Code's internal event format. | When the pinned version changes, or the event name or format changes | Confirmed (Leader decision) |
 
 ## Appendix A. Requirement Traceability
 
@@ -2952,6 +2953,8 @@ on_fail:
 
 WSL2 6.18, bubblewrap 0.11.1, Node 26.10.0 (built-in SQLite 3.53.4), sqlite3 CLI 3.50.6, git 2.53.0, Claude Code 2.1.331, ajv 8, mermaid 11, Docker `postgres:17-alpine`. This checked design examples; it is not evidence that Phase 0 passed.
 
+W0-10 (2026-12-01): The pinned version for `fw-agent` is Claude Code 2.1.332. Model training use is off for the Leader's account (Leader confirmed). HC-21 and HC-22 were measured on this version. The Leader's own Claude Code keeps auto-update. Versions have separate folders, so tests run the pinned version file by path.
+
 ### E.2 Hook Contract (Claude Code 2.1.331)
 
 Each condition ran once with `claude -p` in a temp directory. The verdict is whether the tool created a `MARK` file.
@@ -2978,8 +2981,8 @@ Each condition ran once with `claude -p` in a temp directory. The verdict is whe
 | HC-18 | Bypass a string Hook with `bash -c` | **Bypassed** |
 | HC-19 | `--setting-sources ""` | `CLAUDE.md` not read |
 | HC-20 | Subagent tool IDs | Matched between stream and Hook |
-| HC-21 | Whether Skills, agents, and instructions load with `--setting-sources ""` | To observe |
-| HC-22 | Whether the `statusLine` command is called with `rate_limits` in `-p` runs | To observe. If it is not called, choose DS-16's fallback path before Phase 1 |
+| HC-21 | Whether Skills, agents, and instructions load with `--setting-sources ""` | Loaded (2.1.332). `--plugin-dir`, `--agents`, and `--append-system-prompt-file` all apply. Plugins from the parent environment variable `CLAUDE_CODE_PLUGIN_DIRS` also load |
+| HC-22 | Whether the `statusLine` command is called with `rate_limits` in `-p` runs | **Not called** (2.1.332). `stream-json` emits `rate_limit_event` after each response. It is the observation path (D-29) |
 
 Remaining: HC-10, interactive mode, `allowManagedHooksOnly`.
 
@@ -3136,7 +3139,7 @@ Concurrency tests killed processes. Power loss was not tested.
 | X-11 | The task state follows the Workflow step kind. A Workflow that breaks the step order rules is rejected at registration. An R0 task passes `reviewing` at once. |
 | X-12 | Schema changes and self-modification changes declared by the approved design do not become decision requests. Changes outside the declaration do. |
 | PL-01 | At each usage step of 60, 80, 95, and 100%, the set action happens (notify, stop new loop tasks, stop new tasks, reject calls). |
-| PL-02 | If the usage observation is older than 10 minutes, new tasks do not start. The maximum within the same window is used. |
+| PL-02 | If the usage observation is older than 10 minutes and the last value is 80% or more, new tasks do not start. Below 80%, a task starts and its first response decides again. The maximum within the same window is used. |
 | PL-03 | Exceeding injection caps (`AGENTS.md` 200 lines, index 100 lines, automatic recall tokens) fails CI. |
 | PL-04 | Two modules declaring the same artifact in `owns` are rejected at registration. Disabling a module that an enabled module depends on is rejected. |
 | PL-05 | The config audit finds risky harness, Hook, MCP, and permission changes and blocks the merge. |

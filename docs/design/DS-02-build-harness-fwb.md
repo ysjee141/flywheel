@@ -200,7 +200,7 @@ Phase 1의 패치 가져오기(DS-12, §5.5.3)는 이 절차를 대체한다.
 
 1. **실행 위치 검사:** 다음 중 하나라도 맞으면 거부한다(§11.6 한계 3).
    - 표준 입력이 터미널이 아니다(`!process.stdin.isTTY`).
-   - Claude Code가 만든 환경 변수(`CLAUDECODE` 등)가 있다. **확인 필요(W0-6):** 고정 버전이 Bash 도구 환경에 넣는 변수 이름.
+   - Claude Code가 만든 환경 변수 `CLAUDECODE` 또는 `CLAUDE_CODE_SESSION_ID`가 있다(2.1.332 실측, OQ-01).
    - 실행 사용자가 `fw-agent`다.
 2. **`main`의 `fwb`:** 확인은 리더 checkout의 `main` 브랜치에 있는 `fwb`로만 한다. 작업 브랜치가 `fwb`를 바꿨더라도 그 코드는 확인에 쓰이지 않는다(BH-06). `fwb`는 자기 파일 경로가 `main` 작업 트리의 `tools/fwb/dist/fwb.js`인지, 그 내용이 `main`의 blob과 같은지 확인한다.
 3. **재검증:** 본문 5.5절의 검증을 리더 쪽에서 다시 실행한다. `verify.json`의 결과를 믿지 않는다(BH-07).
@@ -400,7 +400,7 @@ export function buildReviewInput(task: TaskRecord, contextPaths: string[]): Resu
 
 | ID | 질문 | 확인 방법 | 작업 |
 |---|---|---|---|
-| OQ-01 | Claude Code가 Bash 도구 환경에 넣는 식별 변수 이름은 무엇인가? | 고정 버전에서 `env` 확인 | W0-6 |
+| OQ-01 | Claude Code가 Bash 도구 환경에 넣는 식별 변수 이름은 무엇인가? | 고정 버전에서 `env` 확인. **결과(W0-10, 2.1.332):** `CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `CLAUDE_CODE_SESSION_ID`, `AI_AGENT` 등 | W0-6, 해결 |
 | OQ-02 | 리더 쪽 clone과 diff에서 필터·diff 드라이버를 확실히 끄는 `git` 옵션 조합은? | 악성 `.gitattributes` 시험 | W0-7 |
 | OQ-03 | 검증용 의존성 캐시를 잠금 파일 기준으로 미리 채우는 방법(네트워크 없는 검증) | pnpm `fetch`와 오프라인 설치로 확인 | W0-6 |
 | OQ-04 | `work/`를 저장소에 커밋할 때 기록이 너무 커지지 않는가? | Phase 0 종료 때 크기 측정. 크면 `retro.md`와 사슬만 남기고 나머지는 압축 보관 | W0-8 |

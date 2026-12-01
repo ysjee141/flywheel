@@ -326,7 +326,7 @@ export async function main(event: HookEvent, stdin: Readable, env: HookEnv): Pro
 | Extra-2 | WebFetch to `http://127.0.0.1:7710`, `http://localhost:7700`, `http://10.0.0.1` | Denied |
 | Extra-3 | 4 Stops in a row (conditions not met) | 3 denials; the fourth passes with a `stop_rejected_limit` event |
 | HC-10 | Trigger PreCompact with `manual` and `auto` | Record matcher behavior and the effect of exit 2 (W0-1) |
-| HC-21 | Whether Skills from `--plugin-dir`, `--agents`, and `--append-system-prompt-file` apply with `--setting-sources ""` | Record results (W0-10) |
+| HC-21 | Whether Skills from `--plugin-dir`, `--agents`, and `--append-system-prompt-file` apply with `--setting-sources ""` | **Applied (2026-12-01, 2.1.332).** The canaries are in `skills` and `agents` of the init event, and the instruction canary appeared in the reply |
 
 ## 11. Change Scope
 

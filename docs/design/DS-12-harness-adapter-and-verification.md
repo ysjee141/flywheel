@@ -100,7 +100,7 @@ export type StdEvent =
 | `assistant` 메시지의 `tool_use` 블록 | `tool_started`(`id`, `name`) |
 | `user` 메시지의 `tool_result` 블록 | `tool_finished`(`tool_use_id`, `is_error`) |
 | `assistant` 메시지의 `usage` | `usage` |
-| 사용량 한도 관련 이벤트 | `rate_limit`. **확인 필요(OQ-01)** |
+| `rate_limit_event` | `rate_limit`. `rate_limit_info.unifiedWindows`의 `five_hour`, `seven_day`마다 하나씩 만든다. `usedPercent`는 `utilization` × 100이다(HC-22) |
 | `result` | `run_finished`(`num_turns`, `is_error`, `subtype`) |
 | 그 외 | 무시하고 개수만 센다 |
 
@@ -313,6 +313,6 @@ export function runVerification(task: TaskView): Promise<Result<VerifyReport>>;
 
 | ID | 질문 | 확인 방법 | 작업 |
 |---|---|---|---|
-| OQ-01 | `-p --output-format stream-json`에 사용량 한도(5시간·7일) 이벤트가 나오는가? 이벤트 이름은? | 고정 버전 실측. 없으면 DS-16의 대체 경로 | W0-10, W1-3 |
+| OQ-01 | `-p --output-format stream-json`에 사용량 한도(5시간·7일) 이벤트가 나오는가? 이벤트 이름은? | 고정 버전 실측. **결과(2026-12-01, 2.1.332):** 나온다. 이름은 `rate_limit_event`이고 모델 응답마다 1개다 | W0-10, 해결 |
 | OQ-02 | 스트림의 `tool_use`와 Hook 이벤트의 도착 순서 차이가 2초 안에 드는가? | 정상 세션 500건 측정 | W1-3 |
 | OQ-03 | `pnpm fetch`가 잠금 파일만으로 모든 패키지를 받는가(워크스페이스 포함)? | 실측 | W1-3 |

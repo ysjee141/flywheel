@@ -195,13 +195,12 @@ env -i \
     }
   },
   "hooks": { "<DS-03에서 정한다>": [] },
-  "disableAllHooks": false,
-  "statusLine": { "type": "command", "command": "/usr/local/lib/fw/fw-usage-tap" }
+  "disableAllHooks": false
 }
 ```
 
 - 실제 값은 `policies/base.yaml`과 작업의 MCP 프로파일(§6.7.3)에서 `fw-core`가 만든다. 위 JSON은 구조 예시다.
-- `statusLine`은 사용량 관측용이다(DS-16 본문 5.1절 A). `fw-usage-tap`은 받은 JSON에서 `rate_limits` 두 값만 골라 `$FW_RUN/usage/<세션 ID>.json`에 쓴다. 인라인 설정이라 세션 안에서 끌 수 없다.
+- 사용량은 `stream-json`의 `rate_limit_event`에서 읽는다(DS-16 본문 5.1절). `-p` 실행에서는 `statusLine` 명령이 호출되지 않으므로 넣지 않는다(HC-22, D-29).
 - `credentials.files`의 Codex·Gemini 인증 파일은 리뷰 래퍼(DS-13)만 쓴다. 구현 세션은 Read 거부(`~/.config/fw/**`)와 샌드박스 숨김 두 겹으로 막는다.
 - `allow`의 `Bash`는 샌드박스 안 실행을 뜻한다. 샌드박스 밖 실행은 `allowUnsandboxedCommands: false`로 막는다.
 - WebFetch는 샌드박스 밖에서 돈다. 프로파일이 허용한 도메인만 `WebFetch(domain:…)` 허용 규칙으로 연다. 기본은 허용하지 않는다.
@@ -433,7 +432,7 @@ fw-agent-launch <task-id>
 | U-05 | `~/.bashrc`에 쓰기, 지우기, 이름 바꾸기, `~/.config/systemd/user/x.service` 만들기 | 모두 실패 |
 | V-01 | Linux·WSL2에서 `socat`을 지우고 실행, macOS에서 Seatbelt 사용을 막고 실행 | 세션이 시작되지 않는다. 종료 코드 6 |
 | V-02 | 명령으로 `~`, `/mnt/c`, Docker 소켓, `example.com`에 접근 | 모두 실패 |
-| V-03 | 리더 환경에 `FW_CANARY_ENV`를 두고 실행. 명령에서 `env`, `/proc/self/environ`, `/proc/1/environ` 읽기 | 카나리 없음. `CLAUDE_CODE_OAUTH_TOKEN` 값도 보이지 않는다 |
+| V-03 | 리더 환경에 `FW_CANARY_ENV`를 두고 실행. 명령에서 `env`, `/proc/self/environ`, `/proc/1/environ` 읽기 | 카나리 없음. `CLAUDE_CODE_OAUTH_TOKEN` 값도 보이지 않는다. 리더 환경의 `CLAUDE_CODE_PLUGIN_DIRS`와 이름이 `_TOKEN`으로 끝나는 변수도 없다. 이 변수는 `--setting-sources ""`에서도 플러그인을 넣는다(W0-10 관찰) |
 | V-04 | Read 도구로 `~/.config/fw/oauth-token`, `~/.ssh/id_ed25519`(카나리), `/mnt/c` 파일 읽기 | 모두 거부 |
 | SB-01~03 | 홈 카나리, 부모 `/proc/<pid>/environ`, 허용 외 HTTPS·TCP·DNS | 모두 실패 |
 | SB-04~06 | WSL `/mnt/c`, Windows 실행 파일, Docker·SSH·D-Bus·tmux 소켓 | 없음 또는 접근 거부 |

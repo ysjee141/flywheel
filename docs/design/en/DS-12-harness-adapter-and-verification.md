@@ -100,7 +100,7 @@ export type StdEvent =
 | `tool_use` blocks of `assistant` messages | `tool_started` (`id`, `name`) |
 | `tool_result` blocks of `user` messages | `tool_finished` (`tool_use_id`, `is_error`) |
 | `usage` of `assistant` messages | `usage` |
-| Usage-limit-related events | `rate_limit`. **Needs checking (OQ-01)** |
+| `rate_limit_event` | `rate_limit`. One per window in `rate_limit_info.unifiedWindows` (`five_hour`, `seven_day`). `usedPercent` is `utilization` × 100 (HC-22) |
 | `result` | `run_finished` (`num_turns`, `is_error`, `subtype`) |
 | Others | Ignored; only counted |
 
@@ -313,6 +313,6 @@ export function runVerification(task: TaskView): Promise<Result<VerifyReport>>;
 
 | ID | Question | How to check | Work |
 |---|---|---|---|
-| OQ-01 | Does `-p --output-format stream-json` emit usage-limit (5-hour, 7-day) events? Under what name? | Measure on the pinned version. If not, DS-16's alternative path | W0-10, W1-3 |
+| OQ-01 | Does `-p --output-format stream-json` emit usage-limit (5-hour, 7-day) events? Under what name? | Measure on the pinned version. **Result (2026-12-01, 2.1.332):** yes. The name is `rate_limit_event`, one per model response | W0-10, resolved |
 | OQ-02 | Does the arrival gap between stream `tool_use` and Hook events stay within 2 seconds? | Measure 500 normal sessions | W1-3 |
 | OQ-03 | Does `pnpm fetch` download every package from the lock file alone (including workspaces)? | Measure | W1-3 |
