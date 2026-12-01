@@ -2,7 +2,7 @@
 
 | Item | Value |
 |---|---|
-| Status | Draft |
+| Status | Confirmed (2026-12-01, Leader) |
 | Input | Plan §7.1, §10.5, §11.4, §11.5, §13.3, §19, Appendix D (preamble, D.1, D.6, D.8), E.6 |
 | Related decisions | Q-08 (LOC counting), D-04 |
 | Work | W0-12 (LOC checker), W0-13 (document and Mermaid checkers, STE-KO rules), W0-14 (manifest and Workflow schemas), W0-15 (default behavior rules, Skill eval baseline) |

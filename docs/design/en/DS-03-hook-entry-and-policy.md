@@ -2,7 +2,7 @@
 
 | Item | Value |
 |---|---|
-| Status | Draft |
+| Status | Confirmed (2026-12-01, Leader) |
 | Input | Plan §5.4 (all), §5.5.1, §6.7.3, §7.3, §8.11.2, Appendix E.2 (HC), E.5 (P), E.6 |
 | Related decisions | D-02, D-11 |
 | Work | W0-1 (remaining Hook contract tests), W1-4, PR 10, PR 11 (policy engine, Hook entry point, liveness check) |

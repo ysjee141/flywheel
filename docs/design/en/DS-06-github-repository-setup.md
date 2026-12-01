@@ -2,7 +2,7 @@
 
 | Item | Value |
 |---|---|
-| Status | Draft |
+| Status | Confirmed (2026-12-01, Leader) |
 | Input | Plan §5.6.1, §5.6.2, §11.6 (merge stage), §18, D-08, D-19, Appendix E.5 (GH) |
 | Related decisions | D-08 (merge gate and ruleset), D-19 (Apache-2.0) |
 | Work | W0-4 (GitHub repository, token isolation, manual merge checklist) |

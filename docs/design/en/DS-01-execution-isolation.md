@@ -2,7 +2,7 @@
 
 | Item | Value |
 |---|---|
-| Status | Draft |
+| Status | Confirmed (2026-12-01, Leader) |
 | Input | Plan §5.4.5, §5.5, §5.6.1, §16.3, Appendix E.3, E.5 (V, U, SB) |
 | Related decisions | D-02, D-06, D-13, D-15 |
 | Work | W0-2 (dedicated OS user and command sandbox), W0-9 (backend interface, macOS) |

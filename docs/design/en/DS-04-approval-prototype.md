@@ -2,7 +2,7 @@
 
 | Item | Value |
 |---|---|
-| Status | Draft |
+| Status | Confirmed (2026-12-01, Leader) |
 | Input | Plan §9.3, §9.5, §17.6, Appendix D.2 (`approval`, `credential`), D.3, E.5 (AP) |
 | Related decisions | D-05, D-10, D-14, D-20 |
 | Work | W0-5 (passkey approval prototype), W1-8, PR 16 (approval verifier and approval page) |

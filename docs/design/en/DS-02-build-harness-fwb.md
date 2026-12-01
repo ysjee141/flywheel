@@ -2,7 +2,7 @@
 
 | Item | Value |
 |---|---|
-| Status | Draft |
+| Status | Confirmed (2026-12-01, Leader) |
 | Input | Plan §9.4, §9.6, §9.7, §11.6, §19.2, Appendix D.1, D.4, E.5 (BH) |
 | Related decisions | D-11, D-13, D-25 |
 | Work | W0-6 (minimal version, before W0-1), W0-7 (review input, Codex link, safety checks, task management), W0-8 (feedback ledger format) |

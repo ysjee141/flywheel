@@ -40,9 +40,9 @@
 
 | Document | Checked on | Changes | Status |
 |---|---|---|---|
-| DS-01 | | | Draft |
-| DS-02 | | | Draft |
-| DS-03 | | | Draft |
-| DS-04 | | | Draft |
-| DS-05 | | | Draft |
-| DS-06 | | | Draft |
+| DS-01 | 2026-12-01 | None | Confirmed |
+| DS-02 | 2026-12-01 | None | Confirmed |
+| DS-03 | 2026-12-01 | None | Confirmed |
+| DS-04 | 2026-12-01 | Accepted the DS-04 OQ-05 fallback (two FIDO2 security keys) | Confirmed |
+| DS-05 | 2026-12-01 | None | Confirmed |
+| DS-06 | 2026-12-01 | None | Confirmed |
