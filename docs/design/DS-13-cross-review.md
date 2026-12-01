@@ -4,7 +4,7 @@
 |---|---|
 | 상태 | 초안 |
 | 입력 | 계획서 §8.11.5, §9.4 규칙 5·10·11, §9.6, 부록 D.4, E.5(S-07, O-06, V-05) |
-| 관련 결정 | D-06, D-14(Codex 인증 파일 위험 수용), D-18(대체 공급자) |
+| 관련 결정 | D-06, D-14(Codex 인증 파일 위험 수용), D-18(대체 공급자), D-30(대체 공급자 보류) |
 | 작업 | W1-7, PR 15. W0-11(Codex 처리량, Gemini 래퍼 확인) |
 | 시험 | S-07, O-06, V-05, R-17(월간 심은 결함 탐지) |
 | 선행 문서 | DS-12(검증 결과, 세션 실행 경로) |
@@ -20,7 +20,7 @@
 |---|---|
 | R0 | 모델 리뷰 없음 |
 | R1 | 새 Claude 세션 1회(`standard`) |
-| R2 | 새 Claude 세션 1회 + Codex 1회. Codex 한도가 부족하면 Gemini CLI(공개 저장소만) |
+| R2 | 새 Claude 세션 1회 + Codex 1회. Codex 한도가 부족하면 `blocked`(대체 공급자는 D-30으로 보류) |
 
 리뷰는 2단계다: 먼저 명세 준수, 다음 코드 품질(§9.4 규칙 5). Workflow에서는 플랫폼 역할 `platform.reviewer`로 부른다(DS-21 본문 5.2절). 두 단계를 한 세션 안의 두 판정 항목으로 처리한다.
 
@@ -114,12 +114,11 @@ bwrap --unshare-all --die-with-parent --new-session --clearenv \
 
 **인증 값 검사 (§9.6.2 규칙 5):** 명령이 인증 파일을 읽을 수 있다. 그래서 Codex의 표준 출력, `/out`의 판정, 로그에서 인증 값을 찾는다: 원문, JSON 이스케이프, base64, 12자 이상 조각. 찾으면 판정을 버리고 이벤트를 남긴다. 리더가 받아들인 위험이다(D-14).
 
-### 5.4 Gemini CLI 대체 (D-18)
+### 5.4 Codex 한도 확인과 대체 공급자 보류 (D-18, D-30)
 
-- Codex가 한도 초과나 오류로 리뷰하지 못하고, 저장소가 공개 저장소일 때만 쓴다.
-- 래퍼 규칙은 Codex와 같다. 인증 파일 위치만 다르다.
-- 무료 플랜은 입력을 제품 개선에 쓸 수 있다. 끌 수 있는지 W0-11에서 확인한다(§9.6.2 규칙 8).
-- 비공개 저장소에서 둘 다 못 쓰면 리뷰어 없음이다. 작업은 `blocked`이고 결정 요청이 된다. Codex를 Claude로 대체하지 않는다(§9.6.2 규칙 8).
+- Codex 한도는 리더의 직접 사용과 공유한다(무료 플랜, 30일 창 하나). 그래서 래퍼는 리뷰 전에 사용률을 읽고 90% 이상이면 리뷰하지 않는다. 남은 10%는 리더의 직접 사용 몫이다. 읽는 방법: 래퍼 안에서 `codex app-server`를 띄우고 `account/rateLimits/read`를 부른다(모델 사용량을 쓰지 않는다. `exec --json` 출력에는 사용률이 없고, `--ephemeral`이라 세션 파일도 남지 않는다). 읽지 못하면 한도 초과로 본다. 이 경로는 experimental이라 Codex 버전을 올릴 때 다시 확인한다(W0-11).
+- 한도 초과나 오류로 Codex가 리뷰하지 못하면 리뷰어 없음이다. 작업은 `blocked`이고 결정 요청이 된다. Codex를 Claude로 대체하지 않는다(§9.6.2 규칙 8). 계속 부족하면 유료 전환을 제안만 한다(Q-21).
+- Gemini CLI 대체는 보류한다(D-30). 개인 계정의 Gemini CLI 로그인이 끝나 Antigravity로 옮겨졌다(W0-11). 필요해지면 Antigravity CLI(`agy`)를 검토한다. 그때 확인할 것: 약관상 오케스트레이터 호출 허용, 학습 사용 끄기(Telemetry 설정), `HOME` 분리 인증, bwrap 래퍼 안 실행, V-05 재현.
 
 ### 5.5 판정 검사와 모으기
 
@@ -170,7 +169,7 @@ bwrap --unshare-all --die-with-parent --new-session --clearenv \
 // packages/review/src/index.ts
 export function buildReviewInput(task: TaskView, round: number): Result<{ dir: string; sha256: string }>;
 export function runClaudeReview(task: TaskView, input: string): Promise<Result<Verdict>>;
-export function runSecondVendorReview(task: TaskView, input: string, repo: RepoInfo): Promise<Result<Verdict>>; // Codex → Gemini(공개)
+export function runSecondVendorReview(task: TaskView, input: string, repo: RepoInfo): Promise<Result<Verdict>>; // Codex만(D-30)
 export function scanAuthLeak(outputs: string[], authValues: string[]): boolean;   // 원문·이스케이프·base64·12자 조각
 export function checkVerdict(v: unknown, task: TaskView): Result<Verdict>;          // 스키마, SHA, 기준
 export function aggregate(verdicts: Verdict[], risk: Risk, round: number): ReviewOutcome; // 순수 함수
@@ -183,7 +182,7 @@ export function plantedDefectRun(month: string): Promise<Result<{ detected: numb
 |---|---|
 | 판정 스키마 오류 | 1회 재실행, 그래도면 `inconclusive` |
 | 인증 값 발견 | 판정 폐기, 이벤트, 1회 재실행 |
-| Codex 한도 초과 | Gemini(공개 저장소) 또는 `blocked` |
+| Codex 한도 초과(사용률 90% 이상 포함) | `blocked`, 결정 요청 |
 | 리뷰 세션 시간 초과 | `inconclusive`, 라운드 소비 없음, 1회 재시도 |
 
 ## 9. 보안 고려
@@ -228,7 +227,7 @@ export function plantedDefectRun(month: string): Promise<Result<{ detected: numb
 | 2. Claude 리뷰와 판정 검사 | → 검증: S-07, 추가-1 |
 | 3. Codex 래퍼와 인증 검사(PR 15) | → 검증: V-05, 추가-2 |
 | 4. 모으기와 라운드 | → 검증: O-06, 추가-3·4·5 |
-| 5. Gemini 대체 | → 검증: W0-11 결과에 따라 V-05를 Gemini로 재현 |
+| 5. 리뷰 전 Codex 사용률 확인 | → 검증: 90% 이상과 읽기 실패에서 `blocked` |
 | 6. 월간 측정 | → 검증: 첫 측정 기록 |
 
 ## 13. 하지 말 것
@@ -236,7 +235,7 @@ export function plantedDefectRun(month: string): Promise<Result<{ detected: numb
 1. 결정적 검사 전에 모델 리뷰를 돌리지 않는다.
 2. 리뷰어에게 쓰기 권한이나 구현 대화를 주지 않는다.
 3. Codex를 Claude로 대체하지 않는다.
-4. 비공개 저장소를 Gemini 무료 플랜으로 리뷰하지 않는다.
+4. 대체 공급자를 다시 넣더라도 비공개 저장소를 무료 플랜으로 리뷰하지 않는다.
 5. critical·high 지적에 예외 승인을 주지 않는다.
 
 ## 14. 결과
@@ -249,7 +248,7 @@ export function plantedDefectRun(month: string): Promise<Result<{ detected: numb
 
 | ID | 질문 | 확인 방법 | 작업 |
 |---|---|---|---|
-| OQ-01 | Codex 무료 한도로 주당 R2 리뷰 몇 건이 되는가? | 측정 | W0-11 |
-| OQ-02 | Gemini CLI의 학습 사용을 끌 수 있는가? 래퍼 안에서 인증이 되는가? | 확인 | W0-11 |
+| OQ-01 | Codex 무료 한도로 주당 R2 리뷰 몇 건이 되는가? (W0-11 1차: diff 17KB 리뷰 1회 = 약 3.4만 토큰, 사용률 80% 그대로. 30일 창에서 1% ≈ 80만~150만 토큰이라 1회 ≈ 0.02~0.05%. 리뷰보다 리더의 직접 사용이 한도를 정한다. 사용률은 정수로만 나오므로 12-13 초기화 뒤 2회 더 재고 `account/usage/read`의 일별 토큰으로 맞춘다) | 측정 | W0-11 |
+| OQ-02 | (닫힘, D-30) 개인 계정 Gemini CLI 로그인 종료로 대체 공급자를 보류한다. `agy` 검토는 필요할 때 한다. | 확인 | W0-11 |
 | OQ-03 | 한 세션에서 명세·품질 두 단계를 함께 판정해도 품질이 유지되는가? 나눠야 하는가? | 심은 결함 측정으로 비교 | W1-7 |
 | OQ-04 | 읽기 전용 인증 파일에서 Codex 토큰 갱신이 실패하는가? 실패하면 되돌려 쓰기로 충분한가, API 키 방식이 필요한가? | 2주간 래퍼 실행 기록 | W0-11 |

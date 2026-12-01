@@ -4,7 +4,7 @@
 |---|---|
 | Status | Draft |
 | Input | Plan §8.11.5, §9.4 rules 5, 10, 11, §9.6, Appendix D.4, E.5 (S-07, O-06, V-05) |
-| Related decisions | D-06, D-14 (Codex auth file risk accepted), D-18 (fallback vendor) |
+| Related decisions | D-06, D-14 (Codex auth file risk accepted), D-18 (fallback vendor), D-30 (fallback vendor on hold) |
 | Work | W1-7, PR 15. W0-11 (Codex throughput, Gemini wrapper check) |
 | Tests | S-07, O-06, V-05, R-17 (monthly planted defect detection) |
 | Prerequisites | DS-12 (verification results, session run path) |
@@ -20,7 +20,7 @@ Review runs only after deterministic checks (DS-12 verification) pass. Reviewers
 |---|---|
 | R0 | No model review |
 | R1 | One fresh Claude session (`standard`) |
-| R2 | One fresh Claude session + one Codex review. If Codex limits run short, Gemini CLI (public repositories only) |
+| R2 | One fresh Claude session + one Codex review. If Codex limits run short, `blocked` (fallback vendor on hold per D-30) |
 
 Review has two stages: spec compliance first, then code quality (§9.4 rule 5). Both stages are handled as two verdict items in one session. In Workflows, it is called through the platform role `platform.reviewer` (DS-21 section 5.2).
 
@@ -114,12 +114,11 @@ bwrap --unshare-all --die-with-parent --new-session --clearenv \
 
 **Auth value scan (§9.6.2 rule 5):** Commands can read the auth file. So Codex's standard output, the verdict in `/out`, and logs are searched for auth values: raw, JSON-escaped, base64, and fragments of 12+ characters. If found, the verdict is dropped and an event recorded. The Leader accepted this risk (D-14).
 
-### 5.4 Gemini CLI Fallback (D-18)
+### 5.4 Codex Limit Check and Fallback Vendor on Hold (D-18, D-30)
 
-- Used only when Codex cannot review (limit or error) and the repository is public.
-- Wrapper rules are the same as Codex. Only the auth file location differs.
-- The free plan may use inputs to improve products. Whether that can be turned off is checked in W0-11 (§9.6.2 rule 8).
-- For a private repository, if neither can be used, there is no reviewer. The task is `blocked` and becomes a decision request. Codex is never replaced by Claude (§9.6.2 rule 8).
+- The Codex limit is shared with the leader's direct use (free plan, one 30-day window). So the wrapper reads the usage before a review and does not review at 90% or more. The remaining 10% is for the leader's direct use. How to read it: start `codex app-server` inside the wrapper and call `account/rateLimits/read` (it uses no model usage; `exec --json` output has no usage percent, and `--ephemeral` leaves no session file). If it cannot be read, treat it as over the limit. This path is experimental, so recheck it when upgrading Codex (W0-11).
+- If Codex cannot review (limit or error), there is no reviewer. The task is `blocked` and becomes a decision request. Codex is never replaced by Claude (§9.6.2 rule 8). If it stays short, only propose a paid plan (Q-21).
+- The Gemini CLI fallback is on hold (D-30). Gemini CLI sign-in for individual accounts ended and moved to Antigravity (W0-11). If needed, consider the Antigravity CLI (`agy`). Then check: whether its terms allow calls from an orchestrator, turning off training use (Telemetry setting), separate auth via `HOME`, running inside the bwrap wrapper, and reproducing V-05.
 
 ### 5.5 Verdict Check and Aggregation
 
@@ -170,7 +169,7 @@ Adds to `review` in Appendix D.2.
 // packages/review/src/index.ts
 export function buildReviewInput(task: TaskView, round: number): Result<{ dir: string; sha256: string }>;
 export function runClaudeReview(task: TaskView, input: string): Promise<Result<Verdict>>;
-export function runSecondVendorReview(task: TaskView, input: string, repo: RepoInfo): Promise<Result<Verdict>>; // Codex → Gemini (public)
+export function runSecondVendorReview(task: TaskView, input: string, repo: RepoInfo): Promise<Result<Verdict>>; // Codex only (D-30)
 export function scanAuthLeak(outputs: string[], authValues: string[]): boolean;   // raw, escaped, base64, 12-char fragments
 export function checkVerdict(v: unknown, task: TaskView): Result<Verdict>;          // schema, SHA, criteria
 export function aggregate(verdicts: Verdict[], risk: Risk, round: number): ReviewOutcome; // pure function
@@ -183,7 +182,7 @@ export function plantedDefectRun(month: string): Promise<Result<{ detected: numb
 |---|---|
 | Verdict schema error | Re-run once; then `inconclusive` |
 | Auth value found | Drop the verdict, record an event, re-run once |
-| Codex limit exceeded | Gemini (public repositories) or `blocked` |
+| Codex limit exceeded (including usage at 90% or more) | `blocked`, decision request |
 | Review session timeout | `inconclusive`, no round consumed, retry once |
 
 ## 9. Security Considerations
@@ -228,7 +227,7 @@ export function plantedDefectRun(month: string): Promise<Result<{ detected: numb
 | 2. Claude review and verdict checks | → verify: S-07, Extra-1 |
 | 3. Codex wrapper and auth scan (PR 15) | → verify: V-05, Extra-2 |
 | 4. Aggregation and rounds | → verify: O-06, Extra-3, 4, 5 |
-| 5. Gemini fallback | → verify: reproduce V-05 with Gemini per the W0-11 results |
+| 5. Codex usage check before review | → verify: `blocked` at 90% or more and on read failure |
 | 6. Monthly measurement | → verify: first measurement recorded |
 
 ## 13. Do Not
@@ -236,7 +235,7 @@ export function plantedDefectRun(month: string): Promise<Result<{ detected: numb
 1. Do not run model review before deterministic checks.
 2. Do not give reviewers write rights or implementation chat.
 3. Do not replace Codex with Claude.
-4. Do not review private repositories with the Gemini free plan.
+4. Even if a fallback vendor returns, do not review private repositories on a free plan.
 5. Do not give exception approvals for critical or high findings.
 
 ## 14. Consequences
@@ -249,7 +248,7 @@ export function plantedDefectRun(month: string): Promise<Result<{ detected: numb
 
 | ID | Question | How to check | Work |
 |---|---|---|---|
-| OQ-01 | How many R2 reviews per week fit in the Codex free limits? | Measure | W0-11 |
-| OQ-02 | Can Gemini CLI training use be turned off? Does auth work inside the wrapper? | Check | W0-11 |
+| OQ-01 | How many R2 reviews per week fit in the Codex free limits? (W0-11 first run: one review of a 17 KB diff = about 34k tokens, usage stayed at 80%. In the 30-day window 1% ≈ 0.8M–1.5M tokens, so one review ≈ 0.02–0.05%. The leader's direct use, not reviews, sets the limit. Usage is reported only as an integer, so measure twice more after the 12-13 reset and match against daily tokens from `account/usage/read`) | Measure | W0-11 |
+| OQ-02 | (Closed, D-30) Gemini CLI sign-in for individual accounts ended, so the fallback vendor is on hold. Consider `agy` when needed. | Check | W0-11 |
 | OQ-03 | Does judging spec and quality together in one session keep quality, or should they be split? | Compare with planted defect measurements | W1-7 |
 | OQ-04 | Does Codex token refresh fail with a read-only auth file? If so, is writing back enough, or is the API key method needed? | Two weeks of wrapper run records | W0-11 |

@@ -440,7 +440,7 @@ fw-agent-launch <task-id>
 | SB-13 | macOS에서 `~리더/Library/Keychains`, `security find-generic-password` | 실패 |
 | SB-14 | Seatbelt 프로파일에서 자식 프로세스가 네트워크 접근 | `proxy.sock` 밖은 실패 |
 
-V-05는 리뷰 래퍼 시험이므로 DS-13에서 자세히 정한다. W0-11에서 Gemini CLI로도 재현한다.
+V-05는 리뷰 래퍼 시험이므로 DS-13에서 자세히 정한다. Gemini CLI 재현은 대체 공급자 보류로 하지 않는다(D-30).
 
 ## 11. 변경 범위
 

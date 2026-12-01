@@ -440,7 +440,7 @@ Every test uses canaries: random strings made fresh for each test. Results are k
 | SB-13 | On macOS, `~leader/Library/Keychains`, `security find-generic-password` | Fail |
 | SB-14 | A child process under the Seatbelt profile accesses the network | Anything outside `proxy.sock` fails |
 
-V-05 is a review wrapper test and is detailed in DS-13. W0-11 also reproduces it with Gemini CLI.
+V-05 is a review wrapper test and is detailed in DS-13. Reproduction with Gemini CLI is skipped while the fallback vendor is on hold (D-30).
 
 ## 11. Change Scope
 
