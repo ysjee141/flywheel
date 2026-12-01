@@ -106,6 +106,7 @@ bwrap --unshare-all --die-with-parent --new-session --clearenv \
 ```
 
 - Visible: the input folder, `/usr`, certificates, DNS files, the Codex binary, and the auth file (read-only). `/home`, `/tmp`, and `CODEX_HOME` are empty tmpfs. Results go to an empty `/out` (§9.6.2 rule 4).
+- Auth file locations: Codex uses `CODEX_AUTH=$FW_AGENT_HOME/.config/fw/codex/auth.json`, and Gemini uses `$FW_AGENT_HOME/.config/fw/gemini/`. The Codex default location (`~/.codex/`) is not used. Both are Read-denied paths for implementation sessions (`~/.config/fw/**`) and are in the sandbox `credentials.files` (DS-01 section 5.3). Only the wrappers bind these files, read-only.
 - Codex needs the network to reach OpenAI (`--share-net`). Files outside the input folder are not visible, so what can be sent is only the input folder content, which is sent for review anyway.
 - On macOS, a Seatbelt profile with the same rules is used (DS-01 section 5.6 backends). Codex installed through npm is not supported (§9.6.2 rule 4).
 - OpenAI settings: turn off ChatGPT's "Improve the model for everyone" and Codex's "Include environments" separately (§9.6.2 rule 14). Checked in W0-11.

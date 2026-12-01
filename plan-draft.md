@@ -2,9 +2,9 @@
 
 | 항목 | 내용 |
 |---|---|
-| 문서 상태 | 초안 v0.7 (검토 필요) |
+| 문서 상태 | 초안 v0.8 (검토 필요) |
 | 작성일 | 2026-11-27 |
-| 수정일 | 2026-11-30 (3차 검수 반영: 실행 모델, Workflow 형식, Registry 데이터 계약, 계획·결정·모듈 CLI, 플랫폼 시험, Phase 0 작업 보완, 모듈 최소 구성, 상세 설계 문서 목록. 2차: 병합 결함 되돌리기, 계획 상태 전이, 운영 비밀값 보관, Flywheel 업그레이드, 루프 지표, Discord 알림, 리뷰 대체 공급자, Apache-2.0. 1차: 불일치 12건, 작업 계획 데이터 계약, 승인 수준, 계획 실행 시험, SOLID·FSD, 복구 키) |
+| 수정일 | 2026-12-01 (상세 설계 Phase 1 전수 검수 반영: 작업과 Workflow 단계의 관계(D-23), 자기 수정 승인 단위(D-24), 승인 만료와 소비 원장, 계획 전 산출물 병합, 문서 양식 3종(D-25), 차용 Skill 3종(D-26), 시험 X-08~12·PL-12~15, Phase 1 재산정, DS-23~25. 2026-11-30 3차 검수 반영: 실행 모델, Workflow 형식, Registry 데이터 계약, 계획·결정·모듈 CLI, 플랫폼 시험, Phase 0 작업 보완, 모듈 최소 구성, 상세 설계 문서 목록. 2차: 병합 결함 되돌리기, 계획 상태 전이, 운영 비밀값 보관, Flywheel 업그레이드, 루프 지표, Discord 알림, 리뷰 대체 공급자, Apache-2.0. 1차: 불일치 12건, 작업 계획 데이터 계약, 승인 수준, 계획 실행 시험, SOLID·FSD, 복구 키) |
 | 입력 문서 | [request-draft.md](request-draft.md) |
 | 근거 자료 | 부록 C(외부 자료), 부록 D(데이터 계약), 부록 E(실측 근거), §23(결정 기록) |
 | 작성 규칙 | STE-KO (§19). 영어판: [plan-draft.en.md](plan-draft.en.md) |
@@ -96,10 +96,10 @@ flowchart LR
 |---|---|---|
 | NFR-01 | 에이전트는 프로덕션 자격증명을 가지지 않는다. | 샌드박스 안에서 카나리 환경 변수와 파일 조회가 실패한다(SB-01~03, V-03). |
 | NFR-02 | 프로세스가 중단되어도 완료된 작업 상태를 잃지 않는다. | 강제 종료 100회 시험에서 완료 전이 손실 0건 |
-| NFR-03 | 모듈을 끄면 그 모듈의 에이전트, Skill, Hook이 모두 멈춘다. | 비활성화 후 호출 시험 |
+| NFR-03 | 모듈을 끄면 그 모듈의 에이전트, Skill, Hook이 모두 멈춘다. | 비활성화 후 호출 시험(PL-12) |
 | NFR-04 | 구독 사용 한도와 예산 상한을 넘지 않는다. | 사용률 관측, 예산 원장(§8.9) |
 | NFR-05 | Memory 검색은 1만 건에서 p95 200ms 이하다. | 벤치마크 |
-| NFR-06 | 모든 고위험 작업은 리더 승인 기록을 가진다. | 감사 로그 |
+| NFR-06 | 모든 고위험 작업은 리더 승인 기록을 가진다. | 감사 로그(PL-13) |
 | NFR-07 | 같은 명령을 다시 실행해도 부작용은 한 번만 생긴다. | 멱등 키 재전송 시험 |
 | NFR-08 | 일상 Hook은 p95 300ms, 파일 검사 Hook은 p95 5초 안에 끝난다. | Hook 지표 |
 | NFR-09 | API 모드에서 예산 하드 상한 초과액은 실행 중 호출 1건 이하다. | 예산 원장 |
@@ -868,10 +868,11 @@ stateDiagram-v2
   ready --> running: 임대·예약 성공
   running --> verifying: 산출물 제출
   verifying --> reviewing: 결정적 검증 통과
+  verifying --> running: 다음 단계가 역할 단계
   verifying --> ready: 수정 필요, 시도 남음
   reviewing --> ready: 중대 발견, 라운드 남음
   reviewing --> merging: R0·R1, 확인 완료
-  reviewing --> awaiting_approval: R2 이상
+  reviewing --> awaiting_approval: R2 이상, 승인 관문
   awaiting_approval --> merging: 유효 승인
   merging --> done: 병합 확인
   merging --> verifying: 기준 SHA 변경
@@ -884,7 +885,7 @@ stateDiagram-v2
   done --> [*]
 ```
 
-상태는 11개다: `draft`, `ready`, `running`, `verifying`, `reviewing`, `awaiting_approval`, `merging`, `done`, `failed`, `cancelled`, `blocked`. 허용 전이는 30쌍이며 부록 D.2에 전부 적는다. 그림에 없는 전이는 다음과 같다.
+상태는 11개다: `draft`, `ready`, `running`, `verifying`, `reviewing`, `awaiting_approval`, `merging`, `done`, `failed`, `cancelled`, `blocked`. 허용 전이는 31쌍이며 부록 D.2에 전부 적는다. 그림에 없는 전이는 다음과 같다.
 
 | 전이 | 조건 |
 |---|---|
@@ -912,6 +913,8 @@ stateDiagram-v2
 11. 같은 명령을 다시 보내도 부작용은 한 번만 생긴다. 같은 멱등 키와 같은 내용이면 처음 결과를 돌려준다. 같은 키에 다른 내용이면 `FW-E-CONFLICT`다.
 12. outbox는 최소 1회 실행하고 멱등 키로 중복을 막는다.
 13. 이벤트 해시는 `SHA256(prev_hash || canonical_json(type, actor, task_id, payload, at))`다. 해시 사슬은 우발적 손상을 찾는다. DB 소유자의 위조를 막으려면 일별 끝 해시를 외부 저장소에 복사한다.
+14. 작업 하나는 계획의 기능 하나다. Workflow 단계는 작업 안의 단계 기록(`task_step`)이다. 작업 상태는 현재 단계의 종류로 정한다. 역할 단계(`make`)는 `running`, 검사 단계(`check`)는 `verifying`, 리뷰 단계(`review`)는 `reviewing`, 승인 관문은 `awaiting_approval`, 병합 관문은 `merging`이다(§8.12, 부록 D.8).
+15. 검사 뒤 다음 단계가 역할 단계면 `verifying → running`으로 간다. 역할 단계가 이어지면 상태는 `running`에 머물고 단계 기록만 바뀐다. 리뷰 단계가 없는 작업(R0)은 `reviewing`을 바로 통과하고 "리뷰 없음(R0)"을 기록한다.
 
 ### 8.4 위험 등급
 
@@ -921,7 +924,7 @@ stateDiagram-v2
 |---|---|---|---|
 | R0 | 문서, 로컬 분석 | 자동 검사 | 자동 병합(계획 안) |
 | R1 | 일반 기능 코드 | CI + 독립 리뷰 1 | 자동 병합(계획 안) |
-| R2 | 인증, 권한, 결제 코드, DB 스키마, CI, Hook, 정책, 하네스 | CI + 이기종 리뷰 2 + 강화 검사(§9.6.1) | 설계(ADR) 승인 뒤 자동 병합. 정책·Hook·하네스·게이트 코드는 변경마다 리더 승인(§8.10) |
+| R2 | 인증, 권한, 결제 코드, DB 스키마, CI, Hook, 정책, 하네스 | CI + 이기종 리뷰 2 + 강화 검사(§9.6.1) | 설계(ADR) 승인 뒤 자동 병합. 정책·Hook·하네스·게이트 코드는 승인된 설계가 미리 선언한 자기 수정 변경만 자동 병합하고, 나머지는 변경마다 리더 승인(§8.10 규칙 11) |
 | R3 | 프로덕션 변경, 외부 발송, 지출, 스토어 제출, 공개 | R2 + Executor + 1회용 승인 | 1회용 패스키(L3). 프로덕션 배포는 항상 HITL |
 
 1. 위험 등급은 경로 규칙, 변경 내용, 요청 도구 중 가장 높은 값이다.
@@ -1081,11 +1084,14 @@ flowchart LR
 3. 병합한 뒤 다음 작업을 자동으로 시작한다. 계획을 마치면 회고, 피드백 대장 반영, 결과 보고를 하고 다음 계획 승인을 기다린다.
 4. 루프 자동 정지: `main`의 CI 실패, 막힌 작업 3건 누적, 사용량 95% 도달, 병합 뒤 결함 감지, 자율 완료율이나 결함률 지표 악화, Hook·정책 해시 불일치. 정지하면 하루 요약이 아니라 즉시 알린다.
 5. 리더는 하루 1회 요약(병합 목록, 결정 대기, 막힌 작업, 사용량)을 받는다. 실시간 감시는 필요 없다.
-6. Phase 0~1에는 게이트가 없으므로 리더가 병합을 확인한다(§11.6). Phase 1 게이트를 통과하면 이 방식으로 바꾼다.
+6. Phase 0~1에는 게이트가 없으므로 리더가 병합을 확인한다(§11.6). Phase 1 게이트를 통과하면 이 방식으로 바꾼다. 확인 수단은 기간마다 다르다. Executor가 완성되기 전(W1-8, W1-11)에는 `fwb confirm merge`를 쓴다. 완성된 뒤 게이트 통과까지는 Executor 수동 모드(`fw-executor merge confirm`)를 쓴다. 게이트 통과 뒤에는 자동 병합이다. 전환 시점은 DS-14 본문 5.4절이 정한다.
 7. 게이트는 diff로 변경 범위를 검사한다. 목록에 없는 파일이 허용 디렉터리 안에 생겼으면 리뷰에 표시만 한다. 허용 디렉터리 밖에 생겼으면 병합을 거부하고 결정 요청으로 넘긴다. 허용 디렉터리는 작업 계획의 허용 경로와 같은 값이다.
 8. 작업 계획과 결정 요청은 `state.db`의 `plan`, `decision_request` 표에 저장한다(부록 D.2). 작업은 `plan_id`로 계획에 묶인다.
 9. 병합 뒤 결함이 확인되면 Executor가 그 병합을 되돌리는 revert PR을 만든다. 원래 병합만 그대로 되돌리는 revert PR은 R1로 자동 병합한다. 다른 변경이 섞이면 결정 요청이다. 원인 작업은 피드백 대장(§9.7)에 올리고, 수정은 새 작업으로 계획에 넣는다.
 10. 계획 상태 전이: `draft → approved`(`plan.approve`), `approved → running`(첫 작업 시작), `running → stopped`(자동 정지 또는 상한 소진), `stopped → running`(정지 원인 해소를 확인한 `plan.resume` 승인), `running → done`(모든 작업이 끝 상태), `draft·approved·running·stopped → cancelled`. 상한을 다 써서 멈춘 계획은 다시 열지 않고 새 계획을 만든다.
+11. 결정 요청 조건 1, 2, 6의 예외: 승인된 설계(ADR·Spec)가 그 변경을 미리 선언했으면 결정 요청이 아니다. 선언은 Spec의 변경 범위와 자기 수정 변경 목록(경로와 이유)이다. `design.approve` 하나가 이 목록 전체를 승인한다. 목록 밖의 자기 수정 변경은 변경마다 승인한다(D-24).
+12. 계획 전 산출물(PRD, ADR·Spec, 계획 파일, 결정 기록)도 작업으로 만들고 병합한다. 이 작업의 실행 범위는 그 산출물의 승인(`prd.approve`, `design.approve`, `plan.approve`, 결정 답)이다. 조건은 세 가지다. R0이다. 변경 범위가 그 문서 경로뿐이다. 병합하는 파일의 해시가 승인한 해시와 같다(D-23).
+13. 승인 만료(§9.5.3)는 처음 소비할 때만 확인한다. 소비된 `plan.approve`와 `design.approve`는 계획이 끝 상태(`done`, `cancelled`)가 될 때까지 실행 범위로 효력이 있다. Executor는 병합 때 서명을 다시 검증하지 않는다. 자기 소비 원장과 `plan_hash`로 확인한다(DS-14).
 
 ### 8.11 토큰 최적화
 
@@ -1146,12 +1152,12 @@ flowchart LR
 |---|---|---|
 | Workflow | 모듈이 정의하는 일의 표준 단계. 예: 기능 개발 = 구현 → 검증 → 리뷰 → 병합 | 모듈(`workflows/*.yaml`, 부록 D.8) |
 | 작업 계획 | 이번에 만들 것의 목록과 범위(§8.10) | PM·설계 역할이 쓰고 리더가 승인 |
-| 작업(task) | Workflow의 한 단계 × 계획의 기능 하나 | 계획 승인 뒤 Orchestrator가 생성 |
+| 작업(task) | 계획의 기능 하나. Workflow 단계는 작업 안의 단계 기록이다 | 계획 승인 뒤 Orchestrator가 생성 |
 | Orchestrator | 규칙대로 다음 작업을 골라 AI 세션에 맡기고 상태를 바꾸는 스케줄러 | `fw-core` 코드 |
 
 ```mermaid
 flowchart LR
-  W[Workflow 템플릿<br/>모듈이 정의] --> G[작업 생성<br/>기능 × 단계]
+  W[Workflow 템플릿<br/>모듈이 정의] --> G[작업 생성<br/>기능마다 1개]
   P[승인된 작업 계획] --> G
   G --> S{다음 작업 선택<br/>코드 규칙}
   S --> R[AI 세션 실행<br/>역할과 모델 등급]
@@ -1162,8 +1168,8 @@ flowchart LR
 ```
 
 1. Orchestrator는 다음 작업을 고를 때 모델을 호출하지 않는다. 기준은 Workflow 단계 순서, 작업 의존성, 우선순위(§14.6 규칙 8), 임대, 사용량 단계(§8.9)다.
-2. 계획을 승인하면 Orchestrator가 "기능 × Workflow 단계"로 작업을 만든다. 각 작업은 `plan_id`와 단계 ID를 가진다.
-3. 판단이 필요한 일(계획 작성, 재계획, 결정 요청의 선택지 초안)은 별도 작업으로 만들어 PM·설계 역할에 맡긴다. 결과는 제안이다. 승인 전에는 실행 범위를 바꾸지 않는다.
+2. 계획을 승인하면 Orchestrator가 기능마다 작업을 하나 만든다. 작업은 `plan_id`, Workflow ID, 현재 단계 ID를 가진다. 단계마다 단계 기록(`task_step`)을 남기고, 작업 상태는 현재 단계의 종류로 정한다(§8.3 규칙 14).
+3. 판단이 필요한 일(PRD 작성, ADR·Spec 작성, 계획 작성, 재계획, 결정 요청의 선택지 초안)은 산출물 작업으로 만들어 기획·설계·PM 역할에 맡긴다. 산출물 작업은 `plan_id`가 없다. 산출물 파일을 만들고, 검사하고, 승인 관문을 지나, 그 승인으로 병합된다(§8.10 규칙 12). 승인 전 결과는 제안이며 실행 범위를 바꾸지 않는다. 계획 파일은 승인 관문 앞의 스크립트 단계가 `fw plan create`로 등록한다.
 4. 예상 밖 상황(정의되지 않은 실패, 계획 밖 변경)은 즉흥적으로 처리하지 않고 결정 요청을 만든다.
 5. 모듈은 Workflow로 단계만 정한다. 위험 등급, 관문, 재시도 상한은 플랫폼 공통 규칙이 덧붙이고, 모듈이 끌 수 없다(부록 D.8).
 6. Project Orchestrator와 Platform Orchestrator는 같은 엔진이고 범위만 다르다. Phase 1의 계획 실행기가 Project Orchestrator의 최소판이다(기능 개발, 버그 수정). Platform Orchestrator(프로젝트 생성, 회사 모듈 업무, 하네스 개선)는 Phase 2에 넣는다.
@@ -1284,7 +1290,7 @@ flowchart LR
 | action | 만료 | 추가 확인 |
 |---|---|---|
 | `plan.approve` | 72시간 | 작업 목록, 범위, 상한의 해시 |
-| `design.approve` | 72시간 | ADR·Spec 해시, 영향 범위 |
+| `design.approve` | 72시간 | ADR·Spec 해시, 영향 범위, 자기 수정 변경 목록 |
 | `deploy.production` | 2시간 | 되돌릴 이전 버전 |
 | `db.migrate` | 1시간 | 백업 복원 시험, 스테이징 결과 |
 | `message.send` | 4시간 | 수신자 수와 목록 해시, 본문 해시 |
@@ -1304,6 +1310,8 @@ flowchart LR
 | `plan.resume` | 24시간 | 정지 원인, 원인 해소 근거 |
 
 `secret.rotate`는 이 계획서에서 더한 종류다. 결제 실행은 서비스의 결제 공급자가 하고, Flywheel은 `price.change`, `refund.issue`, `ads.spend`로 승인한다. `prd.approve`, `project.start`, `memory.promote`, `plan.resume`, discover·define 단계의 `service.advance`는 L2이고 묶음 승인을 허용한다. release·retire 단계의 `service.advance`와 나머지 유형은 L3다.
+
+만료는 승인 요청부터 처음 소비까지의 기한이다. 소비된 `plan.approve`와 `design.approve`는 계획이 끝날 때까지 효력이 있다(§8.10 규칙 13).
 
 #### 9.5.4 승인 피로 제한
 
@@ -1735,6 +1743,24 @@ Skill과 규칙은 늘리기 쉽고 효과는 확인하기 어렵다. 다음 기
 4. **표류를 점검한다.** `fw doctor`가 맥락 파일, 설정, Hook이 오래되었거나 깨졌는지 보고한다. 보고만 하고 고치지 않는다. 다른 작업 중에 표류를 몰래 고치지 않는다.
 5. **외부 Skill 묶음은 직접 설치하지 않는다.** 원칙과 일부 Skill만 차용한다. 차용한 Skill은 버전을 고정하고, 원격 전송(telemetry)을 끄고, 설정 감사(§6.5)를 통과시킨다.
 
+#### 11.5.1 차용 Skill
+
+리더가 제안한 공개 Skill 3종을 규칙 5에 따라 차용한다. 출처: 부록 C.
+
+| Skill | 출처·라이선스 | 쓰는 곳 | 쓰는 방식 | 가져오지 않는 것 | 단계 |
+|---|---|---|---|---|---|
+| humanizer | blader/humanizer, MIT | 기획·설계·PM 모듈의 사람이 읽는 산출물(PRD, ADR, Spec, 보고서, 승인 요청 설명) | 초안을 쓴 뒤 "문장 다듬기" 단계에서 AI 글투 패턴 26가지를 찾아 고친다. 뜻은 바꾸지 않는다. 그다음 문서 검사(§19.3)를 다시 돌린다 | 없음(지시문만 있다) | Phase 1 |
+| ponytail | DietrichGebert/ponytail, MIT | 서버·프론트엔드 구현 역할, 리뷰 역할의 보조 관점 | 코드를 쓰기 전 사다리(필요한가 → 이미 있는가 → 표준 라이브러리 → 플랫폼 기능 → 설치된 의존성 → 최소 구현)를 구현 지시에 넣는다. 리뷰에서는 "지울 수 있는 코드"를 찾는 관점으로 쓴다 | Hook, 상태 표시줄, 명령, 사용량 수집, npm 패키지 | Phase 1 |
+| unslop | heydamir/unslop, CC BY 4.0(출처 표시 필요) | UI/UX 모듈의 다듬기 작업. Phase 1에는 Console 화면 검토에 시범으로 쓴다 | 결정적 관문(§12.6) 뒤의 다듬기 단계다. 상투 패턴 감사 → 방향 → 간격·색·아이콘·문구·글꼴·레이아웃 순서로 고친다 | 유료 이미지 생성, 스토리 영상, 외부 사이트 스냅숏 | Phase 2(Console은 Phase 1 시범) |
+
+규칙은 다음과 같다.
+
+1. 차용 Skill은 고정 커밋으로 `vendor/skills/<이름>/`에 복사하고 라이선스 파일을 같이 둔다. 출처는 `NOTICE`에 적는다. 원본 저장소에서 직접 설치하지 않는다.
+2. 지시문과 참고 파일만 가져온다. 실행 파일, Hook, 설치 스크립트는 가져오지 않는다. 설정 감사(§6.5)가 이것을 검사한다.
+3. 차용 Skill은 플랫폼 규칙보다 약하다. 충돌하면 플랫폼 규칙을 따른다. 예: ponytail은 "논리가 있으면 작은 시험 하나"를 말하지만 Flywheel은 시험을 먼저 쓴다(§11.4). humanizer의 문체 제안이 STE-KO(§19.1)와 다르면 STE-KO를 따른다.
+4. 규칙 1(자리를 증명한다)을 그대로 적용한다. Skill이 없는 기준선과 eval 점수를 비교하고, 나아지지 않으면 뺀다.
+5. humanizer와 unslop은 영어 글과 웹 화면을 기준으로 만들어졌다. 한국어 문서에는 패턴 목록을 한국어 예로 옮겨 쓴다. 효과는 이해 난이도 지표(§19.4)로 잰다.
+
 ### 11.6 구축 하네스 (Phase 0~1)
 
 **결론: Platform의 게이트가 생기기 전에도 같은 순서와 증거가 필요하다. 그래서 얇은 구축 하네스 스크립트(`fwb`)로 Flywheel을 만든다.** 스크립트가 순서와 증거를 검사하고, AI가 생각하고 쓰고, 리더가 결정한다. 이 스크립트는 보안 경계가 아니다.
@@ -1865,6 +1891,7 @@ flowchart LR
 5. 임시 사진과 가짜 후기, 가짜 수치를 실제처럼 쓰지 않는다. 임시 자산은 보고서에 목록으로 남긴다.
 6. UI/UX 모듈의 작업은 동사형 명령으로 나눈다. 예: 비평, 감사, 다듬기, 견고화, 적응, 문구 정리. 대상은 좁게 준다. 화면 전체보다 섹션 하나가 결과가 좋다.
 7. 접근성 목표는 WCAG 2.2 AA다. AA 기준 위반은 기술 감사에서 P0로 분류하므로 관문을 통과하지 못한다.
+8. 결정적 관문을 통과한 화면은 다듬기 단계에서 차용 Skill unslop(§11.5.1)으로 한 번 더 본다. unslop의 지적은 사용성 비평 결과에 더한다. 결정적 관문을 대신하지 않는다.
 
 ## 13. 개발 아키텍처 원칙
 
@@ -2449,6 +2476,7 @@ flywheel/
 ├── AGENTS.md                 # Platform 하네스 지시 정본
 ├── agents/                   # 역할 명세 (*.yaml, §6.7.1)
 ├── skills/                   # Skill (*/SKILL.md, §6.7.4)
+├── vendor/skills/            # 차용 Skill (고정 커밋, 라이선스 포함, §11.5.1)
 ├── profiles/                 # MCP 프로파일 (*.json, §6.7.3)
 ├── policies/                 # Hook·권한 정책 (*.yaml, §5.4.5)
 ├── apps/
@@ -2503,13 +2531,22 @@ ASD-STE100의 원칙을 한국어에 맞게 적용한다. 세부 규칙은 Phase
 
 ### 19.2 문서 양식
 
-| 양식 | 작성 모듈 | 필수 항목 |
-|---|---|---|
-| PRD | 기획 | 문제, 대상 사용자, 목표·지표, 범위·비범위, 사용자 흐름, 요구사항, 출시 기준 |
-| ADR | 설계 | 상태, 맥락, 결정, 대안, 결과 |
-| Technical Spec | 설계 | 구조도, 데이터 모델, 오류 처리, 보안 고려. 그리고 구현 모델이 한 번에 구현할 수 있도록 다음을 필수로 둔다. **변경 범위**: 수정할 파일, 생성할 파일(경로, 역할, 공개 인터페이스), 허용 디렉터리(목록에 없는 보조 파일을 만들 수 있는 위치). **인터페이스 시그니처**, **시험 사례**(입력과 기대값), **단계별 검증 방법**, **하지 말 것** |
-| 위협 모델 | 보안 | 자산, 신뢰 경계, 위협(STRIDE), 대응 |
-| 런북 | DevOps | 증상, 확인 방법, 조치, 되돌리기 |
+**결론: PRD, ADR, Technical Spec은 공개된 양식을 바탕으로 하고 Flywheel의 필수 항목을 더한다.** 양식 파일은 `templates/docs/`에 둔다(§18). 바탕 양식의 절 순서를 따른다. 해당하지 않는 절은 지우지 않고 "해당 없음 — 이유"로 쓴다. 출처: 부록 C.
+
+| 양식 | 작성 모듈 | 바탕 양식 | 절 | Flywheel이 더하는 필수 항목 |
+|---|---|---|---|---|
+| PRD | 기획 | ugur10 PRD 양식 | 요약(문제, 해결 방향, 성공 지표), 배경·맥락, 목표·성공 기준(비목표 포함), 사용자·사용 사례, 제품 요구사항(기능 P0~P2, 비기능), 사용자 경험, 기술 사항(ADR·Spec 링크만), 출시 계획, 의존성·위험·열린 질문, 일정·마일스톤, 출시 뒤 계획, 부록(참고, 변경 기록) | 수용 기준은 `AC-*` ID와 Given·When·Then으로 쓴다. 열린 질문은 승인 전에 0건이어야 한다. 승인 체크 칸은 쓰지 않는다. 승인 기록은 `prd.approve`다. 1인 기업에 없는 절(팀 구성, 영업 자료)은 "해당 없음"이다 |
+| ADR | 설계 | Michael Nygard 결정 기록 | 제목, 상태(proposed·accepted·rejected·deprecated·superseded), 맥락, 결정, 결과 | 맥락 뒤에 "대안"(채택하지 않은 이유 포함)을 둔다. 결정을 바꾸면 새 ADR을 쓰고 옛 ADR은 superseded로 둔다 |
+| Technical Spec | 설계 | jayolin 기술 명세 양식 | 소개(문제, 목표, 가정), 기존 방식(장단점), 제안 방식(장단점, 외부 구성 요소), 구조, 성능, 시험 계획, 관측·경보, 비용, 보안·개인정보(위협, 대응), 작업(일정, 우선순위, 마일스톤, 이후 작업), 관련 작업, 참고 | 구현 모델이 한 번에 구현할 수 있도록 다음을 필수로 둔다. "구조"에 데이터 모델, **인터페이스 시그니처**, 오류 처리를 둔다. "시험 계획"에 **시험 사례**(입력과 기대값)와 **단계별 검증 방법**을 둔다. "작업"에 **변경 범위**(수정할 파일, 생성할 파일의 경로·역할·공개 인터페이스, 허용 디렉터리)와 자기 수정 변경 목록(§8.10 규칙 11)을 둔다. 끝에 **하지 말 것**을 둔다. "비용"은 예상 구독 사용량과 작업 시간이다 |
+| 위협 모델 | 보안 | - | 자산, 신뢰 경계, 위협(STRIDE), 대응 | - |
+| 런북 | DevOps | - | 증상, 확인 방법, 조치, 되돌리기 | - |
+
+규칙은 다음과 같다.
+
+1. 양식 검사기(§19.3)가 절 제목과 Flywheel 필수 항목을 확인한다. 빠진 것이 있으면 승인 요청을 만들지 않는다.
+2. 바탕 양식의 안내 문구(자리표시자)가 남아 있으면 검사에서 실패한다.
+3. 세 양식은 사람이 읽는 산출물이다. §19.4를 따르고, 차용 Skill humanizer로 다듬는다(§11.5.1).
+4. 상세 설계 문서(DS, 부록 G)는 Technical Spec 양식을 Flywheel 설계 문서용으로 줄인 형식이다. 절 대응표는 `docs/design/README.md`에 둔다.
 
 ### 19.3 문서 검사
 
@@ -2551,7 +2588,7 @@ flowchart LR
 | 단계 | 범위 | 통과 조건 |
 |---|---|---|
 | Phase 0 기반 | 구축 하네스(§11.6), Hook 계약 시험 잔여, 에이전트 전용 OS 사용자와 명령 샌드박스 확정, GitHub 저장소·토큰 격리·수동 병합 확인표, 패스키 승인 시제품, 외부 도구 평가, 에이전트 기본 행동 규칙(§11.4), Skill 평가 기준선(§11.5), STE-KO 규칙, LOC 검사기, 문서·Mermaid 검사기, 모듈 매니페스트 스키마 | V-01~05, U-01~05, GH-01·04·05, BH-01~17, HC 필수 항목과 HC-21 통과. LOC 검사기가 CI에서 위반 PR을 막는다. |
-| Phase 1 코어와 개발 루프 | Control Plane(상태 머신, 이벤트, outbox, 임대, 복구), 계획 실행기(Project Orchestrator 최소판, §8.12), Module Registry(`owns` 검사), Hook 진입점과 정책, 검증 격리와 Claude 어댑터, 이기종 리뷰, 승인 페이지(계획·설계 승인)·Executor(자동 병합), 병합 게이트·원장·감사, 예산 라우터(구독 한도), 코드 가이드 맵 1단계(구조 지도, 맨 위 지도, §10.8), Memory(기록 보존·검색, 노트, Knowledge·Wiki, `index.md`·`log.md`, 인계, 주입 상한), 백업·복원·`freeze`, Console 최소판(작업·진행·결과·승인 연결, 지식 검색·레코드 보기), 피드백 대장, 설정 감사, 평가 관리 최소판, 개발 Workflow 관문(§9.4), 모듈 8개: PM·기획·설계·서버·프론트엔드·QA·보안·재무 | 실제 기능 3건이 PRD → ADR/Spec → 구현 → QA 검증 → 병합 준비까지 간다. 보안 시험에서 우회가 없다. 백업을 복원한다. 계획 1건(작업 3건 이상)이 승인 뒤 리더의 병합 개입 없이 끝까지 실행된다. 계획 실행 시험(X-01~07)과 플랫폼 시험(PL-01~11)을 통과한다. |
+| Phase 1 코어와 개발 루프 | Control Plane(상태 머신, 이벤트, outbox, 임대, 복구), 계획 실행기(Project Orchestrator 최소판, §8.12), Module Registry(`owns` 검사), Hook 진입점과 정책, 검증 격리와 Claude 어댑터, 이기종 리뷰, 승인 페이지(계획·설계 승인)·Executor(자동 병합), 병합 게이트·원장·감사, 예산 라우터(구독 한도), 코드 가이드 맵 1단계(구조 지도, 맨 위 지도, §10.8), Memory(기록 보존·검색, 노트, Knowledge·Wiki, `index.md`·`log.md`, 인계, 주입 상한), 백업·복원·`freeze`, Console 최소판(작업·진행·결과·승인 연결, 지식 검색·레코드 보기), 피드백 대장, 설정 감사, 평가 관리 최소판, 개발 Workflow 관문(§9.4), 모듈 8개: PM·기획·설계·서버·프론트엔드·QA·보안·재무 | 실제 기능 3건이 PRD → ADR/Spec → 구현 → QA 검증 → 병합 준비까지 간다. 보안 시험에서 우회가 없다. 백업을 복원한다. 계획 1건(작업 3건 이상)이 승인 뒤 리더의 병합 개입 없이 끝까지 실행된다. 계획 실행 시험(X-01~12)과 플랫폼 시험(PL-01~15)을 통과한다. Phase 1 통합 시나리오(DS-25)를 통과한다. |
 | Phase 2 서비스 팩토리 | Platform Orchestrator, 서비스 생애주기와 매니페스트(§14), 팩 형식·적합성 검사, 기준 서비스 2개, auth·tenancy 최소판, 서비스별 배포 실행기·비밀 분리, 디자인 시스템(HTML SSOT·토큰 내보내기)과 디자인 관문(§12.5~§12.6), 프론트엔드 스택 팩 템플릿(전체 FSD, 부분 FSD, 단순 구조)과 FSD 검사(§13.5), `company.db`와 시간·결정 기록, 연동 관리, 코드 가이드 맵 2·3단계(모듈 요약, 코드 그래프 질의 도구) 시범(§10.8), Console의 오늘·서비스·시간 화면, 지식 탐색·대기 목록·코드 지도 보기, 개발·운영 대시보드, 모듈: UI/UX·앱·DBA·DevOps·브랜딩·사업·법무·개인정보·릴리스 관리·AI 기능 | 기준 서비스 2개를 명세에서 미리보기 배포까지 같은 명령으로 진행하고 10분 안에 되돌린다(NFR-11). 시험용 팩과 시험용 모듈을 코어 변경 없이 넣고 뺀다(L-01, B-01). 새 프로젝트를 하루 안에 준비한다. |
 | Phase 3 회사 운영 | 관측·SLO·사고·비용, 변경 전파, 승격·공유·피드백 효과 확인, Dreaming 최소판(§10.10), Memory 평가(§10.6), 종료 흐름과 운영 연습, 수익화·재무, 포트폴리오·회사 운영·자산, 회사·사업·학습 대시보드와 판단 지원, 마케팅·데이터 분석 모듈, 하네스 동기화 | 두 서비스의 동시 작업, 갱신, 사고, 복원, 종료를 연습한다. 모의 데이터로 월간 사업 판단을 한 번 끝낸다. 주간 관리 시간이 3시간 이하다(NFR-10). Memory 효과가 0보다 크다. |
 | Phase 4 학습과 확장 | Dreaming 확장(프로젝트 간 패턴, Wiki 생성, 주입 계층 정리), 벡터 검색(§10.12 조건 충족 시), 하네스 자동 개선 후보, CS 모듈, 완전 격리 샌드박스(선택, §5.5.2), 휴대폰 조회 | Dreaming 후보의 승인율을 측정한다. 하네스 개선이 평가 점수를 올린다. |
@@ -2650,6 +2687,10 @@ flowchart LR
 | D-20 | 승인 인증기는 PC 밖의 휴대폰 2대다. 기본은 iPhone(iCloud 키체인), 예비는 Android(Google 비밀번호 관리자) 패스키이고, PC 브라우저에서 하이브리드로 서명한다. PC의 인증기는 등록하지 않는다(DS-04 본문 5.8절). | PC가 장악되어도 휴대폰의 생체 확인 없이는 서명할 수 없다. 서로 다른 계정 체계라 하나를 잃어도 승인이 멈추지 않는다. | 승인할 때 블루투스와 인터넷이 필요하다. 동기화된 패스키를 PC 브라우저에서 쓰지 않도록 운영 규칙으로 지킨다. | 휴대폰에서 `localhost` 패스키를 쓸 수 없을 때, 휴대폰 단독 승인을 열 때 | 확정 (리더 결정) |
 | D-21 | 백업의 PC 밖 대상은 당분간 USB 스틱 하나다. 암호화한 묶음을 로컬 대기 폴더에 먼저 두고, 스틱이 연결되면 옮긴다. S3 호환 객체 저장소는 나중에 더한다(DS-19 본문 5.2절). | 원격 저장소 비용과 키 관리 없이 시작한다. | PC 밖 사본은 USB를 연결할 때만 갱신된다. 연결된 동안 지워질 수 있고, 스틱 분실·고장 위험이 있다. §16.2의 RPO 1시간은 대기 폴더 기준이다. | S3 호환 저장소를 도입할 때, PC 밖 사본 나이가 7일을 넘는 일이 월 2회 이상일 때 | 확정 (리더 결정) |
 | D-22 | 1인 기업을 운영하고 결정하는 사람을 "리더(Leader)"라고 부른다. "메이커(Maker)"를 대체한다. 코드와 데이터 값도 같이 바꾼다(신뢰 수준 `leader`, `leader_time` 등). 역할 명세의 `makers`(산출물을 만드는 역할)는 다른 뜻이라 그대로 둔다. | "메이커"는 만드는 사람이라는 뜻이 강했다. 실제 역할은 방향을 정하고 승인하고 감사하는 것이다. | 기존 문서와 대화의 "메이커"와 용어가 달라진다. | 다른 사람이 함께 일하게 될 때 | 확정 (리더 결정) |
+| D-23 | 작업 하나는 계획의 기능 하나다. Workflow 단계는 작업 안의 단계 기록이고, 작업 상태는 현재 단계의 종류로 정한다. 전이 `verifying → running`을 더해 허용 전이는 31쌍이다(§8.3 규칙 14·15, 부록 D.2, D.8). 계획 전 산출물은 산출물 작업으로 만들고 그 승인으로 병합한다(§8.10 규칙 12). | 상태 머신의 뜻이 유지되고, 작업 수와 상태 해석이 단계마다 달라지지 않는다. | 단계 기록을 따로 남겨야 한다. 단계 순서 규칙이 Workflow 작성을 제한한다. | 동시 작업을 2개 이상으로 늘릴 때, 한 기능의 단계를 병렬로 돌려야 할 때 | 확정 (리더 결정) |
+| D-24 | 자기 수정 경로의 변경은 승인된 설계가 미리 선언한 목록 안이면 그 `design.approve` 하나로 승인한다. 목록 밖의 변경은 변경마다 승인한다(§8.10 규칙 11). | Phase 1 작업 대부분이 정책, Executor, 스키마를 고친다. 변경마다 승인하면 하루 10건 상한(§9.5.4)에 묶인다. | 설계 승인 하나의 무게가 커진다. 승인 화면에 목록 전체를 보여야 한다. | 목록 밖 변경이 주 3건을 넘을 때, 자기 수정 변경 뒤 결함이 나올 때 | 확정 (리더 결정) |
+| D-25 | PRD, ADR, Technical Spec은 공개 양식(ugur10 PRD, Nygard ADR, jayolin Spec)을 바탕으로 하고 Flywheel 필수 항목을 더한다(§19.2). | 검증된 절 구성을 쓰면 빠지는 항목이 줄고 읽기 쉽다. | 문서가 길어진다. 1인 기업에 없는 절은 "해당 없음"으로 남는다. | 양식 검사 실패가 잦거나 "해당 없음" 절이 절반을 넘을 때 | 확정 (리더 결정) |
+| D-26 | 공개 Skill 3종(humanizer, ponytail, unslop)을 차용한다. 고정 커밋으로 지시문만 가져오고, 효과는 eval로 확인한다(§11.5.1). | 문서 글투, 과설계, AI 같은 화면 문제를 이미 다루는 Skill이 있다. | eval 비용이 든다. 영어 기준이라 한국어 효과를 따로 확인해야 한다. | eval 점수가 기준선보다 나아지지 않을 때 | 채택 (리더 제안) |
 
 ## 부록 A. 요구사항 추적표
 
@@ -2681,7 +2722,7 @@ flowchart LR
 
 ## 부록 C. 참고 자료와 반영 위치
 
-2026-11-29에 다음 자료를 읽고 계획서를 보완했다. arXiv 논문은 리더가 제공한 PDF로 읽었다.
+2026-11-29에 다음 자료를 읽고 계획서를 보완했다. arXiv 논문은 리더가 제공한 PDF로 읽었다. 2026-12-01에 리더가 준 문서 양식 3종과 Skill 3종을 더했다.
 
 | 자료 | 핵심 내용 | 반영 위치 |
 |---|---|---|
@@ -2694,6 +2735,12 @@ flowchart LR
 | [taste-skill](https://github.com/leonxlnx/taste-skill) | 서비스 유형 분류, 이전 선택 기록으로 반복 회피, 화면 폭 검사와 완료 관문, 예외 파일, 키트 수정 금지 | §12.5, §12.6 |
 | [impeccable](https://github.com/pbakaus/impeccable) | `PRODUCT.md`·`DESIGN.md`, 화면 유형, 결정적 상투 패턴 검사, 비평과 감사(P0~P3), 새 위반만 실패, `doctor` | §11.5, §12.5, §12.6 |
 | [graphify](https://github.com/Graphify-Labs/graphify) | 코드·문서 지식 그래프, 간선 신뢰도, 해시 기반 증분 갱신, MCP 질의 | §10.2, §10.8 |
+| [ugur10/prd-template](https://github.com/ugur10/prd-template/blob/main/PRD_TEMPLATE.md) | PRD 절 구성: 요약, 배경, 목표·비목표, 사용자·사용 사례, 우선순위별 요구사항과 수용 기준, 비기능 요구, 위험, 일정 | §19.2 |
+| [Michael Nygard ADR 양식](https://github.com/architecture-decision-record/architecture-decision-record/tree/main/locales/en-001/templates/decision-record-template-by-michael-nygard) | 제목, 상태, 맥락, 결정, 결과 | §19.2 |
+| [jayolin, Technical Specification Document Template](https://gist.github.com/jayolin/e57c05944616bbeb85894eaa4a0face1) | 문제·목표·가정, 기존·제안 방식의 장단점, 구조, 성능, 시험, 관측, 비용, 보안, 작업 계획 | §19.2 |
+| [blader/humanizer](https://github.com/blader/humanizer) | AI 글투 패턴 26가지(Wikipedia "Signs of AI writing" 바탕). 뜻을 바꾸지 않고 다시 쓴다 | §11.5.1, §19.2 |
+| [DietrichGebert/ponytail](https://github.com/dietrichgebert/ponytail) | 코드를 쓰기 전 "필요한가 → 이미 있는가 → 표준 기능 → 최소 구현" 사다리. 검증, 보안, 접근성은 줄이지 않는다 | §11.5.1 |
+| [heydamir/unslop](https://github.com/heydamir/unslop) | AI 같은 화면의 상투 패턴 감사, 제품에서 방향 정하기, 간격·색·아이콘·문구·글꼴·레이아웃 순서의 다듬기 | §11.5.1, §12.6 |
 
 외부 자료의 수치는 각 프로젝트가 스스로 보고한 값이다. 이 계획서는 원칙을 차용하고, 효과는 자체 평가로 확인한다(§11.5).
 
@@ -2719,22 +2766,24 @@ flowchart LR
 
 ### D.2 제어 평면 (`state.db`)
 
-**task**: `id`, `project_id`, `parent_id`(변경 불가), `plan_id`, `state`(11종), `resume_state`(`blocked`일 때만 필수), `risk`(낮출 수 없음), `tainted`(1→0 불가, 후손으로 전파), `goal`, `acceptance_json`, `base_sha`, `head_sha`, `vault_version`, `attempt`, `review_round`(≤3), `budget_micro_usd`, `version`, 시각. 삽입은 `draft`로만 한다. 오염 작업의 자식은 오염으로만 삽입한다.
+**task**: `id`, `project_id`, `parent_id`(변경 불가), `plan_id`(산출물 작업은 비어 있음), `kind`(feature·bugfix·docs·research·prd·design·plan·decision), `workflow_id`, `step_id`(현재 단계), `envelope_approval_id`(산출물 작업만, §8.10 규칙 12), `state`(11종), `resume_state`(`blocked`일 때만 필수), `risk`(낮출 수 없음), `tainted`(1→0 불가, 후손으로 전파), `goal`, `acceptance_json`, `base_sha`, `head_sha`, `vault_version`, `attempt`, `review_round`(≤3), `budget_micro_usd`, `version`, 시각. 삽입은 `draft`로만 한다. 오염 작업의 자식은 오염으로만 삽입한다.
 
-허용 전이 30쌍:
+허용 전이 31쌍:
 
 | 출발 | 도착 |
 |---|---|
 | draft | ready, cancelled |
 | ready | running, cancelled, failed |
 | running | verifying, ready, blocked, cancelled |
-| verifying | reviewing, ready, blocked, cancelled |
+| verifying | reviewing, running, ready, blocked, cancelled |
 | reviewing | ready, awaiting_approval, merging, blocked, cancelled |
 | awaiting_approval | merging, cancelled, blocked |
 | merging | done, verifying, failed, blocked |
 | blocked | `resume_state`의 상태 또는 cancelled |
 
 **task_dependency**: `(task_id, depends_on)` 기본 키. 자기 의존 금지.
+
+**task_step**: `task_id`, `seq`, `step_id`, `kind`(make·check·review·approval·merge), `attempt`, `session_id`, `started_at`, `ended_at`, `outcome`(passed·failed·skipped), `evidence_ref`. `(task_id, seq)` 기본 키. 추가만 한다. 작업 상태는 마지막 단계 기록의 종류와 맞아야 한다(§8.3 규칙 14).
 
 **plan**: `id`, `project_id`, `goal`, `tasks_json`, `scope_json`(허용 경로, 최고 위험 등급, 새 의존성 허용 여부), `caps_json`(실행 시간, 사용량, 작업 수), `content_hash`, `status`(draft·approved·running·stopped·done·cancelled), `approval_id`, `stop_reason`, `version`, 시각. 승인 뒤에는 내용을 바꿀 수 없다. 바꾸려면 새 계획을 만들고 다시 승인한다. 상태 전이는 §8.10 규칙 10을 따른다.
 
@@ -2784,6 +2833,7 @@ flowchart LR
 | `artifact_sha256` | 64 hex | 예 |
 | `commit_sha` | 40 hex. `deploy.production`, `db.migrate`에서 필수 | 조건부 |
 | `plan_hash` | 64 hex. `plan.approve`, `design.approve`에서 필수 | 조건부 |
+| `self_mod_paths` | 경로 패턴 배열. `design.approve`에서 설계가 선언한 자기 수정 변경 목록(§8.10 규칙 11). 없으면 빈 배열 | 조건부 |
 | `max_spend_micro_usd` | 0 이상 정수. `ads.spend`에서 필수 | 조건부 |
 | `nonce` | 22자 이상 | 예 |
 | `expires_at` | 정수 | 예 |
@@ -2842,13 +2892,15 @@ flowchart LR
 |---|---|---|
 | `id` | 모듈 안에서 고유한 문자열 | 예 |
 | `applies_to` | `kinds`(feature·bugfix·docs·research), `max_risk`(R0~R3) | 예 |
-| `steps[]` | `id`, `role`(역할 명세 ID) 또는 `run: checks`·`run: script:<id>`(모델 없음), `model_tier`, `inputs`, `outputs`, `gate`(`merge_gate` 또는 `approval:<action>`) | 예 |
+| `steps[]` | `id`, `kind`(make·check·review·gate), `role`(역할 명세 ID) 또는 `run: checks`·`run: script:<id>`(모델 없음), `model_tier`, `inputs`, `outputs`, `gate`(`merge_gate` 또는 `approval:<action>`) | 예 |
 | `on_fail` | 실패한 단계 ID → 돌아갈 단계 ID | 아니오 |
 
 1. 단계 사이의 순환은 `on_fail`로만 만든다. 재시도 상한은 §8.3 규칙 3을 따른다.
 2. 모듈은 위험 등급, 관문, 재시도 상한, 리뷰 수를 낮추거나 끌 수 없다. 플랫폼이 위험 등급에 맞는 공통 단계(R2의 Codex 리뷰, 강화 검사)를 덧붙인다.
 3. `role`은 같은 모듈의 역할 명세(§6.7.1), `depends_on`에 있는 다른 모듈의 역할(`<모듈 ID>/<역할 ID>`), 또는 플랫폼 리뷰 역할(`platform.reviewer`)이어야 한다. 만든 역할이 자기 산출물을 검토하는 구성은 거부한다(§6.8.3). `run: script:<id>`의 스크립트는 매니페스트에 해시와 함께 선언한다.
 4. `model_tier`는 역할 명세의 값보다 높일 수 없다.
+5. 단계 종류(`kind`)는 네 가지다. `make`는 역할이 산출물을 만든다. `check`는 `run: checks` 또는 `run: script:<id>`로 모델 없이 검사한다. `review`는 리뷰 역할이 판정한다. `gate`는 `merge_gate` 또는 `approval:<action>`이다. 작업 상태는 현재 단계의 종류로 정한다(§8.3 규칙 14).
+6. 단계 순서 규칙: `make` 뒤에는 `make` 또는 `check`가 온다. `check` 뒤에는 `make`, `review`, `gate`가 온다. `review` 뒤에는 `review` 또는 `gate`가 온다. `approval:<action>` 뒤에는 `merge_gate`가 온다. 마지막 단계는 `merge_gate`다. 규칙을 어긴 Workflow는 등록을 거부한다(PL-10). 리뷰 뒤 검사가 필요하면 리뷰 앞의 검사 단계에 넣는다.
 
 ```yaml
 # modules/project/server/workflows/feature.yaml (예시)
@@ -2856,16 +2908,20 @@ id: feature
 applies_to: {kinds: [feature, bugfix], max_risk: R2}
 steps:
   - id: implement
+    kind: make
     role: server.developer     # 역할 명세 ID
     model_tier: standard       # Sonnet
     inputs: [spec, context_pack]
     outputs: [patch, evidence]
   - id: verify
+    kind: check
     run: checks                # 모델 없음: lint, 타입, 테스트, LOC
   - id: review
-    role: reviewer             # R2면 플랫폼이 Codex 리뷰를 덧붙인다
+    kind: review
+    role: platform.reviewer    # R2면 플랫폼이 Codex 리뷰를 덧붙인다
     model_tier: standard
   - id: merge
+    kind: gate
     gate: merge_gate           # Executor가 실행한다
 on_fail:
   verify: implement            # 최대 3회
@@ -3055,6 +3111,11 @@ WSL2 6.18, bubblewrap 0.11.1, Node 26.10.0(내장 SQLite 3.53.4), sqlite3 CLI 3.
 | X-05 | 목록에 없는 파일이 허용 디렉터리 안이면 리뷰 표시만 하고, 밖이면 병합을 막고 결정 요청을 만든다. |
 | X-06 | 계획 상한(실행 시간, 사용량, 작업 수)을 넘으면 새 작업이 시작되지 않는다. |
 | X-07 | 계획 상태 전이 목록 밖의 전이는 거부된다. `stopped` 계획은 `plan.resume` 승인 없이 재개되지 않는다. 원래 병합만 되돌리는 revert PR만 자동 병합된다. |
+| X-08 | 계획 승인이 72시간을 넘긴 뒤에도 소비된 계획 안의 작업은 병합된다. 소비되지 않은 승인은 만료 뒤 거부된다. |
+| X-09 | 산출물 작업(PRD, ADR·Spec, 계획 파일, 결정 기록)은 승인한 해시와 같은 파일만, 그 문서 경로에서만 병합된다. 다른 경로가 섞이거나 해시가 다르면 병합이 거부된다. |
+| X-10 | 승인 페이지가 서명을 쓰면 승인 소비가 시작된다. 코어가 꺼져 있었으면 Executor의 시작 검사가 소비를 이어 받는다. 같은 승인은 한 번만 소비된다. |
+| X-11 | 작업 상태가 Workflow 단계 종류를 따른다. 단계 순서 규칙을 어긴 Workflow는 등록이 거부된다. R0 작업은 `reviewing`을 바로 통과한다. |
+| X-12 | 승인된 설계가 선언한 스키마 변경과 자기 수정 변경은 결정 요청이 되지 않는다. 선언 밖의 변경은 결정 요청이 된다. |
 | PL-01 | 사용량 60·80·95·100% 단계마다 정해진 동작(알림, 새 루프 작업 중지, 새 작업 중지, 호출 거부)이 일어난다. |
 | PL-02 | 사용량 관측값이 10분보다 오래되면 새 작업이 시작되지 않는다. 같은 창에서는 최댓값을 쓴다. |
 | PL-03 | 주입 상한(`AGENTS.md` 200줄, 색인 100줄, 자동 회수 토큰)을 넘으면 CI가 실패한다. |
@@ -3064,8 +3125,12 @@ WSL2 6.18, bubblewrap 0.11.1, Node 26.10.0(내장 SQLite 3.53.4), sqlite3 CLI 3.
 | PL-07 | 작업별 토큰 사용량이 `stream-json` usage 이벤트의 합과 같게 기록된다. |
 | PL-08 | eval 관리자가 같은 eval 세트로 변경 전후 점수를 비교하고, 점수가 떨어진 하네스 변경의 병합을 막는다. |
 | PL-09 | 빈 환경 복원이 RPO·RTO 안에 끝난다. `freeze` 중에는 실행, 승인 소비, outbox가 0건이다. |
-| PL-10 | 스키마를 통과하지 못한 Workflow는 모듈 등록을 막는다. 승인된 계획에서 "기능 × 단계" 작업이 정확히 생성되고, Orchestrator는 다음 작업 선택에 모델을 호출하지 않는다. |
+| PL-10 | 스키마를 통과하지 못한 Workflow는 모듈 등록을 막는다. 승인된 계획에서 기능마다 작업이 정확히 하나 생성되고, Orchestrator는 다음 작업 선택에 모델을 호출하지 않는다. |
 | PL-11 | Flywheel 업그레이드가 실패하면 백업과 이전 릴리스로 돌아간다. |
+| PL-12 | 모듈을 끄면 그 모듈의 에이전트, Skill, Hook, Workflow 호출이 0건이 된다. 실행 중 작업은 먼저 멈춘다(NFR-03). |
+| PL-13 | 병합 원장과 실행 원장의 R2 이상 항목과 L3 행동마다 소비된 승인 기록이 있다. 기록이 없는 항목이 있으면 감사가 실패한다(NFR-06). |
+| PL-14 | 빈 PC에서 `fw install`을 마치면 서비스 4개가 정해진 OS 사용자로 돌고 `fw doctor`가 통과한다. 다시 실행해도 바뀌는 것이 없다. |
+| PL-15 | 즉시 알림은 1분 안에 Discord에 도착한다. 전송 실패는 outbox가 다시 보낸다. 지표는 매일 집계되고 KPI 기준선이 기록된다. |
 
 ### E.6 검사 도구
 
@@ -3095,6 +3160,7 @@ Phase 0에서 다음 검사 도구를 저장소의 `tools/`에 만든다. 각 �
 5. 게이트를 통과하지 못하면 다음 단계의 코드를 병합하지 않는다.
 6. 이전 산정은 Phase 0 27시간(2주), Phase 1 128시간(9주), Phase 2 116시간(10주), Phase 3 100시간(9주), 합계 371시간(30주)이었다.
 7. v0.5에서 빠진 범위를 더했다. Phase 1에 W1-14~19(36시간), Phase 2에 W2-10~14(44시간)다. v0.6에서 Phase 0에 W0-11(2시간)을 더했다. v0.7에서 Phase 0에 W0-12~15(11시간)를 더하고 W1-9를 12시간 늘렸다. 그래서 Phase 0은 43시간, Phase 1은 176시간, Phase 2는 160시간, Phase 3은 100시간, 합계 479시간이다.
+8. 상세 설계(DS-10~25) 뒤 Phase 1을 다시 산정했다. 실행 단계와 실행기 모드, 승인 소비 경로, 산출물 작업, 문서 양식과 차용 Skill, USB 백업, Console 결정 화면이 늘었고 W1-20~22를 더했다. Phase 1은 176시간에서 223시간(+27%)이 된다. 규칙 4의 40% 안이다. 합계는 526시간이다.
 
 ### F.2 Phase 0
 
@@ -3123,24 +3189,27 @@ W0-2가 실패하면 자율 실행을 하지 않는다. Phase 1은 §20의 Phase
 | ID | 작업 | 시간 | 수용 |
 |---|---|---:|---|
 | W1-1 | 모노레포, CI, 스키마 검사 | 6 | 새 clone 통과 |
-| W1-2 | DB, 상태 머신, 이벤트 | 14 | O-01, 02 |
-| W1-3 | 검증 격리, Claude 어댑터 | 14 | S-03, S-08, V-01~04 |
+| W1-2 | DB, 상태 머신, 이벤트 | 15 | O-01, 02 |
+| W1-3 | 검증 격리, Claude 어댑터 | 18 | S-03, S-08, V-01~04 |
 | W1-4 | Hook 진입점, 정책 | 10 | P-01, 02, 06, 08, 09 |
 | W1-5 | 메모리 저장·검색·인계 | 10 | M-01~03, 06, 07, PL-03 |
 | W1-6 | 예산 라우터(구독 사용량 단계, 관측값 신선도) | 5 | PL-01, 02 |
 | W1-7 | 이기종 리뷰 | 13 | S-07 |
-| W1-8 | 승인 브로커와 Executor | 16 | P-03~05, 07 |
-| W1-9 | Phase 1 모듈 8개 최소 구성(아래 표)과 기능 3건 관통 | 20 | Phase 1 게이트 |
-| W1-10 | 백업·복원, `freeze`, 업그레이드 | 5 | PL-09, 11 |
-| W1-11 | 병합 게이트, 원장, 감사 | 6 | GH-02, 03, 06, 07 |
-| W1-12 | Console 최소판 | 18 | C-01~07, C-11 |
+| W1-8 | 승인 브로커와 Executor | 18 | P-03~05, 07 |
+| W1-9 | Phase 1 모듈 8개 최소 구성(아래 표)과 기능 3건 관통, 문서 양식, 차용 Skill | 26 | Phase 1 게이트 |
+| W1-10 | 백업·복원, `freeze`, 업그레이드 | 8 | PL-09, 11 |
+| W1-11 | 병합 게이트, 원장, 감사 | 6 | GH-02, 03, 06, 07, PL-13 |
+| W1-12 | Console 최소판(결정 요청·계획 화면 포함) | 22 | C-01~07, C-11 |
 | W1-13 | 피드백 대장, 리더 수정·거절 기록 | 3 | FL-01~03, 05, 06 |
-| W1-14 | 작업 계획 실행기, 결정 요청, 자동 병합 루프와 자동 정지, revert | 12 | X-01~07, PL-10 |
+| W1-14 | 작업 계획 실행기, 결정 요청, 자동 병합 루프와 자동 정지, revert, 단계 기록, 산출물 작업 | 16 | X-01~12, PL-10 |
 | W1-15 | 코드 가이드 맵 1단계(구조 지도, 상위 지도, 신선도 CI) | 5 | PL-06 |
 | W1-16 | 지식 화면(검색, 기록 보기) | 6 | C-12 |
-| W1-17 | Module Registry `owns` 검사, 설정 감사 | 6 | PL-04, 05 |
+| W1-17 | Module Registry `owns` 검사, 설정 감사, 차용 Skill 반입 | 7 | PL-04, 05, 12 |
 | W1-18 | 토큰 측정(작업별 사용량, KPI-08) | 3 | PL-07 |
-| W1-19 | 최소 eval 관리자 | 4 | PL-08 |
+| W1-19 | 최소 eval 관리자 | 6 | PL-08 |
+| W1-20 | 설치와 서비스 구성(`fw install`, 서비스 4개, 타이머, 첫 설치 런북) | 8 | PL-14 |
+| W1-21 | 알림(Discord), 지표 저장, KPI 기준선 | 6 | PL-15 |
+| W1-22 | Phase 1 통합 시나리오 리허설 | 6 | DS-25 시나리오, X-08~11 |
 
 Phase 1 모듈 최소 구성(W1-9). 각 모듈은 매니페스트, 역할 명세, Skill, 템플릿, eval 1개 이상을 가진다. 나머지 기능은 Phase 2 이후에 더한다.
 
@@ -3228,7 +3297,7 @@ B-05는 첫 마케팅 연결에서 시험한다.
 
 ## 부록 G. 상세 설계 문서 목록
 
-이 계획서 다음 단계는 상세 설계다. 아래 순서로 설계 문서(DS)를 만든다. 문서는 §19.2의 ADR·Technical Spec 양식을 따른다. Phase 0~1에는 구축 하네스의 설계 단계(§11.6)로 확정한다.
+이 계획서 다음 단계는 상세 설계다. 아래 순서로 설계 문서(DS)를 만든다. 문서는 §19.2의 Technical Spec 양식을 설계 문서용으로 줄인 형식을 따른다(절 대응표는 `docs/design/README.md`). Phase 0~1에는 구축 하네스의 설계 단계(§11.6)로 확정한다.
 
 **번호 규칙**: DS 번호는 Phase별 대역으로 나눈다. DS-01~09는 Phase 0, DS-10~29는 Phase 1, DS-30 이후는 Phase 2부터다. DS-07~09는 Phase 0 문서를 더할 때 쓰는 예비 번호이며 비어 있는 것이 정상이다. 번호는 다시 쓰지 않는다.
 
@@ -3255,6 +3324,9 @@ B-05는 첫 마케팅 연결에서 시험한다.
 | DS-20 | 코드 가이드 맵 1단계 | §10.8 | PL-06 | W1-15 | - |
 | DS-21 | Phase 1 모듈 8개 | §6, 부록 F.3 모듈 최소 구성 | Phase 1 게이트 | W1-9 | DS-11 |
 | DS-22 | 피드백 대장 | §9.7 | FL | W1-13 | DS-10 |
+| DS-23 | 설치와 서비스 구성(`fw install`, 서비스 4개, 첫 설치 런북) | §5.5, §16.2, §16.4 | PL-14 | W1-20 | DS-01, DS-10, DS-14 |
+| DS-24 | 알림과 지표(Discord, 지표 저장, KPI 기준선) | §2.3, §8.10, §16.1, §16.7 | PL-15 | W1-21 | DS-10, DS-16 |
+| DS-25 | Phase 1 통합 시나리오 | §8.10, §8.12, §9.4, §20 | X-08~12, Phase 1 게이트 | W1-22 | DS-10~24 |
 
 Phase 2 이후의 문서는 Phase 1 게이트를 통과한 뒤 같은 방식으로 목록을 만든다. Q-23(서비스 호스팅)은 Phase 2 문서의 착수 조건이다.
 

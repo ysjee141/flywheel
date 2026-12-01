@@ -17,7 +17,7 @@
 The control plane is a single process, `fw-core`, running as the Leader user. The source of truth for task state, events, the external work queue (outbox), leases, and approval requests is one SQLite file, `state.db`. `fw-core` is the only writer process (D-01).
 
 1. Every state transition does three things in one transaction: a conditional `UPDATE`, an appended event, and an outbox row if needed (§8.3 rule 7).
-2. The 30 allowed transitions are enforced by the `task_transition` table and triggers. Triggers prevent code mistakes; they are not an attacker boundary (§8.3 rule 8).
+2. The 31 allowed transitions are enforced by the `task_transition` table and triggers. Triggers prevent code mistakes; they are not an attacker boundary (§8.3 rule 8).
 3. There are three external channels: `control.sock` (Leader CLI, Console), `agent.sock` (Hooks, Memory MCP, per task), and `proxy.sock` (fully isolated mode; not created in Phase 1).
 4. The HITL Gateway is a module inside `fw-core`. It checks approval proposals, writes approval files, and counts fatigue limits.
 
@@ -219,7 +219,7 @@ ON CONFLICT(resource) DO UPDATE SET task_id = excluded.task_id, fence = excluded
 4. Canonicalize the payload, compute `payload_hash`, create a 128-bit nonce, and insert an `approval` row (`pending`).
 5. Write `$FW_RUN/approvals/<id>/payload.json` (DS-04 section 4.1). The Gateway builds the screen data (target, diff summary, cost, how to revert). The agent's explanation is a separate field.
 6. Add `notify.discord` (approval ID and link only) to the outbox.
-7. When the approval page writes `assertion.json` or `denial.json`, a file watcher reads it and sets the display status of `approval` to `approved` or `denied`. The Executor decides the effect (DS-14).
+7. When the approval page writes `assertion.json` or `denial.json`, a file watcher (inotify, with 30-second polling as backup) reads it and sets the display status of `approval` to `approved` or `denied`. For `approved`, it sends `approval.consume` (approval ID) to `executor.sock` at once. The Executor decides the effect and consumes it (DS-14 section 5.8). Signatures written while the core was off are consumed by the Executor's startup check (X-10). When the consumption result arrives, the core makes the task and plan transitions (the matching action for L2; `draft → approved` for `plan.approve`).
 8. After expiry, set `expired` and send the task to `blocked(resume_state=awaiting_approval)` (§9.5.2 rule 4).
 
 ## 6. Data Model
@@ -228,7 +228,7 @@ Follows Appendix D.2. This document adds:
 
 | Table | Fields | Description |
 |---|---|---|
-| `task_transition` | `from_state`, `to_state` primary key | 26 rows: the 30 allowed transitions minus the `blocked` resumes |
+| `task_transition` | `from_state`, `to_state` primary key | 27 rows: the 31 allowed transitions minus the `blocked` resumes |
 | `idempotency` | `key` (primary key), `request_sha256`, `response_json`, `created_at` | Deleted after 30 days |
 | `task` | Adds `run_id`, `pid`, `pid_started_at` | PID reuse detection during recovery |
 | `schema_migrations` | `version`, `applied_at`, `sha256` | Migration records |
@@ -287,7 +287,7 @@ Commands (§8.6): `fw task create|ready|resume|cancel|stop`, `fw run`, `fw statu
 
 | ID | Input | Expected result |
 |---|---|---|
-| O-01 | Try all 110 state pairs | Only the 30 allowed succeed; the rest give `FW-E-TRANSITION` |
+| O-01 | Try all 110 state pairs | Only the 31 allowed succeed; the rest give `FW-E-TRANSITION` |
 | O-02 | SIGKILL the process right before and after each transition | After restart, state and events agree |
 | O-03 | Two workers process the same outbox row | One PR (receiver's idempotency key) |
 | O-04 | Acquire a new lease after expiry, then write with the old fencing token | Rejected |

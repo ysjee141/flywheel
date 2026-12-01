@@ -3,10 +3,10 @@
 | Item | Value |
 |---|---|
 | Status | Draft |
-| Input | Plan §4.2, §6.5, §6.6, §6.7, §6.8.3, §7, §11.3, §11.5, §15.2 rule 5, Appendix D.2 (`module*`), D.6 (Company module spec), D.8 |
-| Related decisions | D-04, D-12 |
+| Input | Plan §4.2, §6.5, §6.6, §6.7, §6.8.3, §7, §11.3, §11.5, §11.5.1, §15.2 rule 5, Appendix D.2 (`module*`), D.6 (Company module spec), D.8 |
+| Related decisions | D-04, D-12, D-24, D-26 |
 | Work | W1-17 (Registry `owns` check, config audit), W1-19 (minimal eval manager), PR 28, 29 |
-| Tests | PL-04, PL-05, PL-08, B-02. B-01 is Phase 2 |
+| Tests | PL-04, PL-05, PL-08, PL-12, B-02. B-01 is Phase 2 |
 | Prerequisites | DS-05 (schemas), DS-10 (DB) |
 | Followed by | DS-11 (Workflow lookup), DS-21 (module registration), DS-03 (provides the enabled module list for slot bundling) |
 
@@ -113,8 +113,9 @@ Looks for changes to these paths and contents in a PR diff. Any hit is a "risky 
 | `AUD-CI` | `.github/workflows/**`, external Actions | Actions not pinned to a SHA, `pull_request_target`, raised write permissions (§5.6.1 rule 7) |
 | `AUD-DESTRUCT` | Scripts, `package.json` scripts | `rm -rf /`, `git push --force`, package publishing, added install scripts |
 | `AUD-TELEMETRY` | Borrowed Skills | Remote sending code (§11.5 rule 5) |
+| `AUD-VENDOR` | `vendor/skills/**` | A commit not in `skills.lock`, files other than instructions and reference documents (executables, Hooks, install scripts, `package.json`), no license file, no source in `NOTICE` |
 
-- The result is a per-PR `audit.json` (rule ID, file, evidence). A risky settings change is the same as DS-11's decision request condition 6, and the Executor gate requires `design.approve` for each change (DS-14 section 5.3).
+- The result is a per-PR `audit.json` (rule ID, file, evidence). A risky settings change is the same as DS-11's decision request condition 6. Outside the design's `self_mod_paths`, the Executor gate requires `design.approve` for each change (DS-14 section 5.3, D-24).
 - Judgment uses deterministic rules. Model review is done separately by R2 cross review.
 
 | Alternative | Why not |
@@ -150,6 +151,21 @@ budget_tokens: 60000
   - Candidate tokens > baseline × 1.2 → blocked (`EVAL-COST`, the same threshold as §10.12 rule 6).
   - Inside both → pass. The result notes that 30 tasks find only large regressions (§15.2 rule 5).
 - Eval runs use usage. They run only on PRs changing the harness, Skills, or instructions. If the usage step is `no_new_loop` or higher, they are deferred and the PR waits.
+
+### 5.6 Borrowed Skill Intake (§11.5.1, D-04, D-26)
+
+1. `vendor/skills.lock` records, per Skill, the source repository, pinned commit, the list of taken files with SHA-256, and the license.
+2. `fw skill vendor <name>` downloads only the files of that commit into `vendor/skills/<name>/`. It takes only instructions (`SKILL.md`, `*.md`) and reference documents. It does not take Hooks, executables, install scripts, or package settings.
+3. The config audit `AUD-VENDOR` compares the lock file with the actual files. Differences block the merge.
+4. Module manifests point to borrowed Skills as `skills: [{ vendor: humanizer }]`. The session bundle (section 5.3) copies only the Skills assigned to that role.
+5. The eval manager (section 5.5) decides adoption and retention. It compares runs with and without the Skill on the same tasks, and reports `regress` if the score does not rise.
+6. An update is a PR that changes the lock file to a new pinned commit. It is R2 and goes through the config audit and evals again.
+
+| Borrowed Skill | License | Attribution |
+|---|---|---|
+| humanizer | MIT | `vendor/skills/humanizer/LICENSE`, `NOTICE` |
+| ponytail | MIT | `vendor/skills/ponytail/LICENSE`, `NOTICE` |
+| unslop | CC BY 4.0 | `vendor/skills/unslop/LICENSE`, and in `NOTICE` the author (Damir Sokolovsky) and source link. Changed parts are marked as changed |
 
 ## 6. Data Model
 
@@ -209,6 +225,8 @@ export function judge(baseline: SetScore, candidate: SetScore): EvalDecision;   
 | Extra-1 | `enable` while a dependency is disabled | Rejected |
 | Extra-2 | Start a session after changing one byte of an executable | `REG-FILES` |
 | Extra-3 | 3,500 tokens of tool descriptions in an implementation profile | Session start refused |
+| PL-12 | After disabling an enabled module, a task and session start that call its roles, Skills, Hooks, and Workflows | Running tasks stop first; then 0 calls; no files of that module in the bundle |
+| Extra-4 | Add a `hooks/` folder to `vendor/skills/ponytail/`; a hash that differs from the lock file | `AUD-VENDOR`, merge blocked |
 
 ## 11. Change Scope
 
@@ -216,23 +234,25 @@ export function judge(baseline: SetScore, candidate: SetScore): EvalDecision;   
 |---|---|
 | `packages/registry/src/{register,owns,lifecycle,bundle,workflow}.ts` | Registry |
 | `packages/core-services/config-audit/src/{rules,audit}.ts` | Config audit |
+| `vendor/skills.lock`, `vendor/skills/**`, `apps/cli/src/skill/**` | Borrowed Skill intake |
 | `packages/core-services/eval/src/{runner,score,judge}.ts` | Eval manager |
 | `apps/cli/src/module/**`, `apps/cli/src/eval/**` | Commands |
 | `packages/db/migrations/00xx_registry.sql` | Tables |
 | `evals/**` | Eval sets (starting from the 10 baseline tasks) |
 | `packages/registry/test/**`, `packages/core-services/*/test/**` | Section 10 |
 
-**Allowed directories:** `packages/registry/`, `packages/core-services/config-audit/`, `packages/core-services/eval/`, `apps/cli/src/module/`, `apps/cli/src/eval/`, `packages/db/migrations/`, `evals/`.
+**Allowed directories:** `packages/registry/`, `packages/core-services/config-audit/`, `packages/core-services/eval/`, `apps/cli/src/module/`, `apps/cli/src/eval/`, `apps/cli/src/skill/`, `packages/db/migrations/`, `evals/`, `vendor/`.
 
 ## 12. Step Verification
 
 | Step | Verification |
 |---|---|
 | 1. Registration checks and tables | → verify: PL-04 (registration), B-02, Extra-2 |
-| 2. Lifecycle commands | → verify: PL-04 (disable), Extra-1 |
+| 2. Lifecycle commands | → verify: PL-04 (disable), PL-12, Extra-1 |
 | 3. Session bundle creation | → verify: Extra-3; the bundle has only that task's role and Skills |
 | 4. Config audit | → verify: PL-05 |
 | 5. Eval runner and judgment | → verify: PL-08; 3 runs of the 10 baseline tasks recorded |
+| 6. Borrowed Skill intake | → verify: Extra-4; lock files for the three Skills and with/without eval comparison records |
 
 ## 13. Do Not
 

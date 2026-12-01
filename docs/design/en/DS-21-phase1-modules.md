@@ -3,8 +3,8 @@
 | Item | Value |
 |---|---|
 | Status | Draft |
-| Input | Plan §6.1, §6.2, §6.6, §6.7, §6.8.3, §7.1, §9.4, §11.4, §19.2, §20 (Phase 1), Appendix D.8, F.3 (minimal module composition) |
-| Related decisions | D-11 |
+| Input | Plan §6.1, §6.2, §6.6, §6.7, §6.8.3, §7.1, §9.4, §11.4, §11.5.1, §19.2, §20 (Phase 1), Appendix D.8, F.3 (minimal module composition) |
+| Related decisions | D-11, D-23, D-25, D-26 |
 | Work | W1-9, PR 19 |
 | Tests | Phase 1 gate (3 real features, 1 plan to the end), B-02, S-01, NFR-10 |
 | Prerequisites | DS-11 (Workflow execution). Registration is DS-17; review is DS-13 |
@@ -66,11 +66,11 @@ modules/
 
 | Module | Role (model tier, profile, max risk) | Workflow | Skill | Artifacts (`owns`) | HITL |
 |---|---|---|---|---|---|
-| PM (`project.pm`) | `pm` (frontier, planning, R0) | `plan`: write plan → schema check → `plan.approve` | `write-plan` | `docs/plans/**`, `docs/status/**` | `plan.approve` L3 |
-| Planning (`project.planning`) | `planner` (frontier, planning, R0) | `prd`: draft → document check → `prd.approve` | `idea-to-prd` | `docs/prd/**` | `prd.approve` L2 |
-| Architecture (`project.architecture`) | `architect` (frontier, planning, R0) | `adr-spec`: ADR → Spec → check (§19.2 required items) → `design.approve` | `write-adr`, `write-spec` | `docs/adr/**`, `docs/specs/**` | `design.approve` L3 |
-| Server (`project.server`) | `server.developer` (standard, web-dev, R2) | `feature` (section 5.2) | `scaffold-service` | Server code paths (section 5.3) | Auto-merge (L0) |
-| Frontend (`project.frontend`) | `frontend.developer` (standard, web-dev, R2) | `feature` | - | UI code paths (section 5.3) | Auto-merge (L0) |
+| PM (`project.pm`) | `pm` (frontier, planning, R0) | `plan`: artifact task (DS-11 section 5.10). Plan file → check and register → Planning and Architecture review → `plan.approve` → merge | `write-plan`, `humanizer` (borrowed) | `docs/plans/**`, `docs/status/**`, `docs/decisions/**` | `plan.approve` L3 |
+| Planning (`project.planning`) | `planner` (frontier, planning, R0) | `prd`: draft → sentence polish → template and document checks → `prd.approve` → merge | `idea-to-prd`, `humanizer` (borrowed) | `docs/prd/**` | `prd.approve` L2 |
+| Architecture (`project.architecture`) | `architect` (frontier, planning, R0) | `adr-spec`: ADR → Spec → sentence polish → check (§19.2 required items, `self_mod_paths`) → `design.approve` → merge | `write-adr`, `write-spec`, `humanizer` (borrowed) | `docs/adr/**`, `docs/specs/**` | `design.approve` L3 |
+| Server (`project.server`) | `server.developer` (standard, web-dev, R2) | `feature` (section 5.2) | `scaffold-service`, `ponytail` (borrowed) | Server code paths (section 5.3) | Auto-merge (L0) |
+| Frontend (`project.frontend`) | `frontend.developer` (standard, web-dev, R2) | `feature` | `ponytail` (borrowed), `unslop` (borrowed, Console trial) | UI code paths (section 5.3) | Auto-merge (L0) |
 | QA (`project.qa`) | `qa` (standard, qa, R1) | `acceptance` (attached as a step of feature) | `acceptance-tests` | `tests/acceptance/**` | Acceptance rejection becomes a decision request |
 | Security (`company.security`) | `security.reviewer` (standard, audit, R0) | `threat-model` (design stage of R2 features), scanner settings | `pre-deploy-security` | `docs/security/**`, `.semgrep/**`, `.gitleaks.toml` | Phase 2: risk acceptance |
 | Finance (`company.finance`) | None (code aggregation) | `usage-report` (`run: script`) | - | `docs/finance/usage/**` | None |
@@ -85,12 +85,12 @@ schema: 1
 id: feature
 applies_to: { kinds: [feature, bugfix], max_risk: R2 }
 steps:
-  - { id: implement,  role: server.developer, model_tier: standard, inputs: [spec, context_pack, handoff], outputs: [patch, evidence] }
-  - { id: verify,     run: checks }                         # lint, types, unit tests, LOC, secrets, dependencies, SAST (security scanners)
-  - { id: acceptance, role: project.qa/qa, model_tier: standard, inputs: [acceptance, patch, verify_summary], outputs: [patch, evidence] }
-  - { id: verify2,    run: checks }                         # full suite including acceptance tests
-  - { id: review,     role: platform.reviewer, model_tier: standard }   # for R2 the platform adds a Codex review
-  - { id: merge,      gate: merge_gate }
+  - { id: implement,  kind: make,   role: server.developer, model_tier: standard, inputs: [spec, context_pack, handoff], outputs: [patch, evidence] }
+  - { id: verify,     kind: check,  run: checks }                         # lint, types, unit tests, LOC, secrets, dependencies, SAST (security scanners)
+  - { id: acceptance, kind: make,   role: project.qa/qa, model_tier: standard, inputs: [acceptance, patch, verify_summary], outputs: [patch, evidence] }
+  - { id: verify2,    kind: check,  run: checks }                         # full suite including acceptance tests
+  - { id: review,     kind: review, role: platform.reviewer, model_tier: standard }   # for R2 the platform adds a Codex review
+  - { id: merge,      kind: gate,   gate: merge_gate }
 on_fail:
   verify: implement
   acceptance: implement     # acceptance test failures go back to build
@@ -102,7 +102,7 @@ on_fail:
 - `platform.reviewer` is a role provided by the core (DS-13). Every Workflow can use it.
 - QA cannot edit product code. The `qa` role's `write_paths` is only `tests/acceptance/**`. When acceptance tests fail, it goes back to the build step.
 - Defects are handled in order: reproduce → failing regression test → fix → re-verify (§6.2 QA). For bug fix tasks, the `acceptance` step writes the regression test first, and the build step fixes it.
-- R0 tasks (documents, local analysis) skip the `acceptance` and `verify2` steps (Leader decision). Skipping is a platform rule handled by DS-11's task creation. Module Workflows cannot remove these steps for R1 and above.
+- R0 tasks (documents, local analysis) skip the `acceptance` and `verify2` steps and pass the review step at once (Leader decision, §8.3 rule 15). Skipping is a platform rule handled by DS-11's task creation. Module Workflows cannot remove these steps for R1 and above.
 
 ### 5.3 `owns` in the Flywheel Repository
 
@@ -116,10 +116,10 @@ A manifest's `owns` is a default based on the stack pack structure. If a project
 | Security | `docs/security/**`, `.semgrep/**`, `.gitleaks.toml` |
 | Architecture | `docs/adr/**`, `docs/specs/**`, `docs/design/**` |
 | Planning | `docs/prd/**` |
-| PM | `docs/plans/**`, `docs/status/**` |
+| PM | `docs/plans/**`, `docs/status/**`, `docs/decisions/**` |
 | Finance | `docs/finance/usage/**` |
 
-- `policies/**`, `AGENTS.md`, `.github/workflows/**`, and `config/**` are owned by no module. They are platform-owned, R2, and need `design.approve` per change (DS-14 section 5.3).
+- `policies/**`, `AGENTS.md`, `.github/workflows/**`, and `config/**` are owned by no module. They are platform-owned and R2. Inside the self-modification change list declared by the design, one `design.approve` merges them; outside it, each change needs `design.approve` (DS-14 section 5.3, D-24).
 - Paths owned by the Server module that are on the self-modification boundary (the list in `config/self-modification-paths.yaml`, DS-11 section 5.5) are subject to decision request condition 6 regardless of ownership. Writes open only through the platform change profile (DS-03 section 5.6).
 - Unit tests live in the same package as the code (`packages/*/test/**`), so they are owned by the build module (§6.6 "build modules ↔ QA").
 
@@ -133,14 +133,19 @@ The Finance module only aggregates, without a model (§6.8.3 rule 2). Appendix D
 
 ### 5.5 Templates
 
-| Template | Required items | Check |
-|---|---|---|
-| `prd.md` | Problem, target users, goals and metrics, scope and non-scope, user flows, requirements, launch criteria, acceptance criteria (`AC-*`) | Heading check, `fw lint docs` |
-| `adr.md` | Status, context, decision, alternatives, consequences | Same |
-| `spec.md` | Structure diagram, data model, error handling, security notes, **change scope** (files to modify, files to create with role and public interface, allowed directories), interface signatures, test cases (inputs and expected values), verification per step, what not to do (§19.2) | Schema check of `change_scope` in the front-matter YAML. Missing items are rejected before plan approval (§8.11.1 rule 2) |
-| `plan.yaml` | DS-11 section 5.1 | `plan.schema.json` |
+Templates are §19.2 (D-25). Follow the section order of the base template, and write "Not applicable — reason" for sections that do not apply. Template files live in `templates/docs/`, referenced by `templates` in the module manifest.
 
-- Human-facing outputs (PRD, ADR, Spec) follow the short-sentence, keep-connectors rule (§19.4). Role instructions include "Use short sentences, but do not drop connectors" (§19.4 rule 2).
+| Template | Base template | Flywheel required items | Check |
+|---|---|---|---|
+| `prd.md` | ugur10 PRD template | Acceptance criteria (`AC-*`, Given/When/Then), non-goals, zero open questions. Team and sales sections are "Not applicable" | Template check (`fw lint docs --template prd`, DS-05), document check |
+| `adr.md` | Michael Nygard decision record | Five status values, an "Alternatives" section after the context | Template check (`adr`) |
+| `spec.md` | jayolin technical specification template | Data model, interface signatures, and error handling in "Architecture"; test cases and verification per step in "Test plan"; **change scope** and self-modification change list in "Work"; "What not to do" | Template check (`spec`), schema check of `change_scope` and `self_mod_paths` in the front-matter YAML. Missing items are rejected before plan approval (§8.11.1 rule 2) |
+| `decision.md` | Michael Nygard decision record | Decision request ID, options with the cost of each, the Leader's answer | Template check (`adr`) |
+| `plan.yaml` | - | DS-11 section 5.1 | `plan.schema.json` |
+
+- Human-facing outputs (PRD, ADR, Spec, decision records) follow the short-sentence, keep-connectors rule (§19.4). Role instructions include "Use short sentences, but do not drop connectors" (§19.4 rule 2).
+- The base templates are in English. The Korean templates in `templates/docs/` translate section titles and keep the original title in parentheses. The template check accepts both titles.
+- Leftover guide text from the base template fails the template check (§19.2 rule 2).
 
 ### 5.6 Evals
 
@@ -156,6 +161,18 @@ The Finance module only aggregates, without a model (§6.8.3 rule 2). Appendix D
 | Finance | Fixed usage records | Report numbers = aggregates |
 
 The eval format and runs are DS-17 section 5.5.
+
+### 5.7 Applying Borrowed Skills (§11.5.1, D-26)
+
+| Skill | Roles | Step | How it is instructed | How the effect is measured |
+|---|---|---|---|---|
+| humanizer | `planner`, `architect`, `pm` | The "sentence polish" `make` step of PRD, ADR, Spec, and decision records | A separate step that edits the draft. It never changes meaning, numbers, IDs, or links. Template and document checks run again afterward | Readability metrics (§19.4) and the amount of Leader edits (DS-22) |
+| ponytail | `server.developer`, `frontend.developer`, `platform.reviewer` (secondary) | `implement`, `review` | Put the "only what is needed" ladder into the implementation instructions. Add a "code that can be deleted" lens to review. Test-first (§11.4) and validation, security, and accessibility are never cut | Changed LOC, acceptance test pass rate, rework count |
+| unslop | `frontend.developer` (Console trial) | The polish `make` step of Console screen work | Write the audit list and direction first, then fix in pass order (spacing → color → icons → copy → type → layout). No image generation and no access to outside sites | Slop pattern check violations (§12.6), Leader verdict |
+
+- Skill files are pinned-commit copies in `vendor/skills/<name>/`. Only the Skills of that role are copied into the module Skill bundle (DS-17 section 5.3).
+- Borrowed Skills are weaker than platform rules (§11.5.1 rule 3). This order is written at the top of the role instructions.
+- Evals run the same task once without the Skill and once with it (§11.5.1 rule 4). If it does not improve, remove it from that role.
 
 ## 6. Data Model
 

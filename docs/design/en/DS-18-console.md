@@ -3,10 +3,10 @@
 | Item | Value |
 |---|---|
 | Status | Draft |
-| Input | Plan §12.6 rule 7 (WCAG), §17.1–§17.3, §17.6, §17.7, Appendix E.5 (C) |
+| Input | Plan §8.10, §11.5.1, §12.6 rules 7 and 8, §17.1–§17.3, §17.6, §17.7, Appendix E.5 (C) |
 | Related decisions | D-10 |
 | Work | W1-12 (minimal Console), W1-16 (Knowledge screen), PR 21, 22, 23, 27 |
-| Tests | C-01–07, C-11, C-12 |
+| Tests | C-01–07, C-11, C-12, X-02 (screen side) |
 | Prerequisites | DS-10 (control.sock, events). Screen data comes from DS-11, 12, 15 |
 | Followed by | Phase 2 Today, Services, Time screens and dashboards |
 
@@ -89,6 +89,8 @@ Cache-Control: no-store
 | Progress | Stage, activity (tool names and results), time, turns, usage | Stop `task.stop`, feedback for the next attempt `feedback.add` (DS-22) |
 | Results | 3-column summary (section 5.5), changed files, test and review evidence | Request changes `task.request_changes`, open approval page (link) |
 | Approvals | Pending approvals: kind, target, time left to expiry | Open approval page (link) only |
+| Decisions | Open decision requests: condition number, question, options with the cost of each, evidence, the stopped task, time elapsed (section 5.8) | Choose an answer `decision.answer` → signing via the approval page link |
+| Plans | Plan list and state, current step per feature, step records, cap usage, stop cause (section 5.8) | Request resume `plan.request_resume`, cancel `plan.cancel`, new request `request.create` |
 | Knowledge | Section 5.6 | Add note `memory.save_leader`, request review `memory.request_review`, propose retirement `memory.propose_retire` |
 
 - The Console server's `control.sock` calls use only allowlisted methods. Methods for approval, policy changes, lowering risk grades, or reading credentials are not on the list (§17.1 rule 2, C-05).
@@ -136,6 +138,16 @@ Cache-Control: no-store
 | The Console reads the DB directly | More write paths and blurred permission boundaries (§17.1 rule 1) |
 | A terminal in the browser | Screen hijacking becomes command execution on the PC (§17.3 rule 5) |
 | Approve in the Console | Cookies are not separated by port, and a Console hijack would become an approval (§9.5.5 rule 2) |
+
+### 5.8 Decision Request and Plan Screens (Phase 1)
+
+In plan-approved autonomous execution (§8.10), the Leader steps in at decision requests. So Phase 1 has two screens.
+
+1. **Decision screen:** shows open decision requests, those over 48 hours first, then oldest first. The question, options, cost of each option, and evidence (file list, signature diff) are values made by the core and are plain text. When the Leader picks an option, `decision.answer` fills the draft decision record and creates a `design.approve` approval request. The screen shows only the approval page link. Signing happens on the approval page (section 13 item 1).
+2. **Plan screen:** for each plan, shows the state, the current step per feature (`task_step`), cap usage (time, usage, number of tasks), stop cause, and judgment records from the progress record (DS-11 section 5.11). Resume uses `plan.request_resume` to create a `plan.resume` approval request.
+3. **Request:** `request.create` takes the Leader's request and creates an artifact task (`prd`) (DS-11 section 5.10). The starting stage can be chosen.
+4. The methods of both screens are also on the allow list. Methods for approving itself, lowering risk, or editing plan content are still absent (C-05).
+5. Screen polish: Console screen work gets a trial polish step with the borrowed Skill unslop after the deterministic gates (§12.6) (DS-21 section 5.7). These are operation screens, so consistency and scanning come first (§12.5).
 
 ## 6. Data Model
 
@@ -192,12 +204,14 @@ export function guard(req: NextRequest): NextResponse | null;   // Host, Origin,
 | C-07 | A result without evidence | "Not verified" |
 | C-11 | 1080 px and 1440 px widths, every action by keyboard only | No horizontal overflow; every action works |
 | C-12 | Try editing, deleting, approving on the Knowledge screen; an `external` record; a record containing a phone number | Nothing happens; text warning; number masked |
+| Extra-1 | Two decision requests (one over 48 hours), choose an option | The overdue one is on top; an approval request is created; no sign button on the screen |
+| Extra-2 | Try calling `plan.update` from the plan screen; request resume of a `stopped` plan | 403 / a `plan.resume` approval request is created |
 
 ## 11. Change Scope
 
 | Path | Role |
 |---|---|
-| `apps/console/src/app/{tasks,progress,results,approvals,knowledge,login}/**` | Screens |
+| `apps/console/src/app/{tasks,progress,results,approvals,decisions,plans,knowledge,login}/**` | Screens |
 | `apps/console/src/server/{core-client,sse,session}.ts` | Server-side relay |
 | `apps/console/src/middleware.ts` | Protection rules |
 | `apps/console/src/components/**` | Plain text renderer, warnings, 3-column summary |
@@ -216,6 +230,7 @@ export function guard(req: NextRequest): NextResponse | null;   // Host, Origin,
 | 2. Login, sessions, protection rules, Tasks and Results screens (PR 22) | → verify: C-02, C-03, C-05, C-07, C-11 |
 | 3. Start and stop, approval links (PR 23) | → verify: C-05, C-06 |
 | 4. Knowledge screen (PR 27) | → verify: C-12 |
+| 5. Decision request and plan screens | → verify: Extra-1, Extra-2, C-05 (including new methods) |
 
 ## 13. Do Not
 

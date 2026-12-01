@@ -6,7 +6,7 @@
 | Input | Plan §5.2, §5.6, §8.10 rules 7 and 9, §9.5.1 rules 7–9, §9.5.2, §9.5.5 rule 5, §15.5, §16.2 rule 3, Appendix D.3, E.5 (P, AP, GH) |
 | Related decisions | D-05, D-08, D-10, D-19, D-20 |
 | Work | W1-8 (approval broker and Executor), W1-11 (merge gate, ledger, audit), PR 17, 20 |
-| Tests | P-03–05, P-07, AP-06–08, GH-01–09 |
+| Tests | P-03–05, P-07, AP-06–08, GH-01–09, X-08–10, PL-13 |
 | Prerequisites | DS-04 (approval verification), DS-10 (outbox, approval requests) |
 | Followed by | DS-11 (merge results, revert), DS-19 (freeze, revocation after restore) |
 
@@ -99,8 +99,8 @@ Checks the conditions of §5.6.1 rule 2 in order. Stops at the first failure and
 
 | Order | Condition | How it is checked | Failure code |
 |---|---|---|---|
-| 1 | The task is inside an approved plan | Verify the plan approval signature with `verifyAssertion`. The payload's `plan_hash` equals the requested plan hash, and the task's feature ID is in that plan | `GATE-PLAN` |
-| 2 | For R2+, the design is approved | Verify the design approval signature. ADR and Spec hashes equal the plan's `design_refs` | `GATE-DESIGN` |
+| 1 | The task is inside an approved execution envelope | Plan task: the consumption ledger has the plan's `plan.approve` as `succeeded`, the recorded `plan_hash` equals the requested plan hash, and the task's feature ID is in that plan. The signature is not re-verified (expiry only at first consumption, §8.10 rule 13). Artifact task: the consumption ledger has the artifact's approval as `succeeded`, and the hash of the files to merge equals the hash in the approval payload (§8.10 rule 12) | `GATE-PLAN` |
+| 2 | For R2+, the design is approved | `design.approve` in the consumption ledger (`succeeded`). ADR and Spec hashes equal the plan's `design_refs`. Every changed file on a self-modification path is inside that approval's `self_mod_paths` | `GATE-DESIGN` |
 | 3 | The approved base and head SHA are unchanged | Query the PR's `head.sha` and `base.sha` on GitHub and compare. If the base changed, request re-verification | `GATE-SHA` |
 | 4 | The designated workflow passed on that head SHA | `GET /repos/{o}/{r}/commits/{sha}/check-runs` and `actions/runs?head_sha=`. The app is GitHub Actions, the workflow file path is `.github/workflows/checks.yml`, and the conclusion is `success`. Same-name checks from other sources are ignored (GH-06) | `GATE-CI` |
 | 5 | Review verdicts for the risk grade are bound to that head SHA | Verdict schema (Appendix D.4), matching `head_sha`, one for R1, two from different vendors for R2, 0 critical or high | `GATE-REVIEW` |
@@ -108,7 +108,8 @@ Checks the conditions of §5.6.1 rule 2 in order. Stops at the first failure and
 
 - Condition 6 repeats the work of `fw-core`'s judgment (DS-11) in the Executor. If they differ, the Executor wins.
 - PRs opened by outsiders (author is not the account of the Executor token) are never auto-merged (GH-08).
-- Policy, Hook, harness, and gate code changes are not merged on plan approval alone. Each change needs `design.approve` (§8.4 R2 row).
+- Policy, Hook, harness, and gate code changes are not merged on plan approval alone. If they are inside the self-modification change list declared by the design approval (`self_mod_paths`), that one approval merges them. Outside the list, each change needs `design.approve` (§8.10 rule 11, D-24).
+- An artifact task must be R0, and its change scope must be only that document's path (PRD `docs/prd/**`, ADR `docs/adr/**`, Spec `docs/specs/**`, plan `docs/plans/**`, decision record `docs/decisions/**`). Mixed paths give `GATE-SCOPE` (X-09).
 
 ### 5.4 Merge and Confirmation
 
@@ -118,7 +119,16 @@ Checks the conditions of §5.6.1 rule 2 in order. Stops at the first failure and
 4. Create a signed release tag (section 5.6).
 5. Return the result to `fw-core`, which moves the task `merging → done`.
 
-**Before the Phase 1 gate:** the setting `auto_merge=false`. `merge.request` checks the gate only and stops at `pending_leader`. The Leader checks the SHA in the `fw-publish` terminal and merges with `fw-executor merge confirm <PR>` (§9.5.5 rule 6). Switching to `auto_merge=true` after the gate passes needs a `policy.change` approval.
+**Switching the merge path (§8.10 rule 6):**
+
+| Period | Merge means | Switch condition |
+|---|---|---|
+| ① Before the Executor is complete | `fwb confirm merge` (DS-02, DS-06) | W1-8 and W1-11 are merged and GH-02, 03, 06, 07 pass |
+| ② After the Executor is complete, before the Phase 1 gate | `auto_merge=false`. `merge.request` checks the gate only and stops at `pending_leader`. The Leader checks the SHA in the `fw-publish` terminal and merges with `fw-executor merge confirm <PR>` (§9.5.5 rule 6) | Phase 1 gate passed (§20) |
+| ③ After the Phase 1 gate | `auto_merge=true`. Tasks inside an approved execution envelope merge automatically | - |
+
+- When moving from ① to ②, turn off the `fwb` merge command. The two paths are never used in the same period. Record the switch time in the `fwb` work log and the merge ledger.
+- Moving from ② to ③ needs a `policy.change` approval.
 
 ### 5.5 Revert
 
@@ -149,7 +159,7 @@ Checks the conditions of §5.6.1 rule 2 in order. Stops at the first failure and
 
 ### 5.8 Approval Consumption (L3 actions)
 
-1. On `approval.consume`, read `$FW_RUN/approvals/<id>/assertion.json`. The payload is the original in the request.
+1. On `approval.consume`, read `$FW_RUN/approvals/<id>/assertion.json`. The payload is the original in the request. The core's HITL Gateway sends the request as soon as it sees the signature file (DS-10 section 5.9 rule 7). At startup and at each 10-minute audit, the Executor looks in `$FW_RUN/approvals/` for approvals that have a signature but are not in the ledger, and consumes them the same way (X-10). Expiry is checked only at this first consumption.
 2. Verify with `verifyAssertion` (DS-04 section 5.4). Public keys come from its own `credentials.json`.
 3. `BEGIN IMMEDIATE`; `INSERT INTO consumption(nonce, approval_id, payload_hash, consumed_at, outcome) VALUES (…, 'pending')`. `nonce` is a unique key, so duplicates fail (AP-06, P-04).
 4. Run the action through a per-kind handler. Phase 1 handles `plan.approve`, `design.approve`, `plan.resume`, `policy.change`, `prd.approve`, and `memory.promote`. Except for `policy.change`, the action is "report the verification result to `fw-core`." L2 kinds (`prd.approve`, `memory.promote`, `plan.resume`) also get signature verification and nonce records the same way. L2 allows batch payloads (`params.batch`); L3 rejects them (DS-04 section 5.1).
@@ -236,6 +246,11 @@ CLI (run as the `fw-publish` user): `fw-executor credential accept|revoke`, `fw-
 | GH-09 | Unsigned commit, wrongly signed tag, direct push to a private repository | `verifyRelease` fails |
 | Extra-1 | Revert after another merge came in between | Not auto-merged; decision request |
 | Extra-2 | `merge.request` with `auto_merge=false` | `pending_leader` |
+| X-08 | Merge request for a task in a plan whose `plan.approve` was consumed more than 72 hours ago | `GATE-PLAN` passes. An approval never consumed and expired is refused |
+| X-09 | Artifact task: only the PRD file with the approved hash / a file on another path mixed in / a different file hash | Only the first merges |
+| X-10 | Sign on the approval page with the core off, then restart the Executor | The startup check consumes once; transitions happen after the core restarts |
+| PL-13 | Audit a copy of the merge ledger with one consumption record removed from an R2+ entry | Audit fails and flags the entry |
+| Extra-3 | Change a policy file inside `self_mod_paths` / outside it | The first merges; the second gets `GATE-DESIGN` |
 
 ## 11. Change Scope
 
@@ -263,7 +278,8 @@ CLI (run as the `fw-publish` user): `fw-executor credential accept|revoke`, `fw-
 | 5. Merge, tree check, ledger, signatures | → verify: GH-09 (verification function); freeze on tree mismatch |
 | 6. Audit | → verify: GH-07 |
 | 7. Revert | → verify: Extra-1 |
-| 8. Manual mode before the Phase 1 gate | → verify: Extra-2 |
+| 8. Manual mode before the Phase 1 gate, path switch | → verify: Extra-2, the `fwb` merge command is off |
+| 9. Ledger-based gates 1 and 2, artifact tasks, startup check | → verify: X-08–10, PL-13, Extra-3 |
 
 ## 13. Do Not
 

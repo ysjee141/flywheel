@@ -2,9 +2,9 @@
 
 | Item | Value |
 |---|---|
-| Status | Draft v0.7 (review needed) |
+| Status | Draft v0.8 (review needed) |
 | Created | 2026-11-27 |
-| Revised | 2026-11-30 (third review: execution model, Workflow format, Registry data contracts, plan/decision/module CLI, platform tests, Phase 0 work items, minimal module composition, detailed design document list. Second review: reverting merge defects, plan state transitions, operational secret storage, Flywheel upgrades, loop metrics, Discord alerts, fallback review vendor, Apache-2.0. First review: 12 inconsistencies, work plan data contracts, approval levels, plan execution tests, SOLID and FSD, recovery keys) |
+| Revised | 2026-12-01 (full review of the Phase 1 detailed design: tasks versus Workflow steps (D-23), self-modification approval unit (D-24), approval expiry and the consumption ledger, merging pre-plan artifacts, three document templates (D-25), three borrowed Skills (D-26), tests X-08–12 and PL-12–15, Phase 1 re-estimate, DS-23–25. 2026-11-30 third review: execution model, Workflow format, Registry data contracts, plan/decision/module CLI, platform tests, Phase 0 work items, minimal module composition, detailed design document list. Second review: reverting merge defects, plan state transitions, operational secret storage, Flywheel upgrades, loop metrics, Discord alerts, fallback review vendor, Apache-2.0. First review: 12 inconsistencies, work plan data contracts, approval levels, plan execution tests, SOLID and FSD, recovery keys) |
 | Input | [request-draft.md](request-draft.md) |
 | Evidence | Appendix C (external sources), Appendix D (data contracts), Appendix E (evidence), §23 (decision record) |
 | Writing rules | STE (§19). Korean original: [plan-draft.md](plan-draft.md) |
@@ -96,10 +96,10 @@ Operating KPIs and counter-metrics are in §16.7. Also watch counter-metrics. Do
 |---|---|---|
 | NFR-01 | Agents do not hold production credentials. | Canary environment variables and files cannot be read inside the sandbox (SB-01–03, V-03). |
 | NFR-02 | A process crash does not lose completed task state. | 0 lost completed transitions in 100 forced kills |
-| NFR-03 | Disabling a module stops all its agents, Skills, and Hooks. | Call test after disable |
+| NFR-03 | Disabling a module stops all its agents, Skills, and Hooks. | Call test after disable (PL-12) |
 | NFR-04 | Subscription usage limits and budget caps are not exceeded. | Usage observation, budget ledger (§8.9) |
 | NFR-05 | Memory search is p95 200 ms or less at 10,000 records. | Benchmark |
-| NFR-06 | Every high-risk action has a Leader approval record. | Audit log |
+| NFR-06 | Every high-risk action has a Leader approval record. | Audit log (PL-13) |
 | NFR-07 | Rerunning the same command causes the side effect only once. | Idempotency key resend test |
 | NFR-08 | Routine Hooks finish within p95 300 ms; file-check Hooks within p95 5 s. | Hook metrics |
 | NFR-09 | In API mode, overshoot of the hard budget cap is at most one in-flight call. | Budget ledger |
@@ -868,10 +868,11 @@ stateDiagram-v2
   ready --> running: lease and reservation ok
   running --> verifying: artifact submitted
   verifying --> reviewing: deterministic checks pass
+  verifying --> running: next step is a role step
   verifying --> ready: fix needed, attempts left
   reviewing --> ready: major finding, rounds left
   reviewing --> merging: R0/R1, confirmed
-  reviewing --> awaiting_approval: R2 or higher
+  reviewing --> awaiting_approval: R2 or higher, approval gate
   awaiting_approval --> merging: valid approval
   merging --> done: merge confirmed
   merging --> verifying: base SHA changed
@@ -884,7 +885,7 @@ stateDiagram-v2
   done --> [*]
 ```
 
-There are 11 states: `draft`, `ready`, `running`, `verifying`, `reviewing`, `awaiting_approval`, `merging`, `done`, `failed`, `cancelled`, `blocked`. There are 30 allowed transitions, all listed in Appendix D.2. Transitions not in the diagram:
+There are 11 states: `draft`, `ready`, `running`, `verifying`, `reviewing`, `awaiting_approval`, `merging`, `done`, `failed`, `cancelled`, `blocked`. There are 31 allowed transitions, all listed in Appendix D.2. Transitions not in the diagram:
 
 | Transition | Condition |
 |---|---|
@@ -912,6 +913,8 @@ Rules:
 11. Sending the same command again causes the side effect only once. The same idempotency key with the same content returns the first result. The same key with different content is `FW-E-CONFLICT`.
 12. The outbox runs at least once and uses idempotency keys to avoid duplicates.
 13. Event hash: `SHA256(prev_hash || canonical_json(type, actor, task_id, payload, at))`. The hash chain finds accidental damage. To stop forgery by the DB owner, copy the daily final hash to external storage.
+14. One task is one feature of the plan. Workflow steps are step records inside the task (`task_step`). The task state comes from the kind of the current step. A role step (`make`) is `running`, a check step (`check`) is `verifying`, a review step (`review`) is `reviewing`, an approval gate is `awaiting_approval`, and a merge gate is `merging` (§8.12, Appendix D.8).
+15. When the step after a check is a role step, the task goes `verifying → running`. When role steps follow each other, the state stays `running` and only the step record changes. A task with no review step (R0) passes `reviewing` at once and records "no review (R0)".
 
 ### 8.4 Risk Grades
 
@@ -921,7 +924,7 @@ The risk grade (R) is the risk of a change. The HITL level (L, §9.3) is how a h
 |---|---|---|---|
 | R0 | Docs, local analysis | Automatic checks | Auto-merge (within plan) |
 | R1 | Ordinary feature code | CI + 1 independent review | Auto-merge (within plan) |
-| R2 | Auth, permissions, payment code, DB schema, CI, Hooks, policy, harness | CI + 2 cross-vendor reviews + strengthened checks (§9.6.1) | Auto-merge after design (ADR) approval. Policy, Hook, harness, and gate code need Leader approval per change (§8.10) |
+| R2 | Auth, permissions, payment code, DB schema, CI, Hooks, policy, harness | CI + 2 cross-vendor reviews + strengthened checks (§9.6.1) | Auto-merge after design (ADR) approval. Policy, Hook, harness, and gate code auto-merge only for self-modification changes declared in advance by the approved design; other changes need Leader approval per change (§8.10 rule 11) |
 | R3 | Production changes, external sends, spending, store submission, publishing | R2 + Executor + single-use approval | Single-use passkey (L3). Production deploy is always HITL |
 
 1. The risk grade is the highest of path rules, change content, and requested tools.
@@ -1081,11 +1084,14 @@ Rules:
 3. After a merge, the next task starts automatically. When the plan ends, run the retro, update the feedback ledger, report, and wait for the next plan approval.
 4. Automatic loop stop: CI failure on `main`, 3 blocked tasks, 95% usage, a defect found after merge, worsening autonomous completion or defect metrics, Hook or policy hash mismatch. A stop alerts at once, not in the daily digest.
 5. The Leader gets a daily digest (merges, pending decisions, blocked tasks, usage). No live watching is needed.
-6. Phases 0–1 have no gate yet, so the Leader confirms merges (§11.6). After the Phase 1 gate, switch to this mode.
+6. Phases 0–1 have no gate yet, so the Leader confirms merges (§11.6). After the Phase 1 gate, switch to this mode. The means of confirmation differs by period. Before the Executor is complete (W1-8, W1-11), use `fwb confirm merge`. After it is complete and until the gate, use the Executor manual mode (`fw-executor merge confirm`). After the gate, merges are automatic. DS-14 section 5.4 sets the switch points.
 7. The gate checks the change scope from the diff. Unlisted files inside allowed directories are only flagged for review. Files outside allowed directories block the merge and become a decision request. Allowed directories are the same values as the plan's allowed paths.
 8. Work plans and decision requests are stored in the `plan` and `decision_request` tables of `state.db` (Appendix D.2). Tasks link to their plan by `plan_id`.
 9. When a defect is found after a merge, the Executor opens a revert PR for that merge. A revert PR that only reverts the original merge is auto-merged as R1. If other changes are mixed in, it is a decision request. The cause goes into the feedback ledger (§9.7), and the fix enters the plan as a new task.
 10. Plan state transitions: `draft → approved` (`plan.approve`), `approved → running` (first task starts), `running → stopped` (automatic stop or caps used up), `stopped → running` (`plan.resume` approval after the stop cause is confirmed resolved), `running → done` (all tasks in end states), `draft·approved·running·stopped → cancelled`. A plan stopped because its caps are used up is not reopened; create a new plan.
+11. Exception to decision request conditions 1, 2, and 6: if the approved design (ADR and Spec) declared the change in advance, it is not a decision request. The declaration is the Spec's change scope and its self-modification change list (paths and reasons). One `design.approve` approves the whole list. Self-modification changes outside the list still need approval per change (D-24).
+12. Pre-plan artifacts (PRD, ADR and Spec, plan files, decision records) are also built as tasks and merged. The execution envelope of such a task is the artifact's own approval (`prd.approve`, `design.approve`, `plan.approve`, a decision answer). There are three conditions. The task is R0. The change scope is only that document's path. The hash of the merged files equals the approved hash (D-23).
+13. Approval expiry (§9.5.3) is checked only at first consumption. A consumed `plan.approve` or `design.approve` stays in effect as the execution envelope until the plan reaches an end state (`done`, `cancelled`). The Executor does not re-verify the signature at merge time. It checks its own consumption ledger and the `plan_hash` (DS-14).
 
 ### 8.11 Token Optimization
 
@@ -1146,12 +1152,12 @@ Rules:
 |---|---|---|
 | Workflow | The standard steps of a job, defined by a module. Example: feature development = build → verify → review → merge | Module (`workflows/*.yaml`, Appendix D.8) |
 | Work plan | The list and scope of what to build this time (§8.10) | Written by PM and Architecture roles, approved by the Leader |
-| Task | One Workflow step × one feature of the plan | Created by the Orchestrator after plan approval |
+| Task | One feature of the plan. Workflow steps are step records inside the task | Created by the Orchestrator after plan approval |
 | Orchestrator | A scheduler that picks the next task by rule, hands it to an AI session, and changes state | `fw-core` code |
 
 ```mermaid
 flowchart LR
-  W[Workflow template<br/>defined by module] --> G[Create tasks<br/>feature × step]
+  W[Workflow template<br/>defined by module] --> G[Create tasks<br/>one per feature]
   P[Approved work plan] --> G
   G --> S{Pick next task<br/>code rules}
   S --> R[Run AI session<br/>role and model tier]
@@ -1162,8 +1168,8 @@ flowchart LR
 ```
 
 1. The Orchestrator never calls a model to pick the next task. It uses Workflow step order, task dependencies, priority (§14.6 rule 8), leases, and usage steps (§8.9).
-2. When a plan is approved, the Orchestrator creates tasks as "feature × Workflow step". Each task has a `plan_id` and a step ID.
-3. Work that needs judgment (writing plans, replanning, drafting options for decision requests) becomes a separate task for the PM and Architecture roles. Results are proposals. They do not change the execution envelope before approval.
+2. When a plan is approved, the Orchestrator creates one task per feature. A task has a `plan_id`, a Workflow ID, and the current step ID. Each step leaves a step record (`task_step`), and the task state comes from the kind of the current step (§8.3 rule 14).
+3. Work that needs judgment (writing PRDs, writing ADRs and Specs, writing plans, replanning, drafting options for decision requests) becomes an artifact task for the Planning, Architecture, and PM roles. An artifact task has no `plan_id`. It writes the artifact file, checks it, passes an approval gate, and is merged under that approval (§8.10 rule 12). Results before approval are proposals and do not change the execution envelope. A script step before the approval gate registers a plan file with `fw plan create`.
 4. Unexpected situations (undefined failures, changes outside the plan) are never improvised; they become decision requests.
 5. Modules define only steps in a Workflow. Risk grades, gates, and retry caps are added by common platform rules, and modules cannot turn them off (Appendix D.8).
 6. The Project Orchestrator and Platform Orchestrator share one engine and differ only in scope. The Phase 1 plan runner is the minimal Project Orchestrator (feature development, bug fixes). The Platform Orchestrator (project creation, Company module work, harness improvement) comes in Phase 2.
@@ -1284,7 +1290,7 @@ Verification order: credential revoked? → expiry (reject if `now ≥ expires_a
 | action | Expiry | Extra checks |
 |---|---|---|
 | `plan.approve` | 72 hours | Hash of task list, scope, and caps |
-| `design.approve` | 72 hours | ADR and Spec hash, impact scope |
+| `design.approve` | 72 hours | ADR and Spec hash, impact scope, self-modification change list |
 | `deploy.production` | 2 hours | Previous version to roll back to |
 | `db.migrate` | 1 hour | Backup restore test, staging result |
 | `message.send` | 4 hours | Recipient count and list hash, body hash |
@@ -1304,6 +1310,8 @@ Verification order: credential revoked? → expiry (reject if `now ≥ expires_a
 | `plan.resume` | 24 hours | Stop cause, evidence that it is resolved |
 
 `secret.rotate` is added by this plan. Payments run through each service's payment provider; Flywheel approves them as `price.change`, `refund.issue`, and `ads.spend`. `prd.approve`, `project.start`, `memory.promote`, `plan.resume`, and `service.advance` in the discover and define stages are L2 and allow batch approval. `service.advance` in the release and retire stages and all other types are L3.
+
+Expiry is the deadline from the approval request to first consumption. A consumed `plan.approve` or `design.approve` stays in effect until the plan ends (§8.10 rule 13).
 
 #### 9.5.4 Approval Fatigue Limits
 
@@ -1735,6 +1743,24 @@ Skills and rules are easy to add and hard to prove. Use these criteria. Sources:
 4. **Drift check.** `fw doctor` reports stale or broken context files, settings, and Hooks. It reports only and does not fix. Other tasks do not silently fix drift.
 5. **Do not install external Skill packs directly.** Borrow principles and selected Skills only. Pin the version of borrowed Skills, turn off telemetry, and pass them through the config audit (§6.5).
 
+#### 11.5.1 Borrowed Skills
+
+Three public Skills proposed by the Leader are borrowed under rule 5. Sources: Appendix C.
+
+| Skill | Source and license | Where | How | Not taken | Phase |
+|---|---|---|---|---|---|
+| humanizer | blader/humanizer, MIT | Human-read artifacts of the Planning, Architecture, and PM modules (PRD, ADR, Spec, reports, approval request text) | After the draft, a "sentence polish" step finds and fixes 26 AI-writing patterns. It does not change meaning. Then the document checks (§19.3) run again | Nothing (it is instructions only) | Phase 1 |
+| ponytail | DietrichGebert/ponytail, MIT | Server and Frontend implementation roles, and a secondary lens for review roles | Put the ladder before writing code (is it needed → does it already exist → standard library → platform feature → installed dependency → minimum code) into the implementation instructions. In review, use it to find "code that can be deleted" | Hooks, status band, commands, usage collection, npm package | Phase 1 |
+| unslop | heydamir/unslop, CC BY 4.0 (attribution required) | Polish work of the UI/UX module. In Phase 1, a trial on the Console screens | A polish step after the deterministic gates (§12.6). Slop audit → direction → fixes in the order spacing, color, icons, copy, type, layout | Paid image generation, story video, live-site snapshots | Phase 2 (Console trial in Phase 1) |
+
+Rules:
+
+1. Copy each borrowed Skill at a pinned commit into `vendor/skills/<name>/` with its license file. Record the source in `NOTICE`. Never install from the source repository directly.
+2. Take only instructions and reference files. Do not take executables, Hooks, or install scripts. The config audit (§6.5) checks this.
+3. Borrowed Skills are weaker than platform rules. On conflict, follow the platform rule. Example: ponytail says "one small test if there is logic", but Flywheel writes the test first (§11.4). If a humanizer style suggestion differs from STE-KO (§19.1), follow STE-KO.
+4. Apply rule 1 (prove its place) as is. Compare eval scores against a baseline without the Skill, and remove it if it does not improve.
+5. humanizer and unslop were built for English text and web screens. For Korean documents, carry the pattern lists over with Korean examples. Measure the effect with the readability metrics (§19.4).
+
 ### 11.6 Build Harness (Phases 0–1)
 
 **Conclusion: The same order and evidence are needed before the Platform's gates exist. So Flywheel is built with a thin build-harness script (`fwb`).** The script checks order and evidence; AI thinks and writes; the Leader decides. This script is not a security boundary.
@@ -1865,6 +1891,7 @@ Rules:
 5. Do not present stand-in photos, fake reviews, or fake figures as real. List stand-in assets in the report.
 6. Split UI/UX work into verb commands. Examples: critique, audit, polish, harden, adapt, clarify copy. Give narrow targets. One section gives better results than a whole screen.
 7. The accessibility target is WCAG 2.2 AA. AA violations are P0 in the technical audit, so they fail the gate.
+8. A screen that passes the deterministic gates gets one more look with the borrowed Skill unslop (§11.5.1) in the polish step. unslop findings are added to the usability critique. They do not replace the deterministic gates.
 
 ## 13. Development Architecture Principles
 
@@ -2449,6 +2476,7 @@ flywheel/
 ├── AGENTS.md                 # Platform harness instructions (source of truth)
 ├── agents/                   # Role specs (*.yaml, §6.7.1)
 ├── skills/                   # Skills (*/SKILL.md, §6.7.4)
+├── vendor/skills/            # Borrowed Skills (pinned commit, with license, §11.5.1)
 ├── profiles/                 # MCP profiles (*.json, §6.7.3)
 ├── policies/                 # Hook and permission policies (*.yaml, §5.4.5)
 ├── apps/
@@ -2503,13 +2531,22 @@ Apply ASD-STE100 principles adapted for Korean. Confirm the detailed rules in `d
 
 ### 19.2 Document Templates
 
-| Template | Owner module | Required items |
-|---|---|---|
-| PRD | Planning | Problem, target users, goals and metrics, scope and non-scope, user flows, requirements, launch criteria |
-| ADR | Architecture | Status, context, decision, alternatives, consequences |
-| Technical Spec | Architecture | Structure diagram, data model, error handling, security notes. Plus these required items so the implementation model can build it in one pass: **change scope**: files to modify, files to create (path, role, public interface), allowed directories (where unlisted helper files may be created). **Interface signatures**, **test cases** (inputs and expected values), **verification per step**, **what not to do** |
-| Threat model | Security | Assets, trust boundaries, threats (STRIDE), mitigations |
-| Runbook | DevOps | Symptom, how to check, action, rollback |
+**Conclusion: PRD, ADR, and Technical Spec are based on public templates, with Flywheel's required items added.** Template files live in `templates/docs/` (§18). Follow the section order of the base template. Do not delete sections that do not apply; write "Not applicable — reason". Sources: Appendix C.
+
+| Template | Owner module | Base template | Sections | Required items Flywheel adds |
+|---|---|---|---|---|
+| PRD | Planning | ugur10 PRD template | Executive summary (problem, proposed solution, success metrics), background and context, goals and success criteria (with non-goals), personas and use cases, product requirements (functional P0–P2, non-functional), user experience, technical notes (links to ADR and Spec only), launch plan, dependencies, risks, and open questions, timeline and milestones, post-launch plan, appendix (references, changelog) | Write acceptance criteria with `AC-*` IDs and Given/When/Then. Open questions must be zero before approval. Do not use approval checkboxes; the approval record is `prd.approve`. Sections a one-person company lacks (team, sales materials) are "Not applicable" |
+| ADR | Architecture | Michael Nygard decision record | Title, status (proposed, accepted, rejected, deprecated, superseded), context, decision, consequences | Put "Alternatives" (with the reason each was not chosen) after the context. To change a decision, write a new ADR and mark the old one superseded |
+| Technical Spec | Architecture | jayolin technical specification template | Introduction (problem, goals, assumptions), existing solution (pros and cons), proposed solution (pros and cons, external components), architecture, performance, test plan, monitoring and alerting, cost, security and privacy (threats, mitigations), work (timelines, prioritization, milestones, future work), related works, references | These items are required so the implementation model can build it in one pass. "Architecture" holds the data model, **interface signatures**, and error handling. "Test plan" holds **test cases** (inputs and expected values) and **verification per step**. "Work" holds the **change scope** (files to modify; files to create with path, role, and public interface; allowed directories) and the self-modification change list (§8.10 rule 11). **What not to do** comes last. "Cost" is the expected subscription usage and work hours |
+| Threat model | Security | - | Assets, trust boundaries, threats (STRIDE), mitigations | - |
+| Runbook | DevOps | - | Symptom, how to check, action, rollback | - |
+
+Rules:
+
+1. The template checker (§19.3) checks section titles and Flywheel's required items. If any are missing, no approval request is created.
+2. Leftover guide text (placeholders) from the base template fails the check.
+3. All three templates are human-read artifacts. Follow §19.4 and polish them with the borrowed Skill humanizer (§11.5.1).
+4. Detailed design documents (DS, Appendix G) use a reduced form of the Technical Spec template for Flywheel design documents. The section map is in `docs/design/README.md`.
 
 ### 19.3 Document Checks
 
@@ -2551,7 +2588,7 @@ flowchart LR
 | Phase | Scope | Exit criteria |
 |---|---|---|
 | Phase 0 Foundation | Build harness (§11.6), remaining Hook contract tests, dedicated agent OS user and command sandbox, GitHub repository with token isolation and a manual merge checklist, passkey approval prototype, external tool evaluation, default agent behavior rules (§11.4), Skill eval baseline (§11.5), STE-KO rules, LOC checker, document and Mermaid checkers, module manifest schema | V-01–05, U-01–05, GH-01/04/05, BH-01–17, required HC items and HC-21 pass. The LOC checker blocks violating PRs in CI. |
-| Phase 1 Core and dev loop | Control Plane (state machine, events, outbox, leases, recovery), plan runner (minimal Project Orchestrator, §8.12), Module Registry (`owns` check), Hook entry point and policy, isolated verification and Claude adapter, cross-vendor review, approval page (plan and design approval) and Executor (auto-merge), merge gate with ledger and audit, Budget Router (subscription limits), code guide map level 1 (structure map, top map, §10.8), Memory (transcript retention and search, notes, Knowledge and Wiki, `index.md` and `log.md`, handoff, injection caps), backup, restore, and `freeze`, minimal Console (tasks, progress, results, approval link, knowledge search and record view), feedback ledger, config audit, minimal eval manager, development workflow gates (§9.4), 8 modules: PM, Planning, Architecture, Server, Frontend, QA, Security, Finance | Three real features go PRD → ADR/Spec → build → QA verification → ready to merge. No bypass in security tests. Backups restore. One plan (3+ tasks) runs to the end after approval with no Leader merge intervention. Plan execution tests (X-01–07) and platform tests (PL-01–11) pass. |
+| Phase 1 Core and dev loop | Control Plane (state machine, events, outbox, leases, recovery), plan runner (minimal Project Orchestrator, §8.12), Module Registry (`owns` check), Hook entry point and policy, isolated verification and Claude adapter, cross-vendor review, approval page (plan and design approval) and Executor (auto-merge), merge gate with ledger and audit, Budget Router (subscription limits), code guide map level 1 (structure map, top map, §10.8), Memory (transcript retention and search, notes, Knowledge and Wiki, `index.md` and `log.md`, handoff, injection caps), backup, restore, and `freeze`, minimal Console (tasks, progress, results, approval link, knowledge search and record view), feedback ledger, config audit, minimal eval manager, development workflow gates (§9.4), 8 modules: PM, Planning, Architecture, Server, Frontend, QA, Security, Finance | Three real features go PRD → ADR/Spec → build → QA verification → ready to merge. No bypass in security tests. Backups restore. One plan (3+ tasks) runs to the end after approval with no Leader merge intervention. Plan execution tests (X-01–12) and platform tests (PL-01–15) pass. The Phase 1 integration scenario (DS-25) passes. |
 | Phase 2 Service factory | Platform Orchestrator, service lifecycle and manifest (§14), pack format and conformance checks, 2 reference services, minimal auth and tenancy, per-service deploy executors and secret separation, Design System (HTML SSOT, token export) and design gates (§12.5–§12.6), frontend stack pack templates (full FSD, partial FSD, simple structure) and FSD checks (§13.5), `company.db` with time and decision records, Integration Manager, code guide map levels 2–3 pilot (module summaries, code graph query tools) (§10.8), Console Today, Services, and Time screens, knowledge browsing, pending list, and code map view, plus development and operations dashboards, modules: UI/UX, App, DBA, DevOps, Branding, Business, Legal & Privacy, Release, AI Features | Both reference services go from spec to preview deploy with the same commands and roll back within 10 minutes (NFR-11). A test pack and a test module are added and removed without core changes (L-01, B-01). A new project is ready within one day. |
 | Phase 3 Company operations | Observability, SLO, incidents, cost; change propagation; promotion, sharing, and feedback effect checks; minimal Dreaming (§10.10); Memory evaluation (§10.6); retirement flow and operations drills; monetization and finance; portfolio, company operations, and assets; company, business, and learning dashboards with decision support; Marketing and Analytics modules; harness sync | Drill concurrent work, updates, incidents, restore, and retirement across two services. Complete one monthly business decision on simulated data. Weekly management time is 3 hours or less (NFR-10). Memory effect is greater than 0. |
 | Phase 4 Learning and expansion | Extended Dreaming (cross-project patterns, Wiki building, injected layer trimming), vector search (when §10.12 conditions hold), automatic harness improvement candidates, CS module, fully isolated sandbox (optional, §5.5.2), phone viewing | Measure the approval rate of Dreaming candidates. Harness improvements raise eval scores. |
@@ -2650,6 +2687,10 @@ These are the main decisions this plan adopts. To change a decision, add a new r
 | D-20 | Approval authenticators are two phones outside the PC: an iPhone (iCloud Keychain) as primary and an Android phone (Google Password Manager) as backup, signing through the PC browser's hybrid flow. No PC authenticator is registered (DS-04 section 5.8). | A compromised PC cannot sign without biometric confirmation on a phone. Separate account systems keep approvals going when one phone is lost. | Approvals need Bluetooth and internet. Keeping synced passkeys out of the PC browser is an operating rule. | When phones cannot use `localhost` passkeys, or when phone-only approval opens | Confirmed (Leader decision) |
 | D-21 | For now the only off-PC backup target is one USB stick. Encrypted bundles go to a local outbox first and move to the stick when it is connected. An S3-compatible object store is added later (DS-19 section 5.2). | Start without remote storage cost or key management. | The off-PC copy updates only when the USB stick is connected. It can be deleted while connected, and the stick can be lost or fail. The 1-hour RPO in §16.2 applies to the local outbox. | When an S3-compatible store is adopted, or the off-PC copy is older than 7 days more than twice a month | Confirmed (Leader decision) |
 | D-22 | The person who runs and decides for the one-person company is called the "Leader". This replaces "Maker". Code and data values change too (trust level `leader`, `leader_time`, etc.). The role spec field `makers` (roles that make artifacts) has a different meaning and stays. | "Maker" suggested someone who builds. The real role is setting direction, approving, and auditing. | The term differs from earlier documents and conversations that say "Maker". | When other people start working together | Confirmed (Leader decision) |
+| D-23 | One task is one feature of the plan. Workflow steps are step records inside the task, and the task state comes from the kind of the current step. Adding the `verifying → running` transition makes 31 allowed transitions (§8.3 rules 14 and 15, Appendix D.2, D.8). Pre-plan artifacts are built as artifact tasks and merged under their own approval (§8.10 rule 12). | The state machine keeps its meaning, and task counts and state meanings do not vary by step. | Step records must be kept separately. Step order rules limit how Workflows are written. | When concurrent tasks rise to 2 or more, or when steps of one feature must run in parallel | Confirmed (Leader decision) |
+| D-24 | Changes to self-modification paths are approved by one `design.approve` when they are in the list the approved design declared in advance. Changes outside the list need approval per change (§8.10 rule 11). | Most Phase 1 tasks change policy, the Executor, or schemas. Per-change approval would hit the cap of 10 per day (§9.5.4). | One design approval carries more weight. The approval screen must show the whole list. | When changes outside the list exceed 3 per week, or when a defect follows a self-modification change | Confirmed (Leader decision) |
+| D-25 | PRD, ADR, and Technical Spec are based on public templates (ugur10 PRD, Nygard ADR, jayolin Spec) with Flywheel's required items added (§19.2). | Proven section layouts mean fewer missing items and easier reading. | Documents get longer. Sections a one-person company lacks remain as "Not applicable". | When template check failures are frequent, or "Not applicable" sections exceed half | Confirmed (Leader decision) |
+| D-26 | Three public Skills (humanizer, ponytail, unslop) are borrowed. Take only instructions at a pinned commit, and check the effect with evals (§11.5.1). | Skills already exist for AI writing style, over-engineering, and AI-looking screens. | Evals cost usage. They were built for English, so the effect on Korean must be checked separately. | When eval scores do not improve over the baseline | Adopted (Leader proposal) |
 
 ## Appendix A. Requirement Traceability
 
@@ -2681,7 +2722,7 @@ These are the main decisions this plan adopts. To change a decision, add a new r
 
 ## Appendix C. References and Where They Apply
 
-On 2026-11-29, these sources were read and used to extend this plan. The arXiv paper was read from a PDF that the Leader provided.
+On 2026-11-29, these sources were read and used to extend this plan. The arXiv paper was read from a PDF that the Leader provided. On 2026-12-01, three document templates and three Skills from the Leader were added.
 
 | Source | Key ideas | Applied in |
 |---|---|---|
@@ -2694,6 +2735,12 @@ On 2026-11-29, these sources were read and used to extend this plan. The arXiv p
 | [taste-skill](https://github.com/leonxlnx/taste-skill) | Service kind classification, avoiding repeats with a choice history, width checks and a finish gate, waiver file, no kit edits | §12.5, §12.6 |
 | [impeccable](https://github.com/pbakaus/impeccable) | `PRODUCT.md` and `DESIGN.md`, surface types, deterministic cliché detection, critique and audit (P0–P3), fail only on new findings, `doctor` | §11.5, §12.5, §12.6 |
 | [graphify](https://github.com/Graphify-Labs/graphify) | Code and document knowledge graph, edge confidence, hash-based incremental updates, MCP queries | §10.2, §10.8 |
+| [ugur10/prd-template](https://github.com/ugur10/prd-template/blob/main/PRD_TEMPLATE.md) | PRD sections: summary, background, goals and non-goals, personas and use cases, prioritized requirements with acceptance criteria, non-functional requirements, risks, timeline | §19.2 |
+| [Michael Nygard ADR template](https://github.com/architecture-decision-record/architecture-decision-record/tree/main/locales/en-001/templates/decision-record-template-by-michael-nygard) | Title, status, context, decision, consequences | §19.2 |
+| [jayolin, Technical Specification Document Template](https://gist.github.com/jayolin/e57c05944616bbeb85894eaa4a0face1) | Problem, goals, assumptions; pros and cons of existing and proposed solutions; architecture, performance, tests, monitoring, cost, security, work plan | §19.2 |
+| [blader/humanizer](https://github.com/blader/humanizer) | 26 AI-writing patterns (based on Wikipedia's "Signs of AI writing"). Rewrites without changing meaning | §11.5.1, §19.2 |
+| [DietrichGebert/ponytail](https://github.com/dietrichgebert/ponytail) | A ladder before writing code: "is it needed → does it exist → standard feature → minimum code". Validation, security, and accessibility are never cut | §11.5.1 |
+| [heydamir/unslop](https://github.com/heydamir/unslop) | Audit of slop patterns in AI-looking screens, a direction taken from the product, polish in the order spacing, color, icons, copy, type, layout | §11.5.1, §12.6 |
 
 Numbers from external sources are self-reported by each project. This plan borrows principles and checks their effect with its own evals (§11.5).
 
@@ -2719,22 +2766,24 @@ Every JSON contract has `schema: 1` and rejects undefined fields. Times are stor
 
 ### D.2 Control Plane (`state.db`)
 
-**task**: `id`, `project_id`, `parent_id` (immutable), `plan_id`, `state` (11 values), `resume_state` (required only when `blocked`), `risk` (cannot be lowered), `tainted` (no 1→0; propagates to descendants), `goal`, `acceptance_json`, `base_sha`, `head_sha`, `vault_version`, `attempt`, `review_round` (≤3), `budget_micro_usd`, `version`, timestamps. Insert only as `draft`. Children of tainted tasks are inserted tainted.
+**task**: `id`, `project_id`, `parent_id` (immutable), `plan_id` (empty for artifact tasks), `kind` (feature·bugfix·docs·research·prd·design·plan·decision), `workflow_id`, `step_id` (current step), `envelope_approval_id` (artifact tasks only, §8.10 rule 12), `state` (11 values), `resume_state` (required only when `blocked`), `risk` (cannot be lowered), `tainted` (no 1→0; propagates to descendants), `goal`, `acceptance_json`, `base_sha`, `head_sha`, `vault_version`, `attempt`, `review_round` (≤3), `budget_micro_usd`, `version`, timestamps. Insert only as `draft`. Children of tainted tasks are inserted tainted.
 
-The 30 allowed transitions:
+The 31 allowed transitions:
 
 | From | To |
 |---|---|
 | draft | ready, cancelled |
 | ready | running, cancelled, failed |
 | running | verifying, ready, blocked, cancelled |
-| verifying | reviewing, ready, blocked, cancelled |
+| verifying | reviewing, running, ready, blocked, cancelled |
 | reviewing | ready, awaiting_approval, merging, blocked, cancelled |
 | awaiting_approval | merging, cancelled, blocked |
 | merging | done, verifying, failed, blocked |
 | blocked | the `resume_state` state, or cancelled |
 
 **task_dependency**: primary key `(task_id, depends_on)`. No self-dependency.
+
+**task_step**: `task_id`, `seq`, `step_id`, `kind` (make·check·review·approval·merge), `attempt`, `session_id`, `started_at`, `ended_at`, `outcome` (passed·failed·skipped), `evidence_ref`. Primary key `(task_id, seq)`. Append only. The task state must match the kind of the last step record (§8.3 rule 14).
 
 **plan**: `id`, `project_id`, `goal`, `tasks_json`, `scope_json` (allowed paths, highest risk grade, whether new dependencies are allowed), `caps_json` (run time, usage, number of tasks), `content_hash`, `status` (draft·approved·running·stopped·done·cancelled), `approval_id`, `stop_reason`, `version`, timestamps. Content cannot change after approval. To change it, create a new plan and approve it again. State transitions follow §8.10 rule 10.
 
@@ -2784,6 +2833,7 @@ The 30 allowed transitions:
 | `artifact_sha256` | 64 hex | Yes |
 | `commit_sha` | 40 hex. Required for `deploy.production`, `db.migrate` | Conditional |
 | `plan_hash` | 64 hex. Required for `plan.approve`, `design.approve` | Conditional |
+| `self_mod_paths` | Array of path patterns. For `design.approve`, the self-modification change list declared by the design (§8.10 rule 11). Empty array if none | Conditional |
 | `max_spend_micro_usd` | Integer ≥ 0. Required for `ads.spend` | Conditional |
 | `nonce` | 22+ characters | Yes |
 | `expires_at` | integer | Yes |
@@ -2842,13 +2892,15 @@ Modules define only the order of steps in a Workflow. The execution model is §8
 |---|---|---|
 | `id` | String unique within the module | Yes |
 | `applies_to` | `kinds` (feature·bugfix·docs·research), `max_risk` (R0–R3) | Yes |
-| `steps[]` | `id`, `role` (role spec ID) or `run: checks`/`run: script:<id>` (no model), `model_tier`, `inputs`, `outputs`, `gate` (`merge_gate` or `approval:<action>`) | Yes |
+| `steps[]` | `id`, `kind` (make·check·review·gate), `role` (role spec ID) or `run: checks`/`run: script:<id>` (no model), `model_tier`, `inputs`, `outputs`, `gate` (`merge_gate` or `approval:<action>`) | Yes |
 | `on_fail` | Failed step ID → step ID to return to | No |
 
 1. Loops between steps are only made with `on_fail`. Retry caps follow §8.3 rule 3.
 2. Modules cannot lower or turn off risk grades, gates, retry caps, or review counts. The platform adds common steps for the risk grade (Codex review and strengthened checks for R2).
 3. `role` must be a role spec of the same module (§6.7.1), a role of another module listed in `depends_on` (`<module ID>/<role ID>`), or the platform review role (`platform.reviewer`). A setup where a role reviews its own artifact is rejected (§6.8.3). Scripts for `run: script:<id>` are declared with their hash in the manifest.
 4. `model_tier` cannot be higher than the role spec's value.
+5. There are four step kinds (`kind`). `make`: a role makes an artifact. `check`: `run: checks` or `run: script:<id>` checks without a model. `review`: a review role gives a verdict. `gate`: `merge_gate` or `approval:<action>`. The task state comes from the kind of the current step (§8.3 rule 14).
+6. Step order rules: after `make` comes `make` or `check`. After `check` comes `make`, `review`, or `gate`. After `review` comes `review` or `gate`. After `approval:<action>` comes `merge_gate`. The last step is `merge_gate`. A Workflow that breaks these rules is rejected at registration (PL-10). If a check is needed after review, put it into the check step before the review.
 
 ```yaml
 # modules/project/server/workflows/feature.yaml (example)
@@ -2856,16 +2908,20 @@ id: feature
 applies_to: {kinds: [feature, bugfix], max_risk: R2}
 steps:
   - id: implement
+    kind: make
     role: server.developer     # role spec ID
     model_tier: standard       # Sonnet
     inputs: [spec, context_pack]
     outputs: [patch, evidence]
   - id: verify
+    kind: check
     run: checks                # no model: lint, types, tests, LOC
   - id: review
-    role: reviewer             # for R2 the platform adds a Codex review
+    kind: review
+    role: platform.reviewer    # for R2 the platform adds a Codex review
     model_tier: standard
   - id: merge
+    kind: gate
     gate: merge_gate           # run by the Executor
 on_fail:
   verify: implement            # at most 3 times
@@ -3055,6 +3111,11 @@ Concurrency tests killed processes. Power loss was not tested.
 | X-05 | Unlisted files inside allowed directories are only flagged for review; files outside block the merge and create a decision request. |
 | X-06 | Over a plan cap (run time, usage, number of tasks), new tasks do not start. |
 | X-07 | Plan transitions outside the transition list are rejected. A `stopped` plan does not resume without `plan.resume` approval. Only revert PRs that solely revert the original merge are auto-merged. |
+| X-08 | Tasks inside a consumed plan still merge after the plan approval is more than 72 hours old. An approval that was never consumed is rejected after expiry. |
+| X-09 | An artifact task (PRD, ADR and Spec, plan file, decision record) merges only files whose hash equals the approved hash, and only in that document's path. Mixed paths or a different hash reject the merge. |
+| X-10 | When the approval page writes a signature, approval consumption starts. If the core was off, the Executor's startup check takes over the consumption. One approval is consumed only once. |
+| X-11 | The task state follows the Workflow step kind. A Workflow that breaks the step order rules is rejected at registration. An R0 task passes `reviewing` at once. |
+| X-12 | Schema changes and self-modification changes declared by the approved design do not become decision requests. Changes outside the declaration do. |
 | PL-01 | At each usage step of 60, 80, 95, and 100%, the set action happens (notify, stop new loop tasks, stop new tasks, reject calls). |
 | PL-02 | If the usage observation is older than 10 minutes, new tasks do not start. The maximum within the same window is used. |
 | PL-03 | Exceeding injection caps (`AGENTS.md` 200 lines, index 100 lines, automatic recall tokens) fails CI. |
@@ -3064,8 +3125,12 @@ Concurrency tests killed processes. Power loss was not tested.
 | PL-07 | Token usage per task is recorded equal to the sum of `stream-json` usage events. |
 | PL-08 | The eval manager compares before and after scores on the same eval set and blocks merging harness changes whose scores drop. |
 | PL-09 | An empty-environment restore finishes within RPO and RTO. During `freeze`, runs, approval consumptions, and outbox sends are 0. |
-| PL-10 | A Workflow that fails the schema blocks module registration. An approved plan creates exactly the "feature × step" tasks, and the Orchestrator never calls a model to pick the next task. |
+| PL-10 | A Workflow that fails the schema blocks module registration. An approved plan creates exactly one task per feature, and the Orchestrator never calls a model to pick the next task. |
 | PL-11 | A failed Flywheel upgrade returns to the backup and the previous release. |
+| PL-12 | Disabling a module brings calls to its agents, Skills, Hooks, and Workflows to zero. Running tasks are stopped first (NFR-03). |
+| PL-13 | Every R2-or-higher entry and every L3 action in the merge and execution ledgers has a consumed approval record. An entry with no record fails the audit (NFR-06). |
+| PL-14 | After `fw install` on an empty PC, the four services run as their assigned OS users and `fw doctor` passes. Running it again changes nothing. |
+| PL-15 | Immediate alerts reach Discord within 1 minute. Failed sends are retried by the outbox. Metrics are aggregated daily and the KPI baseline is recorded. |
 
 ### E.6 Check Tools
 
@@ -3095,6 +3160,7 @@ Below is the initial estimate for Phases 0–3. Scope has changed, so re-estimat
 5. If a gate is not passed, code for the next phase is not merged.
 6. The earlier estimate was Phase 0 27 hours (2 weeks), Phase 1 128 hours (9 weeks), Phase 2 116 hours (10 weeks), Phase 3 100 hours (9 weeks), total 371 hours (30 weeks).
 7. v0.5 adds missing scope: W1-14–19 (36 hours) to Phase 1 and W2-10–14 (44 hours) to Phase 2. v0.6 adds W0-11 (2 hours) to Phase 0. v0.7 adds W0-12–15 (11 hours) to Phase 0 and raises W1-9 by 12 hours. So Phase 0 is 43 hours, Phase 1 176 hours, Phase 2 160 hours, Phase 3 100 hours, total 479 hours.
+8. After detailed design (DS-10–25), Phase 1 was re-estimated. Run stages and launcher modes, the approval consumption path, artifact tasks, document templates and borrowed Skills, USB backup, and Console decision screens grew, and W1-20–22 were added. Phase 1 goes from 176 to 223 hours (+27%), inside the 40% of rule 4. The total is 526 hours.
 
 ### F.2 Phase 0
 
@@ -3123,24 +3189,27 @@ If W0-2 fails, no autonomous runs. Phase 1 starts when every Phase 0 exit criter
 | ID | Task | Hours | Acceptance |
 |---|---|---:|---|
 | W1-1 | Monorepo, CI, schema checks | 6 | Fresh clone passes |
-| W1-2 | DB, state machine, events | 14 | O-01, 02 |
-| W1-3 | Isolated verification, Claude adapter | 14 | S-03, S-08, V-01–04 |
+| W1-2 | DB, state machine, events | 15 | O-01, 02 |
+| W1-3 | Isolated verification, Claude adapter | 18 | S-03, S-08, V-01–04 |
 | W1-4 | Hook entry point, policy | 10 | P-01, 02, 06, 08, 09 |
 | W1-5 | Memory save, search, handoff | 10 | M-01–03, 06, 07, PL-03 |
 | W1-6 | Budget router (subscription usage steps, observation freshness) | 5 | PL-01, 02 |
 | W1-7 | Cross-vendor review | 13 | S-07 |
-| W1-8 | Approval broker and Executor | 16 | P-03–05, 07 |
-| W1-9 | Minimal composition of the 8 Phase 1 modules (table below) and 3 features end to end | 20 | Phase 1 gate |
-| W1-10 | Backup, restore, `freeze`, upgrade | 5 | PL-09, 11 |
-| W1-11 | Merge gate, ledger, audit | 6 | GH-02, 03, 06, 07 |
-| W1-12 | Minimal Console | 18 | C-01–07, C-11 |
+| W1-8 | Approval broker and Executor | 18 | P-03–05, 07 |
+| W1-9 | Minimal composition of the 8 Phase 1 modules (table below) and 3 features end to end, document templates, borrowed Skills | 26 | Phase 1 gate |
+| W1-10 | Backup, restore, `freeze`, upgrade | 8 | PL-09, 11 |
+| W1-11 | Merge gate, ledger, audit | 6 | GH-02, 03, 06, 07, PL-13 |
+| W1-12 | Minimal Console (with decision request and plan screens) | 22 | C-01–07, C-11 |
 | W1-13 | Feedback ledger, Leader edit and rejection records | 3 | FL-01–03, 05, 06 |
-| W1-14 | Work plan runner, decision requests, auto-merge loop and automatic stop, revert | 12 | X-01–07, PL-10 |
+| W1-14 | Work plan runner, decision requests, auto-merge loop and automatic stop, revert, step records, artifact tasks | 16 | X-01–12, PL-10 |
 | W1-15 | Code guide map level 1 (structure map, top map, freshness CI) | 5 | PL-06 |
 | W1-16 | Knowledge screen (search, record view) | 6 | C-12 |
-| W1-17 | Module Registry `owns` check, config audit | 6 | PL-04, 05 |
+| W1-17 | Module Registry `owns` check, config audit, borrowed Skill intake | 7 | PL-04, 05, 12 |
 | W1-18 | Token measurement (usage per task, KPI-08) | 3 | PL-07 |
-| W1-19 | Minimal eval manager | 4 | PL-08 |
+| W1-19 | Minimal eval manager | 6 | PL-08 |
+| W1-20 | Install and service composition (`fw install`, 4 services, timers, first-install runbook) | 8 | PL-14 |
+| W1-21 | Alerts (Discord), metrics storage, KPI baseline | 6 | PL-15 |
+| W1-22 | Phase 1 integration scenario rehearsal | 6 | DS-25 scenario, X-08–11 |
 
 Minimal composition of the Phase 1 modules (W1-9). Each module has a manifest, role specs, Skills, templates, and at least one eval. Other functions come in Phase 2 or later.
 
@@ -3228,7 +3297,7 @@ B-05 is tested at the first marketing connection.
 
 ## Appendix G. Detailed Design Document List
 
-The next step after this plan is detailed design. Write design documents (DS) in the order below. Documents follow the ADR and Technical Spec templates in §19.2. In Phases 0–1 they are confirmed through the build harness design stage (§11.6).
+The next step after this plan is detailed design. Write design documents (DS) in the order below. Documents follow a reduced form of the Technical Spec template in §19.2 (the section map is in `docs/design/README.md`). In Phases 0–1 they are confirmed through the build harness design stage (§11.6).
 
 **Numbering**: DS numbers are grouped by phase. DS-01–09 are Phase 0, DS-10–29 are Phase 1, and DS-30 onward are Phase 2 and later. DS-07–09 are reserved for added Phase 0 documents and are empty on purpose. Numbers are never reused.
 
@@ -3255,6 +3324,9 @@ The next step after this plan is detailed design. Write design documents (DS) in
 | DS-20 | Code guide map level 1 | §10.8 | PL-06 | W1-15 | - |
 | DS-21 | The 8 Phase 1 modules | §6, Appendix F.3 minimal module composition | Phase 1 gate | W1-9 | DS-11 |
 | DS-22 | Feedback ledger | §9.7 | FL | W1-13 | DS-10 |
+| DS-23 | Install and service composition (`fw install`, 4 services, first-install runbook) | §5.5, §16.2, §16.4 | PL-14 | W1-20 | DS-01, DS-10, DS-14 |
+| DS-24 | Alerts and metrics (Discord, metrics storage, KPI baseline) | §2.3, §8.10, §16.1, §16.7 | PL-15 | W1-21 | DS-10, DS-16 |
+| DS-25 | Phase 1 integration scenario | §8.10, §8.12, §9.4, §20 | X-08–12, Phase 1 gate | W1-22 | DS-10–24 |
 
 Documents for Phase 2 and later are listed the same way after the Phase 1 gate passes. Q-23 (service hosting) is a readiness condition for Phase 2 documents.
 

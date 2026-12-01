@@ -154,6 +154,8 @@ challenge = SHA-256( "fw-approval-v1" || 0x00 || payload_hash_bytes(32) || UTF-8
 
 `verifyAssertion`은 계획서 §9.5.1의 순서를 그대로 따른다. 첫 실패에서 멈춘다.
 
+만료 확인은 처음 소비할 때만 한다. 이미 소비된 `plan.approve`와 `design.approve`는 병합 때 `verifyAssertion`으로 다시 검증하지 않는다. Executor가 자기 소비 원장으로 확인한다(DS-14 본문 5.3절, §8.10 규칙 13). 그래서 1~2주짜리 계획도 72시간 만료에 걸리지 않는다.
+
 | 순서 | 확인 | 실패 코드 |
 |---|---|---|
 | 1 | 자격증명 ID가 목록에 있고 폐기되지 않았다 | `APV_CREDENTIAL` |

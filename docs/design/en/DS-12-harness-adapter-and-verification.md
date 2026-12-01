@@ -155,7 +155,7 @@ Only objects are moved to a new repository, so none of the task clone's settings
 
 Apply:
 
-1. In the Leader-side main repository: `git worktree add --detach $FW_DATA/worktrees/<id> <base_sha>`. Worktrees are used only for control-plane patch application (D-13).
+1. In the core-only repository `$FW_DATA/repos/<repo>.git`: `git worktree add --detach $FW_DATA/worktrees/<id> <base_sha>`. Worktrees are used only for control-plane patch application (D-13). The core-only repository is a bare repository with no Hooks, kept apart from the checkout the Leader uses in the IDE. It only `fetch`es from the remote, so the Leader's working branches and settings never mix in. It is created at install (DS-23).
 2. `git -c core.hooksPath=/dev/null -c core.fsmonitor=false apply --index --whitespace=nowarn out/patch.diff`. An apply failure is reported as `FW-E-STALE-BASE` and retried once after updating the base (§8.6).
 3. Commit: author `fw-agent <task:<id>>`, first message line is the task title, body has the task ID and patch hash. Branch `fw/<id>`.
 4. Record the commit's tree hash on the task. Later verification and review are bound to this tree hash.

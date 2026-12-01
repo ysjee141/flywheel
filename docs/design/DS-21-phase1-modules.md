@@ -3,8 +3,8 @@
 | 항목 | 값 |
 |---|---|
 | 상태 | 초안 |
-| 입력 | 계획서 §6.1, §6.2, §6.6, §6.7, §6.8.3, §7.1, §9.4, §11.4, §19.2, §20(Phase 1), 부록 D.8, F.3(모듈 최소 구성) |
-| 관련 결정 | D-11 |
+| 입력 | 계획서 §6.1, §6.2, §6.6, §6.7, §6.8.3, §7.1, §9.4, §11.4, §11.5.1, §19.2, §20(Phase 1), 부록 D.8, F.3(모듈 최소 구성) |
+| 관련 결정 | D-11, D-23, D-25, D-26 |
 | 작업 | W1-9, PR 19 |
 | 시험 | Phase 1 게이트(실제 기능 3건, 계획 1건 끝까지), B-02, S-01, NFR-10 |
 | 선행 문서 | DS-11(Workflow 실행). 등록은 DS-17, 리뷰는 DS-13 |
@@ -66,11 +66,11 @@ modules/
 
 | 모듈 | 역할(모델 등급, 프로파일, 최고 위험) | Workflow | Skill | 산출물(`owns`) | HITL |
 |---|---|---|---|---|---|
-| PM (`project.pm`) | `pm`(frontier, planning, R0) | `plan`: 계획 작성 → 스키마 검사 → `plan.approve` | `write-plan` | `docs/plans/**`, `docs/status/**` | `plan.approve` L3 |
-| 기획 (`project.planning`) | `planner`(frontier, planning, R0) | `prd`: 초안 → 문서 검사 → `prd.approve` | `idea-to-prd` | `docs/prd/**` | `prd.approve` L2 |
-| 설계 (`project.architecture`) | `architect`(frontier, planning, R0) | `adr-spec`: ADR → Spec → 검사(§19.2 필수 항목) → `design.approve` | `write-adr`, `write-spec` | `docs/adr/**`, `docs/specs/**` | `design.approve` L3 |
-| 서버 (`project.server`) | `server.developer`(standard, web-dev, R2) | `feature`(본문 5.2절) | `scaffold-service` | 서버 코드 경로(본문 5.3절) | 자동 병합(L0) |
-| 프론트엔드 (`project.frontend`) | `frontend.developer`(standard, web-dev, R2) | `feature` | - | 화면 코드 경로(본문 5.3절) | 자동 병합(L0) |
+| PM (`project.pm`) | `pm`(frontier, planning, R0) | `plan`: 산출물 작업(DS-11 본문 5.10절). 계획 파일 → 검사·등록 → 기획·설계 리뷰 → `plan.approve` → 병합 | `write-plan`, `humanizer`(차용) | `docs/plans/**`, `docs/status/**`, `docs/decisions/**` | `plan.approve` L3 |
+| 기획 (`project.planning`) | `planner`(frontier, planning, R0) | `prd`: 초안 → 문장 다듬기 → 양식·문서 검사 → `prd.approve` → 병합 | `idea-to-prd`, `humanizer`(차용) | `docs/prd/**` | `prd.approve` L2 |
+| 설계 (`project.architecture`) | `architect`(frontier, planning, R0) | `adr-spec`: ADR → Spec → 문장 다듬기 → 검사(§19.2 필수 항목, `self_mod_paths`) → `design.approve` → 병합 | `write-adr`, `write-spec`, `humanizer`(차용) | `docs/adr/**`, `docs/specs/**` | `design.approve` L3 |
+| 서버 (`project.server`) | `server.developer`(standard, web-dev, R2) | `feature`(본문 5.2절) | `scaffold-service`, `ponytail`(차용) | 서버 코드 경로(본문 5.3절) | 자동 병합(L0) |
+| 프론트엔드 (`project.frontend`) | `frontend.developer`(standard, web-dev, R2) | `feature` | `ponytail`(차용), `unslop`(차용, Console 시범) | 화면 코드 경로(본문 5.3절) | 자동 병합(L0) |
 | QA (`project.qa`) | `qa`(standard, qa, R1) | `acceptance`(feature의 한 단계로 붙음) | `acceptance-tests` | `tests/acceptance/**` | 수용 거부는 결정 요청 |
 | 보안 (`company.security`) | `security.reviewer`(standard, audit, R0) | `threat-model`(R2 기능의 설계 단계), 스캐너 설정 | `pre-deploy-security` | `docs/security/**`, `.semgrep/**`, `.gitleaks.toml` | Phase 2: 위험 수용 |
 | 재무 (`company.finance`) | 없음(코드 집계) | `usage-report`(`run: script`) | - | `docs/finance/usage/**` | 없음 |
@@ -85,12 +85,12 @@ schema: 1
 id: feature
 applies_to: { kinds: [feature, bugfix], max_risk: R2 }
 steps:
-  - { id: implement,  role: server.developer, model_tier: standard, inputs: [spec, context_pack, handoff], outputs: [patch, evidence] }
-  - { id: verify,     run: checks }                         # lint, 타입, 단위 시험, LOC, 비밀, 의존성, SAST(보안 스캐너)
-  - { id: acceptance, role: project.qa/qa, model_tier: standard, inputs: [acceptance, patch, verify_summary], outputs: [patch, evidence] }
-  - { id: verify2,    run: checks }                         # 수용 시험 포함 전체 묶음
-  - { id: review,     role: platform.reviewer, model_tier: standard }   # R2면 플랫폼이 Codex 리뷰를 덧붙인다
-  - { id: merge,      gate: merge_gate }
+  - { id: implement,  kind: make,   role: server.developer, model_tier: standard, inputs: [spec, context_pack, handoff], outputs: [patch, evidence] }
+  - { id: verify,     kind: check,  run: checks }                         # lint, 타입, 단위 시험, LOC, 비밀, 의존성, SAST(보안 스캐너)
+  - { id: acceptance, kind: make,   role: project.qa/qa, model_tier: standard, inputs: [acceptance, patch, verify_summary], outputs: [patch, evidence] }
+  - { id: verify2,    kind: check,  run: checks }                         # 수용 시험 포함 전체 묶음
+  - { id: review,     kind: review, role: platform.reviewer, model_tier: standard }   # R2면 플랫폼이 Codex 리뷰를 덧붙인다
+  - { id: merge,      kind: gate,   gate: merge_gate }
 on_fail:
   verify: implement
   acceptance: implement     # 수용 시험 실패는 구현으로
@@ -101,7 +101,7 @@ on_fail:
 - `acceptance` 단계는 다른 모듈(QA)의 역할을 부른다. 형식은 `<모듈 ID>/<역할 ID>`다. 같은 모듈의 역할만 허용한 부록 D.8 규칙 3을 넓힌다: **다른 모듈 역할은 그 모듈이 `depends_on`에 있을 때만 허용**한다. 서버·프론트엔드 매니페스트는 `project.qa`를 의존으로 둔다.
 - `platform.reviewer`는 코어가 제공하는 역할이다(DS-13). 모든 Workflow가 쓸 수 있다.
 - QA는 제품 코드를 고치지 못한다. `qa` 역할의 `write_paths`는 `tests/acceptance/**`뿐이다. 수용 시험이 실패하면 구현 단계로 되돌린다.
-- R0 작업(문서, 로컬 분석)은 `acceptance`와 `verify2` 단계를 건너뛴다(리더 결정). 건너뛰기는 플랫폼 규칙이며 DS-11의 작업 생성이 처리한다. 모듈 Workflow가 R1 이상에서 이 단계를 뺄 수는 없다.
+- R0 작업(문서, 로컬 분석)은 `acceptance`와 `verify2` 단계를 건너뛰고, 리뷰 단계는 바로 통과한다(리더 결정, §8.3 규칙 15). 건너뛰기는 플랫폼 규칙이며 DS-11의 작업 생성이 처리한다. 모듈 Workflow가 R1 이상에서 이 단계를 뺄 수는 없다.
 - 결함 처리 순서는 재현 → 실패하는 회귀 시험 → 수정 → 재검증이다(§6.2 QA). 버그 수정 작업은 `acceptance` 단계에서 회귀 시험을 먼저 쓰고, 구현 단계가 고친다.
 
 ### 5.3 Flywheel 저장소의 `owns`
@@ -116,10 +116,10 @@ on_fail:
 | 보안 | `docs/security/**`, `.semgrep/**`, `.gitleaks.toml` |
 | 설계 | `docs/adr/**`, `docs/specs/**`, `docs/design/**` |
 | 기획 | `docs/prd/**` |
-| PM | `docs/plans/**`, `docs/status/**` |
+| PM | `docs/plans/**`, `docs/status/**`, `docs/decisions/**` |
 | 재무 | `docs/finance/usage/**` |
 
-- `policies/**`, `AGENTS.md`, `.github/workflows/**`, `config/**`는 어느 모듈도 소유하지 않는다. 플랫폼 소유이고 R2 + 변경마다 `design.approve`다(DS-14 본문 5.3절).
+- `policies/**`, `AGENTS.md`, `.github/workflows/**`, `config/**`는 어느 모듈도 소유하지 않는다. 플랫폼 소유이고 R2다. 설계가 미리 선언한 자기 수정 변경 목록 안이면 그 `design.approve` 하나로, 밖이면 변경마다 `design.approve`로 병합한다(DS-14 본문 5.3절, D-24).
 - 서버 모듈이 소유한 경로 중 자기 수정 경계에 해당하는 곳(`config/self-modification-paths.yaml`의 목록, DS-11 본문 5.5절)은 소유와 별개로 결정 요청 조건 6(DS-11 본문 5.5절)이 적용된다. 쓰기는 플랫폼 변경 프로파일(DS-03 본문 5.6절)로만 연다.
 - 단위 시험은 코드와 같은 패키지 안(`packages/*/test/**`)이므로 구현 모듈 소유다(§6.6 "구현 모듈 ↔ QA").
 
@@ -133,14 +133,19 @@ on_fail:
 
 ### 5.5 템플릿
 
-| 템플릿 | 필수 항목 | 검사 |
-|---|---|---|
-| `prd.md` | 문제, 대상 사용자, 목표와 지표, 범위와 비범위, 사용자 흐름, 요구사항, 출시 기준, 수용 기준(`AC-*`) | 제목 검사, `fw lint docs` |
-| `adr.md` | 상태, 맥락, 결정, 대안, 결과 | 같음 |
-| `spec.md` | 구조 다이어그램, 데이터 모델, 오류 처리, 보안 고려, **변경 범위**(고칠 파일, 만들 파일과 역할·공개 인터페이스, 허용 디렉터리), 인터페이스 시그니처, 시험 사례(입력과 기대값), 단계별 검증, 하지 말 것(§19.2) | 앞머리 YAML의 `change_scope`를 스키마 검사. 빠지면 계획 승인 전에 거부(§8.11.1 규칙 2) |
-| `plan.yaml` | DS-11 본문 5.1절 | `plan.schema.json` |
+양식은 §19.2(D-25)다. 바탕 양식의 절 순서를 따르고, 해당하지 않는 절은 "해당 없음 — 이유"로 쓴다. 양식 파일은 `templates/docs/`에 두고 모듈 매니페스트의 `templates`가 가리킨다.
 
-- 사람이 읽는 산출물(PRD, ADR, Spec)은 짧은 문장, 연결어 유지 규칙을 따른다(§19.4). 역할 지시문에 "짧은 문장으로 쓰되 연결어를 빼지 마라"를 넣는다(§19.4 규칙 2).
+| 템플릿 | 바탕 양식 | Flywheel 필수 항목 | 검사 |
+|---|---|---|---|
+| `prd.md` | ugur10 PRD 양식 | 수용 기준(`AC-*`, Given·When·Then), 비목표, 열린 질문 0건. 팀·영업 절은 "해당 없음" | 양식 검사(`fw lint docs --template prd`, DS-05), 문서 검사 |
+| `adr.md` | Michael Nygard 결정 기록 | 상태 값 5종, 맥락 뒤 "대안" 절 | 양식 검사(`adr`) |
+| `spec.md` | jayolin 기술 명세 양식 | "구조"의 데이터 모델·인터페이스 시그니처·오류 처리, "시험 계획"의 시험 사례·단계별 검증, "작업"의 **변경 범위**·자기 수정 변경 목록, "하지 말 것" | 양식 검사(`spec`), 앞머리 YAML의 `change_scope`·`self_mod_paths` 스키마 검사. 빠지면 계획 승인 전에 거부(§8.11.1 규칙 2) |
+| `decision.md` | Michael Nygard 결정 기록 | 결정 요청 ID, 선택지와 각 대가, 리더 답 | 양식 검사(`adr`) |
+| `plan.yaml` | - | DS-11 본문 5.1절 | `plan.schema.json` |
+
+- 사람이 읽는 산출물(PRD, ADR, Spec, 결정 기록)은 짧은 문장, 연결어 유지 규칙을 따른다(§19.4). 역할 지시문에 "짧은 문장으로 쓰되 연결어를 빼지 마라"를 넣는다(§19.4 규칙 2).
+- 바탕 양식은 영어다. `templates/docs/`의 한국어 양식은 절 제목을 번역하고 원래 제목을 괄호로 남긴다. 양식 검사는 두 제목을 모두 받는다.
+- 바탕 양식의 안내 문구가 남으면 양식 검사가 실패한다(§19.2 규칙 2).
 
 ### 5.6 eval
 
@@ -156,6 +161,18 @@ on_fail:
 | 재무 | 고정 사용량 기록 | 보고서 숫자 = 집계값 |
 
 eval 형식과 실행은 DS-17 본문 5.5절이다.
+
+### 5.7 차용 Skill 적용 (§11.5.1, D-26)
+
+| Skill | 역할 | 단계 | 지시 방식 | 효과 측정 |
+|---|---|---|---|---|
+| humanizer | `planner`, `architect`, `pm` | PRD·ADR·Spec·결정 기록의 "문장 다듬기" `make` 단계 | 초안을 고치는 별도 단계다. 뜻, 수치, ID, 링크를 바꾸지 않는다. 고친 뒤 양식·문서 검사를 다시 돈다 | 이해 난이도 지표(§19.4)와 리더 수정량(DS-22) |
+| ponytail | `server.developer`, `frontend.developer`, `platform.reviewer`(보조) | `implement`, `review` | 구현 지시에 "필요한 만큼만" 사다리를 넣는다. 리뷰에는 "지울 수 있는 코드" 관점을 더한다. 시험 먼저(§11.4)와 검증·보안·접근성은 줄이지 않는다 | 변경 LOC, 수용 시험 통과율, 재작업 수 |
+| unslop | `frontend.developer`(Console 시범) | Console 화면 작업의 다듬기 `make` 단계 | 감사 목록과 방향을 먼저 쓰고, 패스 순서(간격 → 색 → 아이콘 → 문구 → 글꼴 → 레이아웃)대로 고친다. 이미지 생성과 외부 사이트 접근은 쓰지 않는다 | 상투 패턴 검사 위반 수(§12.6), 리더 판정 |
+
+- Skill 파일은 `vendor/skills/<이름>/`의 고정 커밋 사본이다. 모듈 Skill 묶음(DS-17 본문 5.3절)에 그 역할의 Skill만 복사한다.
+- 차용 Skill은 플랫폼 규칙보다 약하다(§11.5.1 규칙 3). 역할 지시문 맨 앞에 이 순서를 적는다.
+- eval은 같은 과제를 Skill 없이 한 번, 있이 한 번 돌려 비교한다(§11.5.1 규칙 4). 나아지지 않으면 그 역할에서 뺀다.
 
 ## 6. 데이터 모델
 

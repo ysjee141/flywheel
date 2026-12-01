@@ -143,6 +143,7 @@ env -i \
   CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 \
   DISABLE_UPDATES=1 \
   FW_TASK_ID="$TASK_ID" FW_AGENT_SOCK="$FW_RUN/tasks/$TASK_ID/agent.sock" \
+  FW_TASK_TOKEN="$(cat "$TASK_RUN/token")" \
   "$RESOURCE_WRAPPER" \
   /usr/local/lib/fw/claude/<고정 버전>/claude -p \
     --output-format stream-json --verbose \
@@ -157,6 +158,7 @@ env -i \
 
 - 작업 디렉터리(cwd)는 작업 clone이다.
 - 토큰은 실행기 안에서만 읽는다. 명령 샌드박스에서는 `credentials` 설정으로 숨긴다(본문 5.3절).
+- `FW_TASK_TOKEN`은 Hook 진입점(DS-03)과 Memory MCP(DS-15)가 `agent.sock`에 인증할 때 쓰는 작업 토큰이다. 코어가 `$TASK_RUN/token`(0640, 리더:`fw-sock`)에 쓰고, 작업이 끝나면 폐기한다(DS-10 본문 5.8절). 명령 샌드박스에서는 `credentials`로 숨긴다.
 - `CLAUDE_CONFIG_DIR`을 작업마다 새로 만든다. 이전 작업의 설정, 기록, 승인이 다음 작업으로 넘어가지 않는다. 대가: 작업마다 첫 실행 상태가 된다. 비대화형 `-p`에서 첫 실행 안내가 막는지는 확인 필요(W0-2).
 - Claude Code는 버전별 폴더에 설치하고 업데이트를 막는다(§16.4). 허용 목록에 있는 버전만 실행한다.
 - `--bare`, `--dangerously-*`, `auto`·`bypassPermissions` 모드는 쓰지 않는다.
@@ -187,16 +189,20 @@ env -i \
     "filesystem": { "denyRead": ["~/", "/mnt"], "allowRead": ["."] },
     "network": { "allowedDomains": ["<프로파일 허용 목록>"] },
     "credentials": {
-      "files": ["~/.config/fw/oauth-token"],
-      "envVars": ["CLAUDE_CODE_OAUTH_TOKEN"]
+      "files": ["~/.config/fw/oauth-token", "~/.config/fw/codex/auth.json",
+                "~/.config/fw/gemini/**", "$TASK_RUN/token"],
+      "envVars": ["CLAUDE_CODE_OAUTH_TOKEN", "FW_TASK_TOKEN"]
     }
   },
   "hooks": { "<DS-03에서 정한다>": [] },
-  "disableAllHooks": false
+  "disableAllHooks": false,
+  "statusLine": { "type": "command", "command": "/usr/local/lib/fw/fw-usage-tap" }
 }
 ```
 
 - 실제 값은 `policies/base.yaml`과 작업의 MCP 프로파일(§6.7.3)에서 `fw-core`가 만든다. 위 JSON은 구조 예시다.
+- `statusLine`은 사용량 관측용이다(DS-16 본문 5.1절 A). `fw-usage-tap`은 받은 JSON에서 `rate_limits` 두 값만 골라 `$FW_RUN/usage/<세션 ID>.json`에 쓴다. 인라인 설정이라 세션 안에서 끌 수 없다.
+- `credentials.files`의 Codex·Gemini 인증 파일은 리뷰 래퍼(DS-13)만 쓴다. 구현 세션은 Read 거부(`~/.config/fw/**`)와 샌드박스 숨김 두 겹으로 막는다.
 - `allow`의 `Bash`는 샌드박스 안 실행을 뜻한다. 샌드박스 밖 실행은 `allowUnsandboxedCommands: false`로 막는다.
 - WebFetch는 샌드박스 밖에서 돈다. 프로파일이 허용한 도메인만 `WebFetch(domain:…)` 허용 규칙으로 연다. 기본은 허용하지 않는다.
 - **확인 필요(W0-2):** `filesystem`, `credentials` 아래 키 이름과 경로 표기(`~` 확장)를 고정 버전의 문서와 실측으로 확인한다. 계획서는 `credentials.files`, `credentials.envVars`, `denyRead`, `allowRead`, `allowedDomains`, `failIfUnavailable`, `allowUnsandboxedCommands`를 근거로 들었다.

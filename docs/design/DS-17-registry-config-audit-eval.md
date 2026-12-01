@@ -3,10 +3,10 @@
 | 항목 | 값 |
 |---|---|
 | 상태 | 초안 |
-| 입력 | 계획서 §4.2, §6.5, §6.6, §6.7, §6.8.3, §7, §11.3, §11.5, §15.2 규칙 5, 부록 D.2(`module*`), D.6(회사 모듈 명세), D.8 |
-| 관련 결정 | D-04, D-12 |
+| 입력 | 계획서 §4.2, §6.5, §6.6, §6.7, §6.8.3, §7, §11.3, §11.5, §11.5.1, §15.2 규칙 5, 부록 D.2(`module*`), D.6(회사 모듈 명세), D.8 |
+| 관련 결정 | D-04, D-12, D-24, D-26 |
 | 작업 | W1-17(Registry `owns` 검사, 설정 감사), W1-19(최소 eval 관리자), PR 28·29 |
-| 시험 | PL-04, PL-05, PL-08, B-02. B-01은 Phase 2 |
+| 시험 | PL-04, PL-05, PL-08, PL-12, B-02. B-01은 Phase 2 |
 | 선행 문서 | DS-05(스키마), DS-10(DB) |
 | 후속 문서 | DS-11(Workflow 조회), DS-21(모듈 등록), DS-03(슬롯 결합 빌드에 켜진 모듈 목록 제공) |
 
@@ -113,8 +113,9 @@ PR diff에서 다음 경로·내용 변경을 찾는다. 하나라도 있으면 
 | `AUD-CI` | `.github/workflows/**`, 외부 Action | SHA 고정이 아닌 Action, `pull_request_target`, 쓰기 권한 상승(§5.6.1 규칙 7) |
 | `AUD-DESTRUCT` | 스크립트, `package.json` 스크립트 | `rm -rf /`, `git push --force`, 패키지 게시, 설치 스크립트 추가 |
 | `AUD-TELEMETRY` | 빌려 온 Skill | 원격 전송 코드(§11.5 규칙 5) |
+| `AUD-VENDOR` | `vendor/skills/**` | `skills.lock`에 없는 커밋, 지시문·참고 문서가 아닌 파일(실행 파일, Hook, 설치 스크립트, `package.json`), 라이선스 파일 없음, `NOTICE`에 출처 없음 |
 
-- 판정 결과는 PR별 `audit.json`(규칙 ID, 파일, 근거)이다. 위험 설정 변경이 있으면 DS-11의 결정 요청 조건 6과 같고, Executor 게이트는 변경마다 `design.approve`를 요구한다(DS-14 본문 5.3절).
+- 판정 결과는 PR별 `audit.json`(규칙 ID, 파일, 근거)이다. 위험 설정 변경이 있으면 DS-11의 결정 요청 조건 6과 같다. Executor 게이트는 설계의 `self_mod_paths` 밖이면 변경마다 `design.approve`를 요구한다(DS-14 본문 5.3절, D-24).
 - 판정은 결정적 규칙이다. 모델 리뷰는 R2 교차 리뷰가 따로 한다.
 
 | 대안 | 채택하지 않은 이유 |
@@ -150,6 +151,21 @@ budget_tokens: 60000
   - 후보 토큰 > 기준 × 1.2 → 차단(`EVAL-COST`, §10.12 규칙 6과 같은 기준).
   - 차이가 그 안이면 통과. 30개 과제로는 큰 회귀만 찾는다는 한계를 결과에 적는다(§15.2 규칙 5).
 - eval 실행은 사용량을 쓴다. 하네스·Skill·지침 변경 PR에서만 돌린다. 사용량 단계가 `no_new_loop` 이상이면 미루고 PR은 대기한다.
+
+### 5.6 차용 Skill 반입 (§11.5.1, D-04, D-26)
+
+1. `vendor/skills.lock`에 Skill마다 원본 저장소, 고정 커밋, 가져온 파일 목록과 SHA-256, 라이선스를 적는다.
+2. `fw skill vendor <이름>`이 그 커밋의 파일만 내려받아 `vendor/skills/<이름>/`에 둔다. 지시문(`SKILL.md`, `*.md`)과 참고 문서만 가져온다. Hook, 실행 파일, 설치 스크립트, 패키지 설정은 가져오지 않는다.
+3. 설정 감사 `AUD-VENDOR`가 잠금 파일과 실제 파일을 대조한다. 다르면 병합을 막는다.
+4. 모듈 매니페스트는 차용 Skill을 `skills: [{ vendor: humanizer }]`로 가리킨다. 세션 묶음(본문 5.3절)에는 그 역할에 지정된 Skill만 복사한다.
+5. 차용 Skill의 채택과 유지는 eval 관리자(본문 5.5절)가 판단한다. Skill 없는 실행과 있는 실행을 같은 과제로 비교하고, 점수가 오르지 않으면 `regress`로 보고한다.
+6. 갱신은 새 고정 커밋으로 잠금 파일을 바꾸는 PR이다. R2이고 설정 감사와 eval을 다시 거친다.
+
+| 차용 Skill | 라이선스 | 출처 표시 |
+|---|---|---|
+| humanizer | MIT | `vendor/skills/humanizer/LICENSE`, `NOTICE` |
+| ponytail | MIT | `vendor/skills/ponytail/LICENSE`, `NOTICE` |
+| unslop | CC BY 4.0 | `vendor/skills/unslop/LICENSE`, `NOTICE`에 저작자(Damir Sokolovsky)와 원본 링크. 고친 부분은 고쳤다고 적는다 |
 
 ## 6. 데이터 모델
 
@@ -209,6 +225,8 @@ export function judge(baseline: SetScore, candidate: SetScore): EvalDecision;   
 | 추가-1 | 의존 모듈이 꺼진 상태에서 `enable` | 거부 |
 | 추가-2 | 실행 파일 1바이트 변경 뒤 세션 시작 | `REG-FILES` |
 | 추가-3 | 구현 프로파일 도구 설명 3,500토큰 | 세션 시작 거부 |
+| PL-12 | 켜진 모듈을 끈 뒤 그 모듈의 역할·Skill·Hook·Workflow를 부르는 작업과 세션 시작 | 실행 중 작업 먼저 중지, 이후 호출 0건, 묶음에 그 모듈 파일 없음 |
+| 추가-4 | `vendor/skills/ponytail/`에 `hooks/` 폴더 추가, 잠금 파일과 다른 해시 | `AUD-VENDOR`, 병합 차단 |
 
 ## 11. 변경 범위
 
@@ -216,23 +234,25 @@ export function judge(baseline: SetScore, candidate: SetScore): EvalDecision;   
 |---|---|
 | `packages/registry/src/{register,owns,lifecycle,bundle,workflow}.ts` | Registry |
 | `packages/core-services/config-audit/src/{rules,audit}.ts` | 설정 감사 |
+| `vendor/skills.lock`, `vendor/skills/**`, `apps/cli/src/skill/**` | 차용 Skill 반입 |
 | `packages/core-services/eval/src/{runner,score,judge}.ts` | eval 관리자 |
 | `apps/cli/src/module/**`, `apps/cli/src/eval/**` | 명령 |
 | `packages/db/migrations/00xx_registry.sql` | 표 |
 | `evals/**` | eval 세트(기준선 10개에서 시작) |
 | `packages/registry/test/**`, `packages/core-services/*/test/**` | 본문 10절 |
 
-**허용 디렉터리:** `packages/registry/`, `packages/core-services/config-audit/`, `packages/core-services/eval/`, `apps/cli/src/module/`, `apps/cli/src/eval/`, `packages/db/migrations/`, `evals/`.
+**허용 디렉터리:** `packages/registry/`, `packages/core-services/config-audit/`, `packages/core-services/eval/`, `apps/cli/src/module/`, `apps/cli/src/eval/`, `apps/cli/src/skill/`, `packages/db/migrations/`, `evals/`, `vendor/`.
 
 ## 12. 단계별 검증
 
 | 단계 | 검증 |
 |---|---|
 | 1. 등록 검사와 표 | → 검증: PL-04(등록), B-02, 추가-2 |
-| 2. 생명주기 명령 | → 검증: PL-04(비활성화), 추가-1 |
+| 2. 생명주기 명령 | → 검증: PL-04(비활성화), PL-12, 추가-1 |
 | 3. 세션 묶음 생성 | → 검증: 추가-3, 묶음에 그 작업의 역할·Skill만 |
 | 4. 설정 감사 | → 검증: PL-05 |
 | 5. eval 실행기와 판정 | → 검증: PL-08, 기준선 10개 과제 3회 실행 기록 |
+| 6. 차용 Skill 반입 | → 검증: 추가-4, 세 Skill의 잠금 파일과 Skill 유무 eval 비교 기록 |
 
 ## 13. 하지 말 것
 

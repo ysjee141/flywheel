@@ -6,7 +6,7 @@
 | 입력 | 계획서 §5.2, §5.6, §8.10 규칙 7·9, §9.5.1 규칙 7~9, §9.5.2, §9.5.5 규칙 5, §15.5, §16.2 규칙 3, 부록 D.3, E.5(P, AP, GH) |
 | 관련 결정 | D-05, D-08, D-10, D-19, D-20 |
 | 작업 | W1-8(승인 브로커와 Executor), W1-11(병합 게이트, 원장, 감사), PR 17·20 |
-| 시험 | P-03~05, P-07, AP-06~08, GH-01~09 |
+| 시험 | P-03~05, P-07, AP-06~08, GH-01~09, X-08~10, PL-13 |
 | 선행 문서 | DS-04(승인 검증), DS-10(outbox, 승인 요청) |
 | 후속 문서 | DS-11(병합 결과, revert), DS-19(freeze, 복원 뒤 폐기) |
 
@@ -99,8 +99,8 @@ flowchart LR
 
 | 순서 | 조건 | 확인 방법 | 실패 코드 |
 |---|---|---|---|
-| 1 | 작업이 승인된 계획 안에 있다 | 계획 승인 서명을 `verifyAssertion`으로 검증한다. 페이로드의 `plan_hash`가 요청의 계획 해시와 같고, 작업의 기능 ID가 그 계획에 있다 | `GATE-PLAN` |
-| 2 | R2 이상이면 설계가 승인됐다 | 설계 승인 서명 검증. ADR·Spec 해시가 계획의 `design_refs`와 같다 | `GATE-DESIGN` |
+| 1 | 작업이 승인된 실행 범위 안에 있다 | 계획 작업: 소비 원장에 그 계획의 `plan.approve`가 `succeeded`로 있고, 기록된 `plan_hash`가 요청의 계획 해시와 같고, 작업의 기능 ID가 그 계획에 있다. 서명은 다시 검증하지 않는다(만료는 처음 소비 때만, §8.10 규칙 13). 산출물 작업: 소비 원장에 그 산출물의 승인이 `succeeded`로 있고, 병합할 파일의 해시가 승인 페이로드의 해시와 같다(§8.10 규칙 12) | `GATE-PLAN` |
+| 2 | R2 이상이면 설계가 승인됐다 | 소비 원장의 `design.approve`(`succeeded`). ADR·Spec 해시가 계획의 `design_refs`와 같다. 자기 수정 경로의 변경 파일은 모두 그 승인의 `self_mod_paths` 안이다 | `GATE-DESIGN` |
 | 3 | 승인한 기준·머리 SHA가 그대로다 | GitHub PR의 `head.sha`, `base.sha`를 조회해 요청과 비교. 기준이 바뀌었으면 재검증 요청 | `GATE-SHA` |
 | 4 | 지정 워크플로가 그 머리 SHA에서 통과했다 | `GET /repos/{o}/{r}/commits/{sha}/check-runs`와 `actions/runs?head_sha=`. 앱이 GitHub Actions이고, 워크플로 파일 경로가 `.github/workflows/checks.yml`이며, 결론이 `success`. 같은 이름의 다른 출처 검사는 무시(GH-06) | `GATE-CI` |
 | 5 | 위험 등급별 리뷰 판정이 그 머리 SHA에 묶였다 | 판정 스키마(부록 D.4), `head_sha` 일치, R1은 1개, R2는 서로 다른 공급자 2개, critical·high 0건 | `GATE-REVIEW` |
@@ -108,7 +108,8 @@ flowchart LR
 
 - 6번은 `fw-core`의 판정(DS-11)과 같은 일을 Executor가 다시 한다. 둘이 다르면 Executor가 이긴다.
 - 외부 사람이 연 PR(작성자가 Executor 토큰의 계정이 아님)은 자동 병합하지 않는다(GH-08).
-- 정책·Hook·하네스·게이트 코드 변경은 계획 승인만으로 병합하지 않는다. 변경마다 `design.approve`가 있어야 한다(§8.4 R2 행).
+- 정책·Hook·하네스·게이트 코드 변경은 계획 승인만으로 병합하지 않는다. 설계 승인이 미리 선언한 자기 수정 변경 목록(`self_mod_paths`) 안이면 그 승인 하나로 병합한다. 목록 밖이면 변경마다 `design.approve`가 있어야 한다(§8.10 규칙 11, D-24).
+- 산출물 작업은 R0이고 변경 범위가 그 문서 경로뿐이어야 한다(PRD `docs/prd/**`, ADR `docs/adr/**`, Spec `docs/specs/**`, 계획 `docs/plans/**`, 결정 기록 `docs/decisions/**`). 다른 경로가 섞이면 `GATE-SCOPE`다(X-09).
 
 ### 5.4 병합과 확인
 
@@ -118,7 +119,16 @@ flowchart LR
 4. 서명 릴리스 태그를 만든다(본문 5.6절).
 5. 결과를 `fw-core`에 돌려준다. `fw-core`는 작업을 `merging → done`으로 바꾼다.
 
-**Phase 1 게이트 전:** 설정 `auto_merge=false`다. `merge.request`는 게이트 확인까지만 하고 `pending_leader`로 멈춘다. 리더가 `fw-publish` 터미널에서 SHA를 보고 `fw-executor merge confirm <PR>`로 병합한다(§9.5.5 규칙 6). 게이트 통과 뒤 `auto_merge=true`로 바꾸는 것은 `policy.change` 승인이다.
+**병합 경로의 전환 (§8.10 규칙 6):**
+
+| 기간 | 병합 수단 | 전환 조건 |
+|---|---|---|
+| ① Executor 완성 전 | `fwb confirm merge`(DS-02, DS-06) | W1-8과 W1-11이 병합되고 GH-02, 03, 06, 07이 통과한다 |
+| ② Executor 완성 뒤, Phase 1 게이트 전 | `auto_merge=false`. `merge.request`는 게이트 확인까지만 하고 `pending_leader`로 멈춘다. 리더가 `fw-publish` 터미널에서 SHA를 보고 `fw-executor merge confirm <PR>`로 병합한다(§9.5.5 규칙 6) | Phase 1 게이트 통과(§20) |
+| ③ Phase 1 게이트 뒤 | `auto_merge=true`. 승인한 실행 범위 안의 작업을 자동 병합한다 | - |
+
+- ①에서 ②로 바꿀 때 `fwb`의 병합 명령을 끈다. 두 경로를 같은 기간에 쓰지 않는다. 바꾼 시각을 `fwb` 작업 기록과 병합 원장에 남긴다.
+- ②에서 ③으로 바꾸는 것은 `policy.change` 승인이다.
 
 ### 5.5 revert
 
@@ -149,7 +159,7 @@ flowchart LR
 
 ### 5.8 승인 소비 (L3 행동)
 
-1. `approval.consume`을 받으면 `$FW_RUN/approvals/<id>/assertion.json`을 읽는다. 페이로드는 요청에 든 원본이다.
+1. `approval.consume`을 받으면 `$FW_RUN/approvals/<id>/assertion.json`을 읽는다. 페이로드는 요청에 든 원본이다. 요청은 코어의 HITL Gateway가 서명 파일을 본 즉시 보낸다(DS-10 본문 5.9절 규칙 7). Executor는 시작할 때와 10분 감사 때 `$FW_RUN/approvals/`에서 서명이 있지만 원장에 없는 승인을 찾아 같은 절차로 소비한다(X-10). 만료는 이 처음 소비 때만 확인한다.
 2. `verifyAssertion`(DS-04 본문 5.4절)으로 검증한다. 공개 키는 자기 `credentials.json`에서 읽는다.
 3. `BEGIN IMMEDIATE`; `INSERT INTO consumption(nonce, approval_id, payload_hash, consumed_at, outcome) VALUES (…, 'pending')`. `nonce`가 고유 키라 중복이면 실패한다(AP-06, P-04).
 4. 행동을 실행한다. 실행은 종류별 처리기다. Phase 1은 `plan.approve`, `design.approve`, `plan.resume`, `policy.change`, `prd.approve`, `memory.promote`를 처리한다. `policy.change` 외에는 "검증 결과를 `fw-core`에 알리기"가 실행이다. L2 종류(`prd.approve`, `memory.promote`, `plan.resume`)도 서명 검증과 nonce 기록을 같은 방식으로 한다. L2는 묶음 페이로드(`params.batch`)를 허용하고, L3는 거부한다(DS-04 본문 5.1절).
@@ -236,6 +246,11 @@ CLI(`fw-publish` 사용자로 실행): `fw-executor credential accept|revoke`, `
 | GH-09 | 서명 없는 커밋, 틀린 서명 태그, 비공개 저장소 직접 푸시 | `verifyRelease` 실패 |
 | 추가-1 | 다른 병합이 끼어든 뒤의 revert | 자동 병합 안 함, 결정 요청 |
 | 추가-2 | `auto_merge=false`에서 `merge.request` | `pending_leader` |
+| X-08 | 72시간 전에 소비된 `plan.approve`의 계획 안 작업을 병합 요청 | `GATE-PLAN` 통과. 소비되지 않고 만료된 승인은 거부 |
+| X-09 | 산출물 작업: 승인 해시와 같은 PRD 파일만 / 다른 경로 파일 섞임 / 파일 해시 다름 | 첫째만 병합 |
+| X-10 | 코어를 끈 채 승인 페이지에서 서명, Executor 재시작 | 시작 검사가 1회 소비, 코어 재시작 뒤 전이 |
+| PL-13 | 병합 원장의 R2 이상 항목에서 소비 기록 1건을 지운 복사본으로 감사 | 감사 실패, 항목 표시 |
+| 추가-3 | `self_mod_paths` 안의 정책 파일 변경 / 밖의 정책 파일 변경 | 앞은 병합, 뒤는 `GATE-DESIGN` |
 
 ## 11. 변경 범위
 
@@ -263,7 +278,8 @@ CLI(`fw-publish` 사용자로 실행): `fw-executor credential accept|revoke`, `
 | 5. 병합, 트리 확인, 원장, 서명 | → 검증: GH-09(검증 함수), 트리 불일치 시 freeze |
 | 6. 감사 | → 검증: GH-07 |
 | 7. revert | → 검증: 추가-1 |
-| 8. Phase 1 게이트 전 수동 모드 | → 검증: 추가-2 |
+| 8. Phase 1 게이트 전 수동 모드, 경로 전환 | → 검증: 추가-2, `fwb` 병합 명령이 꺼짐 |
+| 9. 소비 원장 기반 게이트 1·2, 산출물 작업, 시작 검사 | → 검증: X-08~10, PL-13, 추가-3 |
 
 ## 13. 하지 말 것
 

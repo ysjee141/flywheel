@@ -132,7 +132,7 @@ CREATE TABLE feedback (
 CREATE UNIQUE INDEX feedback_open_cause ON feedback(cause_key) WHERE status IN ('open','in_progress','checking');
 ```
 
-- Triggers: moving to `in_progress` without `success_signal` and `check_date` is rejected. Moving to `dropped` without a reason in `outcome_json` is rejected.
+- Triggers: moving to `in_progress` without `success_signal` and `check_date` is rejected (FL-03). Moving to `dropped` without a reason in `outcome_json` is rejected.
 
 ## 7. Interface Signatures
 

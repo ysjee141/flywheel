@@ -143,6 +143,7 @@ env -i \
   CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1 \
   DISABLE_UPDATES=1 \
   FW_TASK_ID="$TASK_ID" FW_AGENT_SOCK="$FW_RUN/tasks/$TASK_ID/agent.sock" \
+  FW_TASK_TOKEN="$(cat "$TASK_RUN/token")" \
   "$RESOURCE_WRAPPER" \
   /usr/local/lib/fw/claude/<pinned version>/claude -p \
     --output-format stream-json --verbose \
@@ -157,6 +158,7 @@ env -i \
 
 - The working directory (cwd) is the task clone.
 - The token is read only inside the launcher. The `credentials` setting hides it from commands in the sandbox (section 5.3).
+- `FW_TASK_TOKEN` is the task token that the Hook entry point (DS-03) and the Memory MCP (DS-15) use to authenticate to `agent.sock`. The core writes it to `$TASK_RUN/token` (0640, Leader:`fw-sock`) and revokes it when the task ends (DS-10 section 5.8). The `credentials` setting hides it from commands in the sandbox.
 - `CLAUDE_CONFIG_DIR` is new for each task. Settings, logs, and approvals of the previous task do not carry over. Cost: every task starts in first-run state. Whether a first-run prompt blocks non-interactive `-p` needs checking (W0-2).
 - Claude Code is installed in per-version folders with updates blocked (§16.4). Only allowlisted versions run.
 - `--bare`, `--dangerously-*`, and the `auto` and `bypassPermissions` modes are not used.
@@ -187,16 +189,20 @@ Settings go as inline JSON, not a file. A settings file was re-read during the s
     "filesystem": { "denyRead": ["~/", "/mnt"], "allowRead": ["."] },
     "network": { "allowedDomains": ["<profile allowlist>"] },
     "credentials": {
-      "files": ["~/.config/fw/oauth-token"],
-      "envVars": ["CLAUDE_CODE_OAUTH_TOKEN"]
+      "files": ["~/.config/fw/oauth-token", "~/.config/fw/codex/auth.json",
+                "~/.config/fw/gemini/**", "$TASK_RUN/token"],
+      "envVars": ["CLAUDE_CODE_OAUTH_TOKEN", "FW_TASK_TOKEN"]
     }
   },
   "hooks": { "<set in DS-03>": [] },
-  "disableAllHooks": false
+  "disableAllHooks": false,
+  "statusLine": { "type": "command", "command": "/usr/local/lib/fw/fw-usage-tap" }
 }
 ```
 
 - `fw-core` builds the real values from `policies/base.yaml` and the task's MCP profile (§6.7.3). The JSON above shows the structure.
+- `statusLine` is for usage observation (DS-16 section 5.1 A). `fw-usage-tap` takes only the two `rate_limits` values from the JSON it receives and writes them to `$FW_RUN/usage/<session ID>.json`. It is an inline setting, so the session cannot turn it off.
+- The Codex and Gemini auth files in `credentials.files` are used only by the review wrappers (DS-13). Implementation sessions are blocked twice: the Read deny rule (`~/.config/fw/**`) and the sandbox hiding.
 - `Bash` in `allow` means sandboxed execution. `allowUnsandboxedCommands: false` blocks execution outside the sandbox.
 - WebFetch runs outside the sandbox. Only domains the profile allows are opened with `WebFetch(domain:…)` allow rules. The default allows none.
 - **Needs checking (W0-2):** Confirm the key names under `filesystem` and `credentials` and the path notation (`~` expansion) against the pinned version's documentation and real runs. The plan cited `credentials.files`, `credentials.envVars`, `denyRead`, `allowRead`, `allowedDomains`, `failIfUnavailable`, and `allowUnsandboxedCommands`.

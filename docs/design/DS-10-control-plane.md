@@ -17,7 +17,7 @@
 제어 평면은 리더 사용자로 도는 단일 프로세스 `fw-core`다. 작업 상태, 이벤트, 외부 작업 대기열(outbox), 임대, 승인 요청의 정본은 SQLite `state.db` 하나다. 쓰기 프로세스는 `fw-core` 하나뿐이다(D-01).
 
 1. 모든 상태 전이는 한 트랜잭션에서 세 가지를 한다: 조건부 `UPDATE`, 이벤트 추가, 필요하면 outbox 추가(§8.3 규칙 7).
-2. 허용 전이 30개는 `task_transition` 표와 트리거가 강제한다. 트리거는 코드 실수를 막는 장치이며 공격 경계가 아니다(§8.3 규칙 8).
+2. 허용 전이 31개는 `task_transition` 표와 트리거가 강제한다. 트리거는 코드 실수를 막는 장치이며 공격 경계가 아니다(§8.3 규칙 8).
 3. 외부와의 통로는 소켓 3개다: `control.sock`(리더 CLI·Console), `agent.sock`(Hook·Memory MCP, 작업별), `proxy.sock`(완전 격리 모드용, Phase 1에서는 만들지 않음).
 4. HITL Gateway는 `fw-core` 안의 모듈이다. 승인 제안을 검사하고, 승인 파일을 쓰고, 피로 제한을 센다.
 
@@ -219,7 +219,7 @@ ON CONFLICT(resource) DO UPDATE SET task_id = excluded.task_id, fence = excluded
 4. 페이로드를 정규화해 `payload_hash`를 계산하고, 128비트 nonce를 만들고, `approval` 행(`pending`)을 넣는다.
 5. `$FW_RUN/approvals/<id>/payload.json`을 쓴다(DS-04 본문 4.1절). 화면 자료(대상, 차이 요약, 비용, 되돌리는 방법)는 Gateway가 만든다. 에이전트 설명은 별도 필드다.
 6. outbox에 `notify.discord`(승인 ID와 링크만)를 넣는다.
-7. 승인 페이지가 `assertion.json` 또는 `denial.json`을 쓰면, 파일 감시로 읽어 `approval`의 표시 상태를 `approved`·`denied`로 맞춘다. 효력 판정은 Executor가 한다(DS-14).
+7. 승인 페이지가 `assertion.json` 또는 `denial.json`을 쓰면, 파일 감시(inotify, 보조로 30초 폴링)로 읽어 `approval`의 표시 상태를 `approved`·`denied`로 맞춘다. `approved`면 곧바로 `executor.sock`에 `approval.consume`(승인 ID)을 보낸다. 효력 판정과 소비는 Executor가 한다(DS-14 본문 5.8절). 코어가 꺼져 있던 동안 쓰인 서명은 Executor가 시작 검사에서 소비한다(X-10). 소비 결과가 오면 작업과 계획의 전이를 한다(L2는 해당 동작, `plan.approve`는 `draft → approved`).
 8. 만료가 지나면 `expired`로 바꾸고 작업을 `blocked(resume_state=awaiting_approval)`로 보낸다(§9.5.2 규칙 4).
 
 ## 6. 데이터 모델
@@ -228,7 +228,7 @@ ON CONFLICT(resource) DO UPDATE SET task_id = excluded.task_id, fence = excluded
 
 | 표 | 필드 | 설명 |
 |---|---|---|
-| `task_transition` | `from_state`, `to_state` 기본 키 | 30개 허용 전이 중 `blocked` 재개를 뺀 26개 행 |
+| `task_transition` | `from_state`, `to_state` 기본 키 | 31개 허용 전이 중 `blocked` 재개를 뺀 27개 행 |
 | `idempotency` | `key`(기본 키), `request_sha256`, `response_json`, `created_at` | 30일 보존 뒤 삭제 |
 | `task` | `run_id`, `pid`, `pid_started_at` 추가 | 복구 때 PID 재사용 판별 |
 | `schema_migrations` | `version`, `applied_at`, `sha256` | 마이그레이션 기록 |
@@ -287,7 +287,7 @@ export type Response = { id: string; ok: true; value: unknown } | { id: string; 
 
 | ID | 입력 | 기대 결과 |
 |---|---|---|
-| O-01 | 110개 상태 쌍 전부 전이 시도 | 허용 30개만 성공, 나머지 `FW-E-TRANSITION` |
+| O-01 | 110개 상태 쌍 전부 전이 시도 | 허용 31개만 성공, 나머지 `FW-E-TRANSITION` |
 | O-02 | 각 전이 직전·직후에 프로세스 SIGKILL | 재시작 뒤 상태와 이벤트가 일치 |
 | O-03 | 같은 outbox 행을 두 작업자가 처리 | PR 1개(받는 쪽 멱등 키) |
 | O-04 | 만료 뒤 새 임대 획득, 이전 펜싱 토큰으로 쓰기 | 거부 |

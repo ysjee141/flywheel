@@ -6,7 +6,7 @@
 | Input | Plan §7.1, §10.5, §11.4, §11.5, §13.3, §19, Appendix D (preamble, D.1, D.6, D.8), E.6 |
 | Related decisions | Q-08 (LOC counting), D-04 |
 | Work | W0-12 (LOC checker), W0-13 (document and Mermaid checkers, STE-KO rules), W0-14 (manifest and Workflow schemas), W0-15 (default behavior rules, Skill eval baseline) |
-| Tests | KPI-06, PL-03, PL-10 (schema part) |
+| Tests | KPI-06, PL-03, PL-10 (schema part), X-11 (step order part) |
 | Prerequisites | None |
 | Followed by | DS-02, DS-03 (H-04 calls the checkers as functions), DS-10, DS-17, DS-21 |
 
@@ -114,6 +114,7 @@ flowchart LR
 | `DOC-TERM` | Substitute terms not in the glossary (e.g. "founder" instead of "Leader") | Same |
 | `DOC-NOUNCHAIN` | Three or more nouns in a row | Same. Warning only for the first 4 weeks (§19.4 rule 5) |
 | `DOC-INJECT` | `AGENTS.md` over 200 lines, Memory index over 100 lines | Injected layer (§10.5, PL-03) |
+| `DOC-TEMPLATE` | PRD, ADR, Spec, and decision records have the section titles of the §19.2 templates (the Korean title or the original title in parentheses) and Flywheel's required items. No guide text from the base template remains. Called as `fw lint docs --template <prd·adr·spec>` | `docs/prd/`, `docs/adr/`, `docs/specs/`, `docs/decisions/` |
 
 - Sentence splitting: after a period, question mark, or exclamation mark followed by a space or line end. Table cells, code blocks, inline code, and link URLs are not checked.
 - A word (eojeol) is a space-separated unit. Instructions are numbered list items ending in "~한다/~하라". This distinction is a simple rule, so false positives are handled by the waiver file.
@@ -143,7 +144,7 @@ flowchart LR
 - Every schema is JSON Schema 2020-12 with `"additionalProperties": false` and `schema: 1` required (Appendix D preamble).
 - Each schema has `examples/valid/*.json` and `examples/invalid/*.json`. Invalid examples name the expected error path in the file name (e.g. `missing-owns.json`).
 - The validator is `ajv` 8 (2020 mode, `strict: true`). YAML files are read with the `yaml` package, with anchors, aliases, and custom tags forbidden to avoid undefined behavior.
-- Rules a schema cannot express are code checks. Examples: `on_fail` targets of a Workflow exist; `role` is a role of the same module, a role of another module listed in `depends_on`, or `platform.reviewer`; making and reviewing roles do not overlap (Appendix D.8 rules 1–4, §6.8.3). These checks live in `packages/schemas/src/semantic/*.ts`.
+- Rules a schema cannot express are code checks. Examples: `on_fail` targets of a Workflow exist; `role` is a role of the same module, a role of another module listed in `depends_on`, or `platform.reviewer`; making and reviewing roles do not overlap; step kinds (`kind`) and step order rules are kept (Appendix D.8 rules 1–6, §6.8.3). These checks live in `packages/schemas/src/semantic/*.ts`.
 
 ### 5.6 `docs/ste-ko.md` and the `AGENTS.md` Draft (W0-13, W0-15)
 

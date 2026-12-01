@@ -155,7 +155,7 @@ export type StdEvent =
 
 적용:
 
-1. 리더 쪽 기본 저장소에서 `git worktree add --detach $FW_DATA/worktrees/<id> <base_sha>`. worktree는 제어 평면의 패치 적용에만 쓴다(D-13).
+1. 코어 전용 저장소 `$FW_DATA/repos/<repo>.git`에서 `git worktree add --detach $FW_DATA/worktrees/<id> <base_sha>`. worktree는 제어 평면의 패치 적용에만 쓴다(D-13). 코어 전용 저장소는 bare 저장소이고 Hook이 없으며, 리더가 IDE로 쓰는 checkout과 따로 둔다. 원격에서 `fetch`만 하고, 리더의 작업 브랜치와 설정이 섞이지 않는다. 설치 때 만든다(DS-23).
 2. `git -c core.hooksPath=/dev/null -c core.fsmonitor=false apply --index --whitespace=nowarn out/patch.diff`. 적용 실패는 `FW-E-STALE-BASE`로 보고 기준 갱신 뒤 1회 재시도(§8.6).
 3. 커밋: 작성자 `fw-agent <task:<id>>`, 메시지 첫 줄은 작업 제목, 본문에 작업 ID와 패치 해시. 브랜치 `fw/<id>`.
 4. 커밋의 트리 해시를 작업에 기록한다. 이후 검증과 리뷰는 이 트리 해시에 묶인다.

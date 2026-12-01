@@ -106,6 +106,7 @@ bwrap --unshare-all --die-with-parent --new-session --clearenv \
 ```
 
 - 보이는 것: 입력 폴더, `/usr`, 인증서, DNS 파일, Codex 실행 파일, 인증 파일(읽기 전용)뿐이다. `/home`, `/tmp`, `CODEX_HOME`은 빈 tmpfs다. 결과는 빈 `/out`에 쓴다(§9.6.2 규칙 4).
+- 인증 파일 위치: Codex는 `CODEX_AUTH=$FW_AGENT_HOME/.config/fw/codex/auth.json`, Gemini는 `$FW_AGENT_HOME/.config/fw/gemini/`다. Codex 기본 위치(`~/.codex/`)는 쓰지 않는다. 두 곳 모두 구현 세션의 Read 거부 경로(`~/.config/fw/**`)이고 샌드박스 `credentials.files`에도 있다(DS-01 본문 5.3절). 래퍼만 이 파일을 읽기 전용으로 bind한다.
 - 네트워크는 Codex가 OpenAI에 접속하려면 필요하다(`--share-net`). 입력 폴더 밖 파일이 보이지 않으므로 보낼 수 있는 것은 입력 폴더 내용뿐이다. 이 내용은 원래 리뷰를 위해 보내는 것이다.
 - macOS에서는 같은 규칙의 Seatbelt 프로파일을 쓴다(DS-01 본문 5.6절 백엔드). npm으로 설치한 Codex는 지원하지 않는다(§9.6.2 규칙 4).
 - OpenAI 설정: ChatGPT의 "모두를 위한 모델 개선"과 Codex의 "환경 포함"을 각각 끈다(§9.6.2 규칙 14). W0-11에서 확인한다.

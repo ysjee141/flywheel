@@ -126,7 +126,7 @@ policy     → (없음. Node 내장 모듈만)
 
 | ID | 이벤트 | 동작 | 결정 |
 |---|---|---|---|
-| H-01 | SessionStart | 작업 토큰을 `agent.sock`에 보내 확인한다. 볼트 버전, 정책 해시를 비교한다. 결과를 `$TASK_DIR/hook-state/init.json`에 쓴다. 맥락 주입은 `AGENTS.md`가 이미 하므로 짧은 작업 요약만 더한다 | 막지 못한다(HC-02). 실패는 `init.json`의 `ok: false`로 남긴다 |
+| H-01 | SessionStart | 작업 토큰(환경 변수 `FW_TASK_TOKEN`, DS-01 본문 5.2절)을 `agent.sock`에 보내 확인한다. 볼트 버전, 정책 해시를 비교한다. 결과를 `$TASK_DIR/hook-state/init.json`에 쓴다. 맥락 주입은 `AGENTS.md`가 이미 하므로 짧은 작업 요약만 더한다 | 막지 못한다(HC-02). 실패는 `init.json`의 `ok: false`로 남긴다 |
 | H-02 | PreToolUse | `init.json`이 `ok`가 아니면 거부한다. 도구 허용 목록, 경로 정책, 도메인 정책을 판정한다. 도구 호출 ID를 `hook.event`로 먼저 보낸다(생존 확인) | 거부면 exit 2 |
 | H-03 | PreToolUse(Bash) | 명령 분류기(본문 5.5절)로 금지 명령과 승인 필요 명령을 찾는다. 오래 걸리는 명령(`npm install`, 전체 시험)은 허용하되 안내 문구를 붙인다 | 거부면 exit 2. 승인 필요면 거부하면서 `approval.propose`를 보낸다(§9.5.5 규칙 7) |
 | H-04 | PostToolUse(편집) | 바뀐 파일의 포맷, 비밀 형식, LOC를 검사한다(DS-05의 검사기를 함수로 부른다) | 경고. `dirty_check`를 기록한다 |

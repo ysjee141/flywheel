@@ -154,6 +154,8 @@ The plan says the Executor reads public keys from a file it owns (§9.5.1 rule 7
 
 `verifyAssertion` follows the order in §9.5.1 and stops at the first failure.
 
+Expiry is checked only at first consumption. An already consumed `plan.approve` or `design.approve` is not re-verified with `verifyAssertion` at merge time. The Executor checks its own consumption ledger (DS-14 section 5.3, §8.10 rule 13). So a plan of one or two weeks is not caught by the 72-hour expiry.
+
 | Order | Check | Failure code |
 |---|---|---|
 | 1 | The credential ID is on the list and not revoked | `APV_CREDENTIAL` |

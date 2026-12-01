@@ -126,7 +126,7 @@ Every event goes through the same steps. One function per step to fit the 25 LOC
 
 | ID | Event | Action | Decision |
 |---|---|---|---|
-| H-01 | SessionStart | Send the task token to `agent.sock` to check it. Compare the vault version and policy hash. Write the result to `$TASK_DIR/hook-state/init.json`. `AGENTS.md` already injects context, so add only a short task summary | Cannot block (HC-02). Failure is left as `ok: false` in `init.json` |
+| H-01 | SessionStart | Send the task token (environment variable `FW_TASK_TOKEN`, DS-01 section 5.2) to `agent.sock` to check it. Compare the vault version and policy hash. Write the result to `$TASK_DIR/hook-state/init.json`. `AGENTS.md` already injects context, so add only a short task summary | Cannot block (HC-02). Failure is left as `ok: false` in `init.json` |
 | H-02 | PreToolUse | Deny if `init.json` is not `ok`. Judge the tool allowlist, path policy, and domain policy. Send the tool call ID first with `hook.event` (liveness check) | Exit 2 on denial |
 | H-03 | PreToolUse (Bash) | Find banned and approval-needed commands with the command classifier (section 5.5). Allow long-running commands (`npm install`, full test runs) with a guidance note | Exit 2 on denial. For approval-needed commands, deny and send `approval.propose` (§9.5.5 rule 7) |
 | H-04 | PostToolUse (edit) | Check format, secret patterns, and LOC of changed files (calls DS-05 checkers as functions) | Warn. Record `dirty_check` |

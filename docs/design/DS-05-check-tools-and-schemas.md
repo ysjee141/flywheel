@@ -6,7 +6,7 @@
 | 입력 | 계획서 §7.1, §10.5, §11.4, §11.5, §13.3, §19, 부록 D(머리말, D.1, D.6, D.8), E.6 |
 | 관련 결정 | Q-08(LOC 계산), D-04 |
 | 작업 | W0-12(LOC 검사기), W0-13(문서·Mermaid 검사기, STE-KO 규칙), W0-14(매니페스트·Workflow 스키마), W0-15(기본 행동 규칙, Skill 평가 기준선) |
-| 시험 | KPI-06, PL-03, PL-10(스키마 부분) |
+| 시험 | KPI-06, PL-03, PL-10(스키마 부분), X-11(단계 순서 부분) |
 | 선행 문서 | 없음 |
 | 후속 문서 | DS-02, DS-03(H-04가 검사기를 함수로 부름), DS-10, DS-17, DS-21 |
 
@@ -114,6 +114,7 @@ flowchart LR
 | `DOC-TERM` | 용어집에 없는 대체 용어(예: "창업자" 대신 "리더") | 같음 |
 | `DOC-NOUNCHAIN` | 명사 3개 이상 연속 | 같음. 처음 4주는 경고만(§19.4 규칙 5) |
 | `DOC-INJECT` | `AGENTS.md` 200줄, Memory 인덱스 100줄 초과 | 주입 계층(§10.5, PL-03) |
+| `DOC-TEMPLATE` | PRD, ADR, Spec, 결정 기록이 §19.2 양식의 절 제목(한국어 제목 또는 괄호 안 원 제목)과 Flywheel 필수 항목을 가진다. 바탕 양식의 안내 문구가 남지 않았다. `fw lint docs --template <prd·adr·spec>`로 부른다 | `docs/prd/`, `docs/adr/`, `docs/specs/`, `docs/decisions/` |
 
 - 문장 분리: 마침표·물음표·느낌표 뒤 공백 또는 줄 끝. 표 셀, 코드 블록, 인용 코드, 링크 주소는 검사하지 않는다.
 - 어절은 공백으로 나눈 단위다. 지시문은 "~한다/~하라"로 끝나는 번호 목록 항목이다. 이 구분은 단순 규칙이므로 오탐을 면제 파일로 처리한다.
@@ -143,7 +144,7 @@ flowchart LR
 - 모든 스키마는 JSON Schema 2020-12, `"additionalProperties": false`, `schema: 1` 필수다(부록 D 머리말).
 - 스키마마다 `examples/valid/*.json`, `examples/invalid/*.json`을 둔다. 무효 예제는 파일 이름에 기대 오류 경로를 쓴다(예: `missing-owns.json`).
 - 검증기는 `ajv` 8(2020 모드, `strict: true`)이다. YAML 파일은 `yaml` 패키지로 읽되, 앵커·별칭·사용자 태그를 금지한다. 정의되지 않은 동작을 막기 위해서다.
-- 스키마로 표현할 수 없는 규칙은 코드 검사로 둔다. 예: Workflow `on_fail`의 대상 단계가 존재할 것, `role`이 같은 모듈의 역할, `depends_on`에 있는 다른 모듈의 역할, `platform.reviewer` 중 하나일 것, 만든 역할과 검토 역할이 겹치지 않을 것(부록 D.8 규칙 1~4, §6.8.3). 이 검사는 `packages/schemas/src/semantic/*.ts`에 둔다.
+- 스키마로 표현할 수 없는 규칙은 코드 검사로 둔다. 예: Workflow `on_fail`의 대상 단계가 존재할 것, `role`이 같은 모듈의 역할, `depends_on`에 있는 다른 모듈의 역할, `platform.reviewer` 중 하나일 것, 만든 역할과 검토 역할이 겹치지 않을 것, 단계 종류(`kind`)와 단계 순서 규칙을 지킬 것(부록 D.8 규칙 1~6, §6.8.3). 이 검사는 `packages/schemas/src/semantic/*.ts`에 둔다.
 
 ### 5.6 `docs/ste-ko.md`와 `AGENTS.md` 초안 (W0-13, W0-15)
 
