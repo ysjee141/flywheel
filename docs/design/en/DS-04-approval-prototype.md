@@ -109,6 +109,9 @@ sequenceDiagram
 ```
 
 - Batches are allowed only for L2 types (§9.5.3). The Gateway rejects `params.batch` on L3 types.
+- Each batch item has `target` and `artifact_sha256` (Appendix D.3 `params.batch[]`). When a PRD batch is approved, the artifact merge gate checks each item's hash (DS-14 section 5.3).
+- `assertion.json` and `denial.json` also record `viewed_at` (when the page was first opened) and `decided_at`. They feed the KPI-07 approximation (DS-24 section 5.6, D-28). They are not used for signature verification.
+- `$FW_RUN` is a tmpfs that empties on reboot. A signed but unconsumed approval is lost after a reboot. If it has not expired, the Gateway creates the approval request again with the same payload and a new nonce, and the Leader signs again.
 - The canonicalization code is written in-house. External packages do not guarantee our restrictions (duplicate key rejection, decimal rejection). Test vectors use the RFC 8785 appendix examples plus violation examples.
 
 ### 5.2 Challenge

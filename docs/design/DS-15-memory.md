@@ -147,11 +147,12 @@ CREATE VIRTUAL TABLE memory_fts USING fts5(title, body, quote, content='', token
 | 필드 | 설명 |
 |---|---|
 | `task_id`, `goal`, `acceptance` | 원 작업 |
+| `from_step`, `to_task`, `to_step` | 넘기는 단계와 받는 작업·단계. 같은 작업 안(구현 → 수용 시험)이면 `to_task`가 `task_id`와 같고, 작업 사이(설계 산출물 → 기능 작업)면 다르다 |
 | `base_sha`, `patch_sha256` | 받는 쪽이 확인한다. 다르면 종료 코드 4 |
 | `done[]`, `remaining[]`, `failed_attempts[]` | 각 1~10개, 항목 300자 이하 |
 | `verify_commands[]`, `open_questions[]` | |
 
-- DS-11이 단계 사이(예: 설계 → 구현)에 만든다. 세션을 끝내고 인계 묶음으로 넘기는 것이 긴 세션 압축보다 싸고 정보 손실이 적다(§8.11.2 규칙 1).
+- DS-11이 단계 사이에 만든다. 한 작업 안의 단계 사이(구현 → 수용 시험)와 작업 사이(설계 산출물 → 기능 작업) 모두다. 세션을 끝내고 인계 묶음으로 넘기는 것이 긴 세션 압축보다 싸고 정보 손실이 적다(§8.11.2 규칙 1).
 - 묶음은 `memory`가 아니라 `handoff` 표에 둔다. 작업이 끝나면 90일 뒤 지운다.
 
 ### 5.8 볼트 (§10.7, §10.10 규칙 6~9)

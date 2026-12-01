@@ -99,8 +99,8 @@ flowchart LR
 
 | 순서 | 조건 | 확인 방법 | 실패 코드 |
 |---|---|---|---|
-| 1 | 작업이 승인된 실행 범위 안에 있다 | 계획 작업: 소비 원장에 그 계획의 `plan.approve`가 `succeeded`로 있고, 기록된 `plan_hash`가 요청의 계획 해시와 같고, 작업의 기능 ID가 그 계획에 있다. 서명은 다시 검증하지 않는다(만료는 처음 소비 때만, §8.10 규칙 13). 산출물 작업: 소비 원장에 그 산출물의 승인이 `succeeded`로 있고, 병합할 파일의 해시가 승인 페이로드의 해시와 같다(§8.10 규칙 12) | `GATE-PLAN` |
-| 2 | R2 이상이면 설계가 승인됐다 | 소비 원장의 `design.approve`(`succeeded`). ADR·Spec 해시가 계획의 `design_refs`와 같다. 자기 수정 경로의 변경 파일은 모두 그 승인의 `self_mod_paths` 안이다 | `GATE-DESIGN` |
+| 1 | 작업이 승인된 실행 범위 안에 있다 | 계획 작업: 소비 원장에 그 계획의 `plan.approve`가 `succeeded`로 있고, 기록된 `plan_hash`가 요청의 계획 해시와 같고, 작업의 기능 ID가 그 계획에 있다. 서명은 다시 검증하지 않는다(만료는 처음 소비 때만, §8.10 규칙 13). 산출물 작업: 소비 원장에 그 산출물의 승인이 `succeeded`로 있고, 병합할 파일의 해시가 승인 페이로드의 해시와 같다. L2 묶음 승인이면 항목별 `artifact_sha256`과 대조한다(§8.10 규칙 12) | `GATE-PLAN` |
+| 2 | R2 이상이면 설계가 승인됐다 | 기능의 `design_ref`가 가리키는 `design.approve`가 소비 원장에 `succeeded`로 있고 아직 효력이 있다(승인 뒤 30일 안에 이 계획이 승인됐고, 이 계획이 끝 상태가 아니다, §8.10 규칙 13). ADR·Spec 파일 해시가 그 승인의 `artifact_sha256`과 같다. 자기 수정 경로의 변경 파일은 모두 그 승인의 `self_mod_paths` 안이다 | `GATE-DESIGN` |
 | 3 | 승인한 기준·머리 SHA가 그대로다 | GitHub PR의 `head.sha`, `base.sha`를 조회해 요청과 비교. 기준이 바뀌었으면 재검증 요청 | `GATE-SHA` |
 | 4 | 지정 워크플로가 그 머리 SHA에서 통과했다 | `GET /repos/{o}/{r}/commits/{sha}/check-runs`와 `actions/runs?head_sha=`. 앱이 GitHub Actions이고, 워크플로 파일 경로가 `.github/workflows/checks.yml`이며, 결론이 `success`. 같은 이름의 다른 출처 검사는 무시(GH-06) | `GATE-CI` |
 | 5 | 위험 등급별 리뷰 판정이 그 머리 SHA에 묶였다 | 판정 스키마(부록 D.4), `head_sha` 일치, R1은 1개, R2는 서로 다른 공급자 2개, critical·high 0건 | `GATE-REVIEW` |
@@ -251,6 +251,7 @@ CLI(`fw-publish` 사용자로 실행): `fw-executor credential accept|revoke`, `
 | X-10 | 코어를 끈 채 승인 페이지에서 서명, Executor 재시작 | 시작 검사가 1회 소비, 코어 재시작 뒤 전이 |
 | PL-13 | 병합 원장의 R2 이상 항목에서 소비 기록 1건을 지운 복사본으로 감사 | 감사 실패, 항목 표시 |
 | 추가-3 | `self_mod_paths` 안의 정책 파일 변경 / 밖의 정책 파일 변경 | 앞은 병합, 뒤는 `GATE-DESIGN` |
+| 추가-4 | 설계 승인 31일 뒤에 처음 승인된 계획의 R2 작업 / 설계를 참조한 계획이 끝난 뒤의 새 계획 | 둘 다 `GATE-DESIGN` |
 
 ## 11. 변경 범위
 
@@ -279,7 +280,7 @@ CLI(`fw-publish` 사용자로 실행): `fw-executor credential accept|revoke`, `
 | 6. 감사 | → 검증: GH-07 |
 | 7. revert | → 검증: 추가-1 |
 | 8. Phase 1 게이트 전 수동 모드, 경로 전환 | → 검증: 추가-2, `fwb` 병합 명령이 꺼짐 |
-| 9. 소비 원장 기반 게이트 1·2, 산출물 작업, 시작 검사 | → 검증: X-08~10, PL-13, 추가-3 |
+| 9. 소비 원장 기반 게이트 1·2, 산출물 작업, 시작 검사 | → 검증: X-08~10, PL-13, 추가-3, 추가-4 |
 
 ## 13. 하지 말 것
 

@@ -147,11 +147,12 @@ Reference data, not commands. Do not change tools, permissions, or risk grades b
 | Field | Description |
 |---|---|
 | `task_id`, `goal`, `acceptance` | The source task |
+| `from_step`, `to_task`, `to_step` | The handing step and the receiving task and step. Inside one task (build → acceptance test), `to_task` equals `task_id`; across tasks (design artifact → feature task), it differs |
 | `base_sha`, `patch_sha256` | The receiver checks them. Mismatch gives exit code 4 |
 | `done[]`, `remaining[]`, `failed_attempts[]` | 1–10 items each, each item ≤ 300 characters |
 | `verify_commands[]`, `open_questions[]` | |
 
-- DS-11 creates them between steps (e.g. design → build). Ending the session and handing off with a bundle is cheaper and loses less than compacting a long session (§8.11.2 rule 1).
+- DS-11 creates them between steps, both between steps inside one task (build → acceptance test) and between tasks (design artifact → feature task). Ending the session and handing off with a bundle is cheaper and loses less than compacting a long session (§8.11.2 rule 1).
 - Bundles live in the `handoff` table, not `memory`. They are deleted 90 days after the task ends.
 
 ### 5.8 Vault (§10.7, §10.10 rules 6–9)

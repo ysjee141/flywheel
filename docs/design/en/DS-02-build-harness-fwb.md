@@ -4,7 +4,7 @@
 |---|---|
 | Status | Draft |
 | Input | Plan §9.4, §9.6, §9.7, §11.6, §19.2, Appendix D.1, D.4, E.5 (BH) |
-| Related decisions | D-11, D-13 |
+| Related decisions | D-11, D-13, D-25 |
 | Work | W0-6 (minimal version, before W0-1), W0-7 (review input, Codex link, safety checks, task management), W0-8 (feedback ledger format) |
 | Tests | BH-01–17 |
 | Prerequisites | DS-01. Path judgment reuses DS-03 section 5.5.1 |
@@ -209,6 +209,8 @@ In Phase 1, the patch import (DS-12, §5.5.3) replaces this procedure.
 6. After merging, confirm the remote `main` tree equals the re-verified tree.
 7. Write the confirmer, time, content hash, re-verification result hash, PR number, and merge SHA to `confirm-merge.json` and append to the chain.
 
+- **Merge path switch:** when the Executor is complete and the merge path changes (① → ② in DS-14 section 5.4), set `merge_enabled` in `config/fwb.yaml` to `false`. After that, `fwb confirm merge` is refused. Record the switch time in the work log and the merge ledger.
+
 ### 5.9 Experiment Mode
 
 - Created with `fwb new --experiment`. Stages are hypothesis → test → Leader verdict → retro (§11.6 rule 3).
@@ -227,6 +229,18 @@ One line per item in `work/feedback.jsonl`. Fields are the same as §9.7.2. In P
 ```
 
 - `fwb retro` reads the "improvement candidates" list in `retro.md` and creates ledger candidates. For the same cause, it raises `repeat` instead of creating a new item (§9.7.3 rule 1).
+
+### 5.11 Templates for Stage Outputs (D-25)
+
+`analysis.md` and `design.md` use a reduced form of the Technical Spec template (§19.2). They use the same section names as Phase 1 artifact tasks, so the templates do not change when moving to Phase 1.
+
+| File | Sections |
+|---|---|
+| `analysis.md` | Introduction (problem, goals, assumptions), existing solution, unknowns, references |
+| `design.md` | Proposed solution and alternatives, architecture, test plan (test cases, verification per step), work (change scope, self-modification change list), rollback, what not to do |
+
+- The `fwb` design stage check confirms these section titles. If any are missing, the task does not move to the next stage.
+- R0 tasks skip design, so they have no `design.md` (§11.6 rule 1).
 
 ## 6. Data Model
 

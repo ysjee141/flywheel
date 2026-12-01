@@ -49,6 +49,11 @@
 | DS-24 | [알림과 지표](DS-24-alerts-and-metrics.md) | 초안 | DS-10, DS-16 |
 | DS-25 | [Phase 1 통합 시나리오](DS-25-phase1-integration-scenario.md) | 초안 | DS-10~24 |
 
+## Phase 0 확정과 양식 파일
+
+- Phase 0 문서(DS-01~06)는 [확인 목록](phase0-review-checklist.md)으로 리더가 확정한다(계획서 부록 B).
+- PRD, ADR, Spec, 결정 기록의 양식 초안은 [`templates/docs/`](../../templates/docs/)에 있다(계획서 §19.2).
+
 ## 양식 대응
 
 설계 문서의 절은 Technical Spec 양식(계획서 §19.2, 부록 C)의 절에 다음과 같이 대응한다.

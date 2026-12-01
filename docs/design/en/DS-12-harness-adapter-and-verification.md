@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Status | Draft |
-| Input | Plan §5.4.4 (liveness check), §5.5.1, §5.5.3, §5.7, §8.8, §8.11.4, §9.6.1, §17.3, Appendix E.3, E.4 |
+| Input | Plan §8.3 rules 14 and 15, §5.4.4 (liveness check), §5.5.1, §5.5.3, §5.7, §8.8, §8.11.4, §9.6.1, §17.3, Appendix E.3, E.4 |
 | Related decisions | D-02, D-06, D-13 |
 | Work | W1-3, PR 09 (Claude adapter), PR 14 (patch import, clean verification) |
 | Tests | S-03, S-05, S-08, V-01–04, P-09 (stream side), NFR-08 (liveness check latency) |
@@ -14,7 +14,7 @@
 
 ## 1. Conclusion
 
-One task finishes in four separate runs. All run as `fw-agent`, and `fw-core` reads only their result files.
+One role step (`make`) finishes in runs 1–3 below, and one check step (`check`) in run 4. A task repeats these as many times as its Workflow has steps (section 5.9). All run as `fw-agent`, and `fw-core` reads only their result files.
 
 | Order | Run | Network | Result |
 |---|---|---|---|
@@ -155,7 +155,7 @@ Only objects are moved to a new repository, so none of the task clone's settings
 
 Apply:
 
-1. In the core-only repository `$FW_DATA/repos/<repo>.git`: `git worktree add --detach $FW_DATA/worktrees/<id> <base_sha>`. Worktrees are used only for control-plane patch application (D-13). The core-only repository is a bare repository with no Hooks, kept apart from the checkout the Leader uses in the IDE. It only `fetch`es from the remote, so the Leader's working branches and settings never mix in. It is created at install (DS-23).
+1. In the core-only repository `$FW_DATA/repos/<repo>.git`: `git worktree add --detach $FW_DATA/worktrees/<id> <base_sha>`. Worktrees are used only for control-plane patch application (D-13). The core-only repository is a bare repository with no Hooks, kept apart from the checkout the Leader uses in the IDE. It only `fetch`es from the remote, so the Leader's working branches and settings never mix in. It is created at install (DS-23). From the second role step on, use the head commit of `fw/<id>` instead of `<base_sha>` (section 5.9).
 2. `git -c core.hooksPath=/dev/null -c core.fsmonitor=false apply --index --whitespace=nowarn out/patch.diff`. An apply failure is reported as `FW-E-STALE-BASE` and retried once after updating the base (§8.6).
 3. Commit: author `fw-agent <task:<id>>`, first message line is the task title, body has the task ID and patch hash. Branch `fw/<id>`.
 4. Record the commit's tree hash on the task. Later verification and review are bound to this tree hash.
@@ -183,6 +183,22 @@ Apply:
 | Verify directly in the task clone | Uncommitted files, settings, and caches mix in |
 | Trust only CI | CI is checked separately at the merge gate (DS-14). Local verification filters failures before review and cuts review cost (§8.3 rule 4) |
 
+### 5.9 Steps and Runs (§8.3 rules 14 and 15)
+
+| Step kind | Runs | Result |
+|---|---|---|
+| `make` | Session → export → dependency fetch | One commit on `fw/<id>` |
+| `check` | Verification | `verify.json` |
+| `review` | Review launcher mode (DS-13) | Verdict |
+| `gate` | None (handled by the core and the Executor) | Approval consumption, merge |
+
+1. Each role step opens a new session. The previous step's conversation is not passed on (§9.4 rule 4). Only the handoff bundle (DS-15) and the context pack (DS-11) are passed.
+2. Each role step makes a new task clone. The first step clones from `base_sha`; later steps clone from the `fw/<id>` head committed by the core. After committing, the core updates `fw/<id>` in the mirror (`$FW_MIRROR`).
+3. The exported patch is applied on top of the previous step's commit, one commit per step. The commit body records the step ID and the step record number (`task_step.seq`).
+4. A check step verifies the current head tree of `fw/<id>`. Review and merge are bound to the last head SHA.
+5. `run` rows have `step_seq`. One step groups several runs (session, export, fetch).
+6. Merges are squash, so the per-step commits enter `main` as one (DS-14 section 5.4).
+
 ## 6. Data Model
 
 | File or field | Content |
@@ -192,7 +208,7 @@ Apply:
 | `out/store/` | Downloaded packages |
 | `out/evidence/verify.json`, `verify-summary.txt` | Section 5.8 |
 | `task.tree_hash`, `task.patch_sha256`, `task.flags_json` (`tests_weakened` etc.) | Added to DS-10's `task` table |
-| `run` table | `run_id`, `task_id`, `kind` (session·export·fetch·verify·review), `started_at`, `ended_at`, `exit`, `reason` |
+| `run` table | `run_id`, `task_id`, `step_seq`, `kind` (session·export·fetch·verify·review), `started_at`, `ended_at`, `exit`, `reason` |
 
 ## 7. Interface Signatures
 

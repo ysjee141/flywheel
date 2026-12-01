@@ -76,6 +76,7 @@ modules/
 | 재무 (`company.finance`) | 없음(코드 집계) | `usage-report`(`run: script`) | - | `docs/finance/usage/**` | 없음 |
 
 - 역할 명세의 공통 값: `limits.turns: 60`, `limits.wall_minutes: 45`(§6.7.1). `escalate_when`: 요구 충돌, 새 유료 의존성, 범위 밖 파일, 같은 실패 2회.
+- PM 모듈 매니페스트는 `project.planning`, `project.architecture`를 `depends_on`에 두고 `roles_external`에 `project.planning/planner`, `project.architecture/architect`를 적는다. 계획 리뷰 단계가 두 역할을 부르기 때문이다(부록 D.8 규칙 3, DS-11 본문 5.10절).
 - 금지 사항(§6.7.2): PM·기획은 코드 작성과 위험 낮추기 금지, 서버·프론트엔드는 CI·정책 변경 금지, QA는 제품 코드 수정 금지, 보안은 코드 수정 금지. 금지는 역할 명세의 `tools`·`write_paths`로 강제한다(DS-03 정책, DS-17 묶음).
 
 ### 5.2 `feature` Workflow (서버·프론트엔드 공통)
@@ -166,7 +167,7 @@ eval 형식과 실행은 DS-17 본문 5.5절이다.
 
 | Skill | 역할 | 단계 | 지시 방식 | 효과 측정 |
 |---|---|---|---|---|
-| humanizer | `planner`, `architect`, `pm` | PRD·ADR·Spec·결정 기록의 "문장 다듬기" `make` 단계 | 초안을 고치는 별도 단계다. 뜻, 수치, ID, 링크를 바꾸지 않는다. 고친 뒤 양식·문서 검사를 다시 돈다 | 이해 난이도 지표(§19.4)와 리더 수정량(DS-22) |
+| humanizer | `planner`, `architect`, `pm` | PRD·ADR·Spec·결정 기록의 "문장 다듬기" `make` 단계(모델 등급 `standard`) | 초안을 고치는 별도 단계다. 뜻, 수치, ID, 링크를 바꾸지 않는다. 고친 뒤 양식·문서 검사를 다시 돈다 | 이해 난이도 지표(§19.4)와 리더 수정량(DS-22) |
 | ponytail | `server.developer`, `frontend.developer`, `platform.reviewer`(보조) | `implement`, `review` | 구현 지시에 "필요한 만큼만" 사다리를 넣는다. 리뷰에는 "지울 수 있는 코드" 관점을 더한다. 시험 먼저(§11.4)와 검증·보안·접근성은 줄이지 않는다 | 변경 LOC, 수용 시험 통과율, 재작업 수 |
 | unslop | `frontend.developer`(Console 시범) | Console 화면 작업의 다듬기 `make` 단계 | 감사 목록과 방향을 먼저 쓰고, 패스 순서(간격 → 색 → 아이콘 → 문구 → 글꼴 → 레이아웃)대로 고친다. 이미지 생성과 외부 사이트 접근은 쓰지 않는다 | 상투 패턴 검사 위반 수(§12.6), 리더 판정 |
 

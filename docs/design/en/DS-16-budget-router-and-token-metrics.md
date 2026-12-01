@@ -6,7 +6,7 @@
 | Input | Plan §6.5 (Budget Router), §8.9, §8.11, §16.7, KPI-08, R-16, R-24, R-25, Q-18 |
 | Related decisions | D-06, Q-06, Q-18 |
 | Work | W1-6 (budget router), W1-18 (token measurement), PR 06, 29 |
-| Tests | PL-01, PL-02, PL-07. O-05 when API mode is adopted |
+| Tests | PL-01, PL-02, PL-07, HC-22. O-05 when API mode is adopted |
 | Prerequisites | DS-10. Usage events come from DS-12 |
 | Followed by | DS-11 (usage judgment in ticks), DS-22 (over-budget feedback), Phase 3 Dreaming (runs on leftover usage) |
 
@@ -61,7 +61,7 @@ flowchart LR
 | B. Stream events | If `stream-json` has limit-related events, DS-12 forwards them as `rate_limit` standard events | Needs checking (DS-12 OQ-01) |
 | C. Leader sessions | Optionally register `fw-usage-tap` in the Leader's interactive Claude Code settings too, to see the Leader's own usage | Optional |
 
-- **Needs checking (OQ-01):** whether the status line command is called in non-interactive `-p` runs. If not, B is the main path. If B also does not exist, C and a "no running session → keep the last value" rule carry it. In that case the 10-minute freshness rule may stop the loop often. Rules are adjusted after measurement.
+- **Needs checking (OQ-01, HC-22, W0-10):** whether the status line command is called in non-interactive `-p` runs. If not, B is the main path. If B also does not exist, C and a "no running session → keep the last value" rule carry it. In that case the 10-minute freshness rule may stop the loop often. Rules are adjusted after measurement.
 - `fw-usage-tap` is a single built file in the policy deployment (same location as DS-03). It does not use the network.
 
 ### 5.2 Effective Usage
@@ -108,7 +108,7 @@ reviewers:
 
 ### 5.5 Token Measurement (§8.11.6)
 
-- DS-12's `usage` standard events are accumulated in `token_usage` by task, run, and model. A task's total must equal the sum of its events (PL-07).
+- DS-12's `usage` standard events are accumulated in `token_usage` by task, run, and model. A task's total must equal the sum of its events (PL-07). Per-step totals are reported by grouping on `run.step_seq` (DS-12), to see which steps are expensive.
 - Default budgets per task type (tokens): `config/token-budgets.yaml`. The first values are proposals; after 4 weeks they become the median of the real distribution × 1.5.
 
 | Task type | Default budget (proposed) |
@@ -230,5 +230,5 @@ export function main(stdin: Readable, outDir: string): Promise<0>;              
 
 | ID | Question | How to check | Work |
 |---|---|---|---|
-| OQ-01 | Is the status line command called in `-p` runs? | Measure on the pinned version | W0-10 |
+| OQ-01 | Is the status line command called in `-p` runs? | Measure on the pinned version (HC-22) | W0-10 |
 | OQ-02 | Do the default budgets per task type fit reality? | 4-week distribution | After Phase 1 |

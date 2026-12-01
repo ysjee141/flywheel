@@ -52,7 +52,7 @@ sequenceDiagram
   C->>E: merge.request(PRD, 산출물 범위)
   C->>A: design 작업(ADR, Spec)
   Note over C,E: design.approve 같은 흐름, self_mod_paths 포함
-  C->>A: plan 작업, plan-register
+  C->>A: plan 작업, 검사 뒤 코어가 계획 등록
   Note over C,E: plan.approve 소비 → plan approved
   loop 기능마다 작업 1개
     C->>A: make → check → review
@@ -74,7 +74,7 @@ sequenceDiagram
 | 4 | PRD 병합 | DS-14 본문 5.3절 게이트 1(산출물) | 위 승인 | `merging → done` | 병합 원장, 파일 해시 = 승인 해시 |
 | 5 | ADR·Spec을 쓴다 | DS-11 본문 5.10절, DS-21 | - | `design` 작업 make 3개 → check | Spec의 `change_scope`, `self_mod_paths` |
 | 6 | 설계 승인과 병합 | DS-14 게이트 1·2 | `design.approve` L3 | 같은 흐름 | 소비 원장에 `self_mod_paths` |
-| 7 | 계획 파일을 쓰고 등록한다 | DS-11 본문 5.1·5.10절 | - | `plan` 작업 make → check(`plan-register`) → review 2개 | `plan` 행 `draft`, 리뷰 판정 2개 |
+| 7 | 계획 파일을 쓰고 등록한다 | DS-11 본문 5.1·5.10절 | - | `plan` 작업 make → check → 코어 등록 → review 2개 | `plan` 행 `draft`, 리뷰 판정 2개 |
 | 8 | 계획 승인 | DS-10, DS-14 본문 5.8절 | `plan.approve` L3 | 소비 → 계획 `draft → approved`, 작업 `merging → done` | 소비 원장 |
 | 9 | 기능 작업 생성 | DS-11 본문 5.3절 | - | 기능마다 작업 1개 `draft → ready` | `plan_id`, `workflow_id` |
 | 10 | 구현 | DS-12, DS-01, DS-03, DS-15, DS-20 | - | `running`, `task_step`(implement) | 세션 기록, 패치, 판단 기록 |
@@ -100,6 +100,8 @@ sequenceDiagram
 | 병합 경로 전환 | DS-02·06 → DS-14 | 기간마다 한 경로만 | DS-14 추가-2 |
 | 모듈 끄기 → 호출 중지 | DS-17 → DS-11, DS-12 | 묶음과 Workflow에서 빠진다 | PL-12 |
 | 원장 → 승인 기록 감사 | DS-14 → DS-24 | R2 이상, L3 행동마다 소비 기록 | PL-13 |
+| 복원 → 원장 대조 | DS-19 → DS-14 | 복원 뒤 소비·병합 원장으로 승인, 계획, 작업 상태를 다시 맞춘다 | DS-19 추가-6 |
+| 설계 승인 → 계획 기능 | DS-11 → DS-14 게이트 2 | 기능별 `design_ref`, 30일 효력 | DS-14 추가-4 |
 
 ### 5.3 게이트 리허설 절차
 
@@ -152,7 +154,7 @@ export function checkSeams(): Promise<SeamReport>;                        // 표
 | ID | 입력 | 기대 결과 |
 |---|---|---|
 | 추가-1 | 본문 5.3절 리허설 전체 | 3개 기능 모두 증거 완비, 계획 1건은 리더 병합 개입 0회 |
-| 추가-2 | 이음매 점검표의 시험 11개 | 모두 통과 |
+| 추가-2 | 이음매 점검표의 시험 13개 | 모두 통과 |
 | 추가-3 | 계획 승인 뒤 73시간에 마지막 작업 병합 | 병합됨(X-08) |
 
 ## 11. 변경 범위

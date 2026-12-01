@@ -107,6 +107,7 @@ bwrap --unshare-all --die-with-parent --new-session --clearenv \
 
 - Visible: the input folder, `/usr`, certificates, DNS files, the Codex binary, and the auth file (read-only). `/home`, `/tmp`, and `CODEX_HOME` are empty tmpfs. Results go to an empty `/out` (§9.6.2 rule 4).
 - Auth file locations: Codex uses `CODEX_AUTH=$FW_AGENT_HOME/.config/fw/codex/auth.json`, and Gemini uses `$FW_AGENT_HOME/.config/fw/gemini/`. The Codex default location (`~/.codex/`) is not used. Both are Read-denied paths for implementation sessions (`~/.config/fw/**`) and are in the sandbox `credentials.files` (DS-01 section 5.3). Only the wrappers bind these files, read-only.
+- The auth file is read-only, so Codex cannot save refreshed tokens. W0-11 checks the refresh behavior (OQ-04). If refresh is needed, after the wrapper ends it checks the changed file (only auth fields changed) and writes it back to the original location. If other fields changed, it does not write back and records an event.
 - Codex needs the network to reach OpenAI (`--share-net`). Files outside the input folder are not visible, so what can be sent is only the input folder content, which is sent for review anyway.
 - On macOS, a Seatbelt profile with the same rules is used (DS-01 section 5.6 backends). Codex installed through npm is not supported (§9.6.2 rule 4).
 - OpenAI settings: turn off ChatGPT's "Improve the model for everyone" and Codex's "Include environments" separately (§9.6.2 rule 14). Checked in W0-11.
@@ -251,3 +252,4 @@ export function plantedDefectRun(month: string): Promise<Result<{ detected: numb
 | OQ-01 | How many R2 reviews per week fit in the Codex free limits? | Measure | W0-11 |
 | OQ-02 | Can Gemini CLI training use be turned off? Does auth work inside the wrapper? | Check | W0-11 |
 | OQ-03 | Does judging spec and quality together in one session keep quality, or should they be split? | Compare with planted defect measurements | W1-7 |
+| OQ-04 | Does Codex token refresh fail with a read-only auth file? If so, is writing back enough, or is the API key method needed? | Two weeks of wrapper run records | W0-11 |

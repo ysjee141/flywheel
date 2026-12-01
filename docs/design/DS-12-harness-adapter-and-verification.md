@@ -3,7 +3,7 @@
 | 항목 | 값 |
 |---|---|
 | 상태 | 초안 |
-| 입력 | 계획서 §5.4.4(생존 확인), §5.5.1, §5.5.3, §5.7, §8.8, §8.11.4, §9.6.1, §17.3, 부록 E.3, E.4 |
+| 입력 | 계획서 §5.4.4(생존 확인), §8.3 규칙 14·15, §5.5.1, §5.5.3, §5.7, §8.8, §8.11.4, §9.6.1, §17.3, 부록 E.3, E.4 |
 | 관련 결정 | D-02, D-06, D-13 |
 | 작업 | W1-3, PR 09(Claude 어댑터), PR 14(패치 가져오기, 깨끗한 검증) |
 | 시험 | S-03, S-05, S-08, V-01~04, P-09(스트림 쪽), NFR-08(생존 확인 지연) |
@@ -14,7 +14,7 @@
 
 ## 1. 결론
 
-작업 하나는 4개의 분리된 실행으로 끝난다. 모두 `fw-agent`로 돌고, `fw-core`는 결과 파일만 읽는다.
+역할 단계(`make`) 하나는 아래 1~3번 실행으로, 검사 단계(`check`) 하나는 4번 실행으로 끝난다. 작업 하나는 Workflow 단계 수만큼 이것을 되풀이한다(본문 5.9절). 모두 `fw-agent`로 돌고, `fw-core`는 결과 파일만 읽는다.
 
 | 순서 | 실행 | 네트워크 | 결과 |
 |---|---|---|---|
@@ -155,7 +155,7 @@ export type StdEvent =
 
 적용:
 
-1. 코어 전용 저장소 `$FW_DATA/repos/<repo>.git`에서 `git worktree add --detach $FW_DATA/worktrees/<id> <base_sha>`. worktree는 제어 평면의 패치 적용에만 쓴다(D-13). 코어 전용 저장소는 bare 저장소이고 Hook이 없으며, 리더가 IDE로 쓰는 checkout과 따로 둔다. 원격에서 `fetch`만 하고, 리더의 작업 브랜치와 설정이 섞이지 않는다. 설치 때 만든다(DS-23).
+1. 코어 전용 저장소 `$FW_DATA/repos/<repo>.git`에서 `git worktree add --detach $FW_DATA/worktrees/<id> <base_sha>`. worktree는 제어 평면의 패치 적용에만 쓴다(D-13). 코어 전용 저장소는 bare 저장소이고 Hook이 없으며, 리더가 IDE로 쓰는 checkout과 따로 둔다. 원격에서 `fetch`만 하고, 리더의 작업 브랜치와 설정이 섞이지 않는다. 설치 때 만든다(DS-23). 두 번째 역할 단계부터는 `<base_sha>` 대신 `fw/<id>`의 머리 커밋에서 만든다(본문 5.9절).
 2. `git -c core.hooksPath=/dev/null -c core.fsmonitor=false apply --index --whitespace=nowarn out/patch.diff`. 적용 실패는 `FW-E-STALE-BASE`로 보고 기준 갱신 뒤 1회 재시도(§8.6).
 3. 커밋: 작성자 `fw-agent <task:<id>>`, 메시지 첫 줄은 작업 제목, 본문에 작업 ID와 패치 해시. 브랜치 `fw/<id>`.
 4. 커밋의 트리 해시를 작업에 기록한다. 이후 검증과 리뷰는 이 트리 해시에 묶인다.
@@ -183,6 +183,22 @@ export type StdEvent =
 | 작업 clone에서 바로 검증 | 커밋되지 않은 파일, 설정, 캐시가 섞인다 |
 | CI만 믿기 | CI는 병합 게이트에서 따로 확인한다(DS-14). 로컬 검증은 리뷰 전에 실패를 걸러 리뷰 비용을 줄인다(§8.3 규칙 4) |
 
+### 5.9 단계와 실행의 대응 (§8.3 규칙 14·15)
+
+| 단계 종류 | 실행 | 결과 |
+|---|---|---|
+| `make` | 세션 → 내보내기 → 의존성 받기 | `fw/<id>`에 커밋 1개 |
+| `check` | 검증 | `verify.json` |
+| `review` | 리뷰 실행기 모드(DS-13) | 판정 |
+| `gate` | 없음(코어와 Executor가 처리) | 승인 소비, 병합 |
+
+1. 역할 단계마다 새 세션을 연다. 앞 단계의 대화는 넘기지 않는다(§9.4 규칙 4). 넘기는 것은 인계 묶음(DS-15)과 컨텍스트 팩(DS-11)뿐이다.
+2. 역할 단계마다 작업 clone을 새로 만든다. 첫 단계는 `base_sha`에서, 다음 단계는 코어가 커밋한 `fw/<id>` 머리에서 만든다. 코어는 커밋한 뒤 미러(`$FW_MIRROR`)의 `fw/<id>`를 갱신한다.
+3. 내보낸 패치는 앞 단계 커밋 위에 적용하고, 단계마다 커밋 1개를 만든다. 커밋 본문에 단계 ID와 단계 기록 번호(`task_step.seq`)를 쓴다.
+4. 검사 단계는 `fw/<id>`의 현재 머리 트리로 검증한다. 리뷰와 병합은 마지막 머리 SHA에 묶인다.
+5. `run` 행은 `step_seq`를 가진다. 단계 하나에 실행 여러 개(세션, 내보내기, 받기)가 묶인다.
+6. 병합은 squash이므로 단계별 커밋은 `main`에 하나로 들어간다(DS-14 본문 5.4절).
+
 ## 6. 데이터 모델
 
 | 파일·필드 | 내용 |
@@ -192,7 +208,7 @@ export type StdEvent =
 | `out/store/` | 받은 패키지 |
 | `out/evidence/verify.json`, `verify-summary.txt` | 본문 5.8절 |
 | `task.tree_hash`, `task.patch_sha256`, `task.flags_json`(`tests_weakened` 등) | DS-10 `task` 표에 추가 |
-| `run` 표 | `run_id`, `task_id`, `kind`(session·export·fetch·verify·review), `started_at`, `ended_at`, `exit`, `reason` |
+| `run` 표 | `run_id`, `task_id`, `step_seq`, `kind`(session·export·fetch·verify·review), `started_at`, `ended_at`, `exit`, `reason` |
 
 ## 7. 인터페이스 시그니처
 

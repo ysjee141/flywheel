@@ -52,7 +52,7 @@ sequenceDiagram
   C->>E: merge.request (PRD, artifact scope)
   C->>A: design task (ADR, Spec)
   Note over C,E: design.approve the same way, with self_mod_paths
-  C->>A: plan task, plan-register
+  C->>A: plan task, core registers the plan after checks
   Note over C,E: plan.approve consumed → plan approved
   loop one task per feature
     C->>A: make → check → review
@@ -74,7 +74,7 @@ sequenceDiagram
 | 4 | PRD merge | DS-14 section 5.3 gate 1 (artifact) | The approval above | `merging → done` | Merge ledger; file hash = approved hash |
 | 5 | Write ADR and Spec | DS-11 section 5.10, DS-21 | - | `design` task, 3 make steps → check | The Spec's `change_scope` and `self_mod_paths` |
 | 6 | Design approval and merge | DS-14 gates 1 and 2 | `design.approve` L3 | Same flow | `self_mod_paths` in the consumption ledger |
-| 7 | Write and register the plan file | DS-11 sections 5.1 and 5.10 | - | `plan` task make → check (`plan-register`) → 2 reviews | `plan` row `draft`, 2 review verdicts |
+| 7 | Write and register the plan file | DS-11 sections 5.1 and 5.10 | - | `plan` task make → check → core registration → 2 reviews | `plan` row `draft`, 2 review verdicts |
 | 8 | Plan approval | DS-10, DS-14 section 5.8 | `plan.approve` L3 | Consumed → plan `draft → approved`, task `merging → done` | Consumption ledger |
 | 9 | Create feature tasks | DS-11 section 5.3 | - | One task per feature, `draft → ready` | `plan_id`, `workflow_id` |
 | 10 | Build | DS-12, DS-01, DS-03, DS-15, DS-20 | - | `running`, `task_step` (implement) | Session record, patch, judgment records |
@@ -100,6 +100,8 @@ sequenceDiagram
 | Merge path switch | DS-02 and 06 → DS-14 | One path per period | DS-14 Extra-2 |
 | Module disable → calls stop | DS-17 → DS-11, DS-12 | Removed from bundles and Workflows | PL-12 |
 | Ledgers → approval record audit | DS-14 → DS-24 | A consumption record for every R2+ entry and L3 action | PL-13 |
+| Restore → ledger reconciliation | DS-19 → DS-14 | After a restore, approvals, plans, and tasks are brought up to date from the consumption and merge ledgers | DS-19 Extra-6 |
+| Design approval → plan feature | DS-11 → DS-14 gate 2 | Per-feature `design_ref`, 30-day effect | DS-14 Extra-4 |
 
 ### 5.3 Gate Rehearsal Procedure
 
@@ -152,7 +154,7 @@ export function checkSeams(): Promise<SeamReport>;                        // run
 | ID | Input | Expected result |
 |---|---|---|
 | Extra-1 | The full rehearsal of section 5.3 | All 3 features have full evidence; one plan has 0 Leader merge interventions |
-| Extra-2 | The 11 tests of the seam checklist | All pass |
+| Extra-2 | The 13 tests of the seam checklist | All pass |
 | Extra-3 | Merge the last task 73 hours after plan approval | Merged (X-08) |
 
 ## 11. Change Scope

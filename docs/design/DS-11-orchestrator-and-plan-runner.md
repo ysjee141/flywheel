@@ -4,7 +4,7 @@
 |---|---|
 | 상태 | 초안 |
 | 입력 | 계획서 §8.1, §8.2, §8.3, §8.5, §8.9, §8.10, §8.11, §8.12, §9.4, §14.6 규칙 8, 부록 D.1, D.2(`plan`, `decision_request`), D.8, E.5(X, PL-10) |
-| 관련 결정 | D-06, D-11, D-23, D-24 |
+| 관련 결정 | D-06, D-11, D-23, D-24, D-27 |
 | 작업 | W1-14, PR 24·25 |
 | 시험 | X-01~07, X-09, X-11, X-12, PL-10 |
 | 선행 문서 | DS-10. 컨텍스트 팩은 DS-20을 쓴다 |
@@ -83,6 +83,7 @@ features:
     workflow: project.server/feature                     # 모듈 ID/Workflow ID
     risk: R1
     spec: docs/design/specs/mem-search.md               # §19.2 필수 항목
+    design_ref: apr_01J...                               # 설계 승인 ID(D-27). R2 기능은 필수
     change_scope: { modify: [...], create: [...], allowed_dirs: [...] }
     acceptance: [ { id: AC-1, given: "...", when: "...", then: "...", verify: { kind: test, ref: "packages/memory/test/search.test.ts" } } ]
     depends_on: []
@@ -91,7 +92,7 @@ features:
 design_refs: ["docs/adr/0007-memory-fts.md"]            # 승인된 ADR. 없으면 해당 기능은 결정 요청
 ```
 
-- 계획 생성 때 검사: 스키마, Spec 필수 항목(§19.2), 기능별 `change_scope`가 `scope.allowed_paths` 안인지, 기능 위험 등급이 `max_risk` 이하인지, Workflow가 Registry에 있고 `applies_to`에 맞는지(부록 D.8).
+- 계획 생성 때 검사: 스키마, Spec 필수 항목(§19.2), 기능별 `change_scope`가 `scope.allowed_paths` 안인지, 기능 위험 등급이 `max_risk` 이하인지, Workflow가 Registry에 있고 `applies_to`에 맞는지(부록 D.8), R2 기능의 `design_ref`가 효력 있는 설계 승인인지(§8.10 규칙 13).
 - `plan_hash`는 정규화한 계획의 SHA-256이다. `plan.approve` 페이로드에 들어간다(부록 D.3).
 
 ### 5.2 계획 상태
@@ -226,9 +227,9 @@ design_refs: ["docs/adr/0007-memory-fts.md"]            # 승인된 ADR. 없으�
 
 | `kind` | 만드는 역할 | Workflow 단계 | 승인 | 경로 |
 |---|---|---|---|---|
-| `prd` | `project.planning/planner` | make(PRD 초안) → make(문장 다듬기, humanizer) → check(양식·문서 검사) → gate `approval:prd.approve` → gate `merge_gate` | `prd.approve`(L2) | `docs/prd/<id>.md` |
-| `design` | `project.architecture/architect` | make(ADR) → make(Spec) → make(문장 다듬기) → check(양식, Spec 필수 항목, `change_scope` 경로, `self_mod_paths`) → gate `approval:design.approve` → gate `merge_gate` | `design.approve`(L3) | `docs/adr/**`, `docs/specs/**` |
-| `plan` | `project.pm/pm` | make(계획 파일) → check(`plan.schema.json`, 생성 검사, `script:plan-register`) → review(기획) → review(설계) → gate `approval:plan.approve` → gate `merge_gate` | `plan.approve`(L3) | `docs/plans/<id>.yaml` |
+| `prd` | `project.planning/planner` | make(PRD 초안) → make(문장 다듬기, humanizer, `standard`) → check(양식·문서 검사) → gate `approval:prd.approve` → gate `merge_gate` | `prd.approve`(L2) | `docs/prd/<id>.md` |
+| `design` | `project.architecture/architect` | make(ADR) → make(Spec) → make(문장 다듬기, `standard`) → check(양식, Spec 필수 항목, `change_scope` 경로, `self_mod_paths`와 그 형식 규칙(§8.10 규칙 11)) → gate `approval:design.approve` → gate `merge_gate` | `design.approve`(L3) | `docs/adr/**`, `docs/specs/**` |
+| `plan` | `project.pm/pm` | make(계획 파일) → check(`plan.schema.json`, 생성 검사) → 코어가 계획 등록 → review(기획) → review(설계) → gate `approval:plan.approve` → gate `merge_gate` | `plan.approve`(L3) | `docs/plans/<id>.yaml` |
 | `decision` | `project.pm/pm`(설계 결정은 `architect`) | make(선택지, 결정 기록 초안) → check(양식) → gate `approval:design.approve` → gate `merge_gate` | 결정 답(`design.approve`) | `docs/decisions/<id>.md` |
 
 규칙은 다음과 같다.
@@ -236,10 +237,12 @@ design_refs: ["docs/adr/0007-memory-fts.md"]            # 승인된 ADR. 없으�
 1. 리더 요청(`fw request create`)은 `prd` 작업을 만든다. 앞 산출물의 승인이 소비되면 다음 산출물 작업을 만든다(PRD → 설계 → 계획). 리더는 요청할 때 시작 단계를 고를 수 있다.
 2. 산출물 작업은 R0이다. 변경 범위는 표의 경로뿐이다. Executor 게이트 1은 소비 원장의 승인과 파일 해시로 확인한다(DS-14 본문 5.3절, X-09).
 3. 승인 페이로드의 `artifact_sha256`은 병합할 파일 묶음의 해시다. 승인 뒤 파일이 바뀌면 병합하지 않고 작업을 첫 `make` 단계로 돌린다.
-4. `plan` 작업의 검사 단계는 `fw plan create`를 부르는 스크립트(`script:plan-register`)를 포함한다. 계획은 `draft`로 등록되고, 승인 관문이 `fw plan request-approval`을 부른다. 승인이 소비되면 계획은 `approved`가 되고 작업은 `merging`으로 간다. 계획 파일의 병합과 계획 실행은 따로 진행한다. 병합 실패는 계획 실행을 막지 않고 하루 요약에 오른다.
+4. `plan` 작업의 검사 단계가 통과하면 코어가 직접 계획을 등록한다(`fw plan create`와 같은 처리). 스크립트 단계로 두지 않는다. `run: script`는 쓰기 권한이 없는 샌드박스에서 돌기 때문이다(DS-21 본문 5.4절). 계획은 `draft`로 등록되고, 승인 관문이 `fw plan request-approval`을 부른다. 승인이 소비되면 계획은 `approved`가 되고 작업은 `merging`으로 간다. 계획 파일의 병합과 계획 실행은 따로 진행한다. 병합 실패는 계획 실행을 막지 않고 하루 요약에 오른다.
 5. 계획 리뷰 순서(§9.4 규칙 10): 기획 → 디자인 → 설계 순서이고 설계 리뷰가 마지막이다. Phase 1에는 디자인 리뷰 역할(UI/UX)이 없으므로 기획 → 설계 두 단계다. 리뷰는 취향 문제만 리더에게 올린다(`open_questions[].kind = taste`).
 6. 재계획은 새 `plan` 작업이다. 승인된 계획은 고치지 않는다(본문 5.2절).
 7. **보고 작업**(회고 초안, 하루 요약 문장)은 승인과 병합이 없다. 상태 머신에 넣지 않는 코어 작업(`job`)으로 돌린다. 이벤트와 사용량은 작업과 같이 기록한다. 결과는 `$FW_DATA/reports/`에 둔다.
+8. 결정 기록의 해시 순서: 선택지 초안 작업이 끝나면 결정 요청이 열린다. 리더가 답을 고르면 코어가 결정 기록의 "결정" 절에 답을 채운다(에이전트가 쓰지 않는다). 그다음 검사를 다시 돌리고, 그 최종 파일 해시로 `design.approve`를 요청한다. 승인 뒤 파일이 바뀌면 규칙 3을 따른다.
+9. 설계 승인의 효력(§8.10 규칙 13, D-27): 코어는 설계 승인마다 참조한 계획 목록과 만료 예정일(승인 뒤 30일)을 관리한다. 만료 7일 전에 하루 요약에 올리고, 만료되면 그 설계를 참조하는 새 계획 생성을 거부한다. 진짜 경계는 Executor 게이트 2다(DS-14).
 
 ### 5.11 진행 기록과 판단 기록
 

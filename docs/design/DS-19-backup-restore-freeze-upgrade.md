@@ -102,6 +102,8 @@ flowchart LR
 4. 승인 폐기: 복원한 `state.db`의 `pending`·`approved` 승인을 모두 `revoked`로 바꾸고, Executor에 `approvals.revoke_before <복원 시각>`을 보낸다(DS-14 본문 5.8절 6번, AP-08).
 5. `executor.db`를 잃어 복원한 경우에도 같은 폐기를 한다(§9.5.2 규칙 3).
 6. 작업 상태: `running`은 DS-10 복구 순서로 `ready`가 된다. `merging`은 Executor에 원격 상태를 묻는다.
+7. 원장 대조: Executor의 소비 원장과 병합 원장은 복원하지 않으므로 `state.db`보다 새롭다. 복원 시각 뒤의 원장 항목으로 `state.db`를 맞춘다. 원장에 소비 기록이 있는 승인은 4번에서 `revoked`로 바꿨더라도 `consumed`로 되돌린다. `plan.approve`가 소비된 계획은 `approved`(그 뒤 병합된 작업이 있으면 `running`)로, 병합 원장에 있는 작업은 `done`으로 바꾼다. 대조한 항목마다 이벤트를 남긴다.
+8. 대조 뒤 `fw doctor`를 돌리고 하루 요약에 대조 결과를 올린다.
 
 ### 5.4 월간 복원 시험
 
@@ -196,9 +198,10 @@ CLI: `fw backup run|list|restore|restore-test`, `fw freeze`, `fw unfreeze`, `fw 
 | AP-08 | 복원 뒤 이전 승인 사용 | Executor가 거부 |
 | 추가-1 | WAL에 쓰는 중 백업 | 백업 DB의 `integrity_check` 통과 |
 | 추가-2 | USB의 이전 백업 파일 1개 삭제 뒤 다음 옮기기 | 즉시 알림 |
-| 추가-5 | 표식 파일이 없는 다른 USB 연결 | 쓰지 않음 |
 | 추가-3 | 백업 시점 뒤 삭제 요청이 있었던 레코드 | 복원 뒤에도 삭제 상태 |
 | 추가-4 | 26시간 백업 없음 | 재실행, 알림 |
+| 추가-5 | 표식 파일이 없는 다른 USB 연결 | 쓰지 않음 |
+| 추가-6 | 백업 뒤 계획 승인 1건과 병합 1건, 그 백업으로 복원 | 계획 `approved`, 작업 `done`, 승인 `consumed`, 대조 이벤트 2건 |
 
 ## 11. 변경 범위
 

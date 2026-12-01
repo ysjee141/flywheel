@@ -148,6 +148,7 @@ In plan-approved autonomous execution (§8.10), the Leader steps in at decision 
 3. **Request:** `request.create` takes the Leader's request and creates an artifact task (`prd`) (DS-11 section 5.10). The starting stage can be chosen.
 4. The methods of both screens are also on the allow list. Methods for approving itself, lowering risk, or editing plan content are still absent (C-05).
 5. Screen polish: Console screen work gets a trial polish step with the borrowed Skill unslop after the deterministic gates (§12.6) (DS-21 section 5.7). These are operation screens, so consistency and scanning come first (§12.5).
+6. Record events for when the decision screen opens and when an answer is chosen. They feed the KPI-07 approximation (DS-24 section 5.6, D-28).
 
 ## 6. Data Model
 

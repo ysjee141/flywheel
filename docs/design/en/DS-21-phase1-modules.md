@@ -76,6 +76,7 @@ modules/
 | Finance (`company.finance`) | None (code aggregation) | `usage-report` (`run: script`) | - | `docs/finance/usage/**` | None |
 
 - Common role spec values: `limits.turns: 60`, `limits.wall_minutes: 45` (§6.7.1). `escalate_when`: conflicting requirements, new paid dependency, files out of scope, the same failure twice.
+- The PM module manifest lists `project.planning` and `project.architecture` in `depends_on`, and `project.planning/planner` and `project.architecture/architect` in `roles_external`, because the plan review steps call those two roles (Appendix D.8 rule 3, DS-11 section 5.10).
 - Prohibitions (§6.7.2): PM and Planning may not write code or lower risk; Server and Frontend may not change CI or policy; QA may not edit product code; Security may not edit code. Prohibitions are enforced by the role spec `tools` and `write_paths` (DS-03 policy, DS-17 bundles).
 
 ### 5.2 `feature` Workflow (shared by Server and Frontend)
@@ -101,8 +102,8 @@ on_fail:
 - The `acceptance` step calls another module's (QA) role, in the form `<module ID>/<role ID>`. This widens Appendix D.8 rule 3, which allowed only roles of the same module: **another module's role is allowed only when that module is in `depends_on`**. The Server and Frontend manifests list `project.qa` as a dependency.
 - `platform.reviewer` is a role provided by the core (DS-13). Every Workflow can use it.
 - QA cannot edit product code. The `qa` role's `write_paths` is only `tests/acceptance/**`. When acceptance tests fail, it goes back to the build step.
-- Defects are handled in order: reproduce → failing regression test → fix → re-verify (§6.2 QA). For bug fix tasks, the `acceptance` step writes the regression test first, and the build step fixes it.
 - R0 tasks (documents, local analysis) skip the `acceptance` and `verify2` steps and pass the review step at once (Leader decision, §8.3 rule 15). Skipping is a platform rule handled by DS-11's task creation. Module Workflows cannot remove these steps for R1 and above.
+- Defects are handled in order: reproduce → failing regression test → fix → re-verify (§6.2 QA). For bug fix tasks, the `acceptance` step writes the regression test first, and the build step fixes it.
 
 ### 5.3 `owns` in the Flywheel Repository
 
@@ -166,7 +167,7 @@ The eval format and runs are DS-17 section 5.5.
 
 | Skill | Roles | Step | How it is instructed | How the effect is measured |
 |---|---|---|---|---|
-| humanizer | `planner`, `architect`, `pm` | The "sentence polish" `make` step of PRD, ADR, Spec, and decision records | A separate step that edits the draft. It never changes meaning, numbers, IDs, or links. Template and document checks run again afterward | Readability metrics (§19.4) and the amount of Leader edits (DS-22) |
+| humanizer | `planner`, `architect`, `pm` | The "sentence polish" `make` step of PRD, ADR, Spec, and decision records (model tier `standard`) | A separate step that edits the draft. It never changes meaning, numbers, IDs, or links. Template and document checks run again afterward | Readability metrics (§19.4) and the amount of Leader edits (DS-22) |
 | ponytail | `server.developer`, `frontend.developer`, `platform.reviewer` (secondary) | `implement`, `review` | Put the "only what is needed" ladder into the implementation instructions. Add a "code that can be deleted" lens to review. Test-first (§11.4) and validation, security, and accessibility are never cut | Changed LOC, acceptance test pass rate, rework count |
 | unslop | `frontend.developer` (Console trial) | The polish `make` step of Console screen work | Write the audit list and direction first, then fix in pass order (spacing → color → icons → copy → type → layout). No image generation and no access to outside sites | Slop pattern check violations (§12.6), Leader verdict |
 

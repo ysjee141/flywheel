@@ -4,6 +4,11 @@ English versions of the design documents in [docs/design/](../README.md). The Ko
 
 Numbering: DS-01–09 are Phase 0, DS-10–29 are Phase 1, and DS-30 onward are Phase 2 and later. DS-07–09 and DS-26–29 are reserved. There are 22 documents now (DS-01–06, DS-10–25).
 
+## Phase 0 Confirmation and Template Files
+
+- The Leader confirms the Phase 0 documents (DS-01–06) with the [checklist](phase0-review-checklist.md) (plan Appendix B).
+- Draft templates for PRD, ADR, Spec, and decision records are in [`templates/docs/`](../../../templates/docs/) (plan §19.2).
+
 ## Template Map
 
 Sections of the design documents map to the sections of the Technical Spec template (plan §19.2, Appendix C) as follows.

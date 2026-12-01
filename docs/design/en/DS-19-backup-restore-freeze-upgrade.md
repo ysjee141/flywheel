@@ -102,6 +102,8 @@ flowchart LR
 4. Approval revocation: set all `pending` and `approved` approvals in the restored `state.db` to `revoked`, and send `approvals.revoke_before <restore time>` to the Executor (DS-14 section 5.8 step 6, AP-08).
 5. If `executor.db` was lost and restored, do the same revocation (§9.5.2 rule 3).
 6. Task state: `running` becomes `ready` by DS-10's recovery order. For `merging`, ask the Executor for the remote state.
+7. Ledger reconciliation: the Executor's consumption and merge ledgers are not restored, so they are newer than `state.db`. Bring `state.db` up to date with the ledger entries after the restore time. Approvals with a consumption record in the ledger go back to `consumed`, even if step 4 set them to `revoked`. Plans whose `plan.approve` was consumed become `approved` (`running` if tasks merged afterward), and tasks in the merge ledger become `done`. Record an event for each reconciled item.
+8. After reconciliation, run `fw doctor` and put the reconciliation result in the daily digest.
 
 ### 5.4 Monthly Restore Test
 
@@ -199,6 +201,7 @@ CLI: `fw backup run|list|restore|restore-test`, `fw freeze`, `fw unfreeze`, `fw 
 | Extra-3 | A record with a deletion request after the backup point | Still deleted after restore |
 | Extra-4 | No backup for 26 hours | Rerun, alert |
 | Extra-5 | Connect another USB without the marker file | Not written |
+| Extra-6 | One plan approval and one merge after a backup, then restore from that backup | Plan `approved`, task `done`, approval `consumed`, 2 reconciliation events |
 
 ## 11. Change Scope
 

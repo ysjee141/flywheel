@@ -4,7 +4,7 @@
 |---|---|
 | Status | Draft |
 | Input | Plan §2.3, §8.10 rules 4 and 5, §9.5.1 rule 4, §16.1, §16.7, Appendix E.5 (PL-15) |
-| Related decisions | D-17 |
+| Related decisions | D-17, D-28 |
 | Work | W1-21 |
 | Tests | PL-15 |
 | Prerequisites | DS-10 (events, outbox), DS-16 (usage, token measurement) |
@@ -60,11 +60,12 @@ flowchart LR
 
 | Channel | Carries | When |
 |---|---|---|
-| Immediate | SEV1, `fw freeze`, automatic loop stop, new decision request, repeated service failure (3 times in 5 minutes), backup over 26 hours, Hook fail-open | At once. During quiet hours, only SEV1 and `freeze` |
+| Immediate | SEV1, `fw freeze`, automatic loop stop, new decision request, approval request (DS-10 Gateway), repeated service failure (3 times in 5 minutes), backup over 26 hours, Hook fail-open | At once. During quiet hours, only SEV1 and `freeze` |
 | Daily digest | The daily digest of DS-11 section 5.9, immediate alerts held during quiet hours | Daily at 09:00 (Asia/Seoul) |
 | Log | Daily last hash of the event hash chain (DS-10), install, upgrade, and policy deploy records | Daily at 00:00, and when they happen |
 
 - Quiet hours are 23:00–07:00 (a setting). Immediate alerts in that time send only SEV1 and `freeze`. The rest are bundled into one message at 07:00 (§16.1 rule 1).
+- Approval requests are also held during quiet hours. An approval request that expires before 07:00 is sent at once.
 - An approval request alert sends only the approval ID and the approval page address (`http://localhost:7710/a/<id>`). No token (§9.5.1 rule 4).
 
 ### 5.2 Message Format
@@ -126,6 +127,7 @@ fw plan status pln_01J…
 
 1. The 4 weeks from the day the Phase 1 install finishes are the baseline period.
 2. Measure only the KPIs that Phase 1 can measure: KPI-01 (request → PRD approval time, measured on Flywheel's own features instead), KPI-04, KPI-06, KPI-07, KPI-08. The rest come in Phase 2 or later.
+   KPI-07 is an approximation (D-28). Add `decided_at − viewed_at` (DS-04) of the approvals tied to one plan and the time spent on the decision screen (DS-18). Cap each screen visit at 30 minutes (time away from the desk). Exact values start with `leader_time` in Phase 2.
 3. When the period ends, write the value, period, method, and sample count into `kpi_baseline`, and freeze it. Never overwrite it. If the method changes, add a new row.
 4. With fewer than 10 samples, record "insufficient samples" and extend the period by 4 weeks.
 5. The Leader sets target values after seeing the baseline. Changing the proposed values in plan §2.3 is recorded in the decision record (§23).

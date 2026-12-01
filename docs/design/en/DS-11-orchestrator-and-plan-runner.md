@@ -4,7 +4,7 @@
 |---|---|
 | Status | Draft |
 | Input | Plan §8.1, §8.2, §8.3, §8.5, §8.9, §8.10, §8.11, §8.12, §9.4, §14.6 rule 8, Appendix D.1, D.2 (`plan`, `decision_request`), D.8, E.5 (X, PL-10) |
-| Related decisions | D-06, D-11, D-23, D-24 |
+| Related decisions | D-06, D-11, D-23, D-24, D-27 |
 | Work | W1-14, PR 24, 25 |
 | Tests | X-01–07, X-09, X-11, X-12, PL-10 |
 | Prerequisites | DS-10. Context packs use DS-20 |
@@ -83,6 +83,7 @@ features:
     workflow: project.server/feature                     # module ID/Workflow ID
     risk: R1
     spec: docs/design/specs/mem-search.md               # §19.2 required items
+    design_ref: apr_01J...                               # design approval ID (D-27). Required for R2 features
     change_scope: { modify: [...], create: [...], allowed_dirs: [...] }
     acceptance: [ { id: AC-1, given: "...", when: "...", then: "...", verify: { kind: test, ref: "packages/memory/test/search.test.ts" } } ]
     depends_on: []
@@ -91,7 +92,7 @@ features:
 design_refs: ["docs/adr/0007-memory-fts.md"]            # approved ADRs. Features without one become decision requests
 ```
 
-- Checks at plan creation: schema, Spec required items (§19.2), each feature's `change_scope` inside `scope.allowed_paths`, feature risk grade at or below `max_risk`, the Workflow is in the Registry and matches `applies_to` (Appendix D.8).
+- Checks at plan creation: schema, Spec required items (§19.2), each feature's `change_scope` inside `scope.allowed_paths`, feature risk grade at or below `max_risk`, the Workflow is in the Registry and matches `applies_to` (Appendix D.8), and the `design_ref` of each R2 feature is a design approval still in effect (§8.10 rule 13).
 - `plan_hash` is the SHA-256 of the canonicalized plan. It goes into the `plan.approve` payload (Appendix D.3).
 
 ### 5.2 Plan States
@@ -226,9 +227,9 @@ The Orchestrator builds it when a judgment or implementation task starts (§8.11
 
 | `kind` | Role that makes it | Workflow steps | Approval | Path |
 |---|---|---|---|---|
-| `prd` | `project.planning/planner` | make (PRD draft) → make (sentence polish, humanizer) → check (template and document checks) → gate `approval:prd.approve` → gate `merge_gate` | `prd.approve` (L2) | `docs/prd/<id>.md` |
-| `design` | `project.architecture/architect` | make (ADR) → make (Spec) → make (sentence polish) → check (template, Spec required items, `change_scope` paths, `self_mod_paths`) → gate `approval:design.approve` → gate `merge_gate` | `design.approve` (L3) | `docs/adr/**`, `docs/specs/**` |
-| `plan` | `project.pm/pm` | make (plan file) → check (`plan.schema.json`, creation checks, `script:plan-register`) → review (Planning) → review (Architecture) → gate `approval:plan.approve` → gate `merge_gate` | `plan.approve` (L3) | `docs/plans/<id>.yaml` |
+| `prd` | `project.planning/planner` | make (PRD draft) → make (sentence polish, humanizer, `standard`) → check (template and document checks) → gate `approval:prd.approve` → gate `merge_gate` | `prd.approve` (L2) | `docs/prd/<id>.md` |
+| `design` | `project.architecture/architect` | make (ADR) → make (Spec) → make (sentence polish, `standard`) → check (template, Spec required items, `change_scope` paths, `self_mod_paths` and its format rule (§8.10 rule 11)) → gate `approval:design.approve` → gate `merge_gate` | `design.approve` (L3) | `docs/adr/**`, `docs/specs/**` |
+| `plan` | `project.pm/pm` | make (plan file) → check (`plan.schema.json`, creation checks) → the core registers the plan → review (Planning) → review (Architecture) → gate `approval:plan.approve` → gate `merge_gate` | `plan.approve` (L3) | `docs/plans/<id>.yaml` |
 | `decision` | `project.pm/pm` (`architect` for design decisions) | make (options, draft decision record) → check (template) → gate `approval:design.approve` → gate `merge_gate` | Decision answer (`design.approve`) | `docs/decisions/<id>.md` |
 
 Rules:
@@ -236,10 +237,12 @@ Rules:
 1. A Leader request (`fw request create`) creates a `prd` task. When the approval of one artifact is consumed, the next artifact task is created (PRD → design → plan). The Leader can choose the starting stage when making the request.
 2. Artifact tasks are R0. The change scope is only the paths in the table. Executor gate 1 checks the approval in the consumption ledger and the file hash (DS-14 section 5.3, X-09).
 3. `artifact_sha256` in the approval payload is the hash of the file set to merge. If the files change after approval, nothing merges and the task returns to its first `make` step.
-4. The check step of a `plan` task includes the script that calls `fw plan create` (`script:plan-register`). The plan is registered as `draft`, and the approval gate calls `fw plan request-approval`. When the approval is consumed, the plan becomes `approved` and the task goes to `merging`. Merging the plan file and running the plan proceed separately. A merge failure does not block plan execution; it goes into the daily digest.
+4. When the check step of a `plan` task passes, the core registers the plan itself (the same handling as `fw plan create`). It is not a script step, because `run: script` runs in a sandbox with no write access (DS-21 section 5.4). The plan is registered as `draft`, and the approval gate calls `fw plan request-approval`. When the approval is consumed, the plan becomes `approved` and the task goes to `merging`. Merging the plan file and running the plan proceed separately. A merge failure does not block plan execution; it goes into the daily digest.
 5. Plan review order (§9.4 rule 10): Planning → Design → Architecture, with the Architecture review last. Phase 1 has no Design review role (UI/UX), so it is two steps: Planning → Architecture. Reviews raise only matters of taste to the Leader (`open_questions[].kind = taste`).
 6. Replanning is a new `plan` task. An approved plan is never edited (section 5.2).
 7. **Report jobs** (retro draft, daily digest prose) have no approval and no merge. They run as core jobs (`job`) outside the state machine. Events and usage are recorded like tasks. Results go to `$FW_DATA/reports/`.
+8. Hash order of decision records: when the option-draft task ends, the decision request opens. When the Leader picks an answer, the core fills the answer into the "Decision" section of the record (agents never write it). Then the checks run again, and `design.approve` is requested with that final file hash. If the file changes after approval, rule 3 applies.
+9. Effect of design approvals (§8.10 rule 13, D-27): for each design approval, the core keeps the list of plans that reference it and the expiry date (30 days after approval). It is listed in the daily digest 7 days before expiry; once expired, creating a new plan that references that design is refused. The real boundary is Executor gate 2 (DS-14).
 
 ### 5.11 Progress Records and Judgment Records
 

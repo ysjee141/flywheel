@@ -18,6 +18,7 @@ The control plane is a single process, `fw-core`, running as the Leader user. Th
 
 1. Every state transition does three things in one transaction: a conditional `UPDATE`, an appended event, and an outbox row if needed (§8.3 rule 7).
 2. The 31 allowed transitions are enforced by the `task_transition` table and triggers. Triggers prevent code mistakes; they are not an attacker boundary (§8.3 rule 8).
+   The same triggers also check that the task state matches the kind of the last step record (`task_step`) (§8.3 rule 14, DS-11 section 5.3). The `task_step` table is created by DS-11's migration.
 3. There are three external channels: `control.sock` (Leader CLI, Console), `agent.sock` (Hooks, Memory MCP, per task), and `proxy.sock` (fully isolated mode; not created in Phase 1).
 4. The HITL Gateway is a module inside `fw-core`. It checks approval proposals, writes approval files, and counts fatigue limits.
 
