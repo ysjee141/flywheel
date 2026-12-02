@@ -1,0 +1,86 @@
+[
+  {
+    "schema": 1,
+    "task_id": "tsk_01M8TS7777T043T2QMYCRZVW31",
+    "head_sha": "f8e91b42c4a5d82c6747972613fea71ad4b714cf",
+    "reviewer": {
+      "vendor": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "session_id": "b15a6d83-7254-4b6f-9b38-d7e8da63c937"
+    },
+    "verdict": "pass",
+    "checked": [
+      {
+        "criterion": "AC-1",
+        "result": "pass",
+        "evidence": "hc-run.sh는 HC-01, 01c, 02, 02b, 02s, 03~09, 06b, 10h를 사례별로 실행하고 `| ID | 조건 | 결과 | 근거 |` 표를 출력한다. 결과표의 헤드리스 표는 E.2(2.1.331)와 맞다. HC-01 차단, HC-01c ask 차단, HC-02 통과, HC-02b 차단, HC-02s 통과, HC-03 통과, HC-04 차단, HC-05 차단, HC-06 차단, HC-06b 통과, HC-07 통과, HC-08 차단, HC-09 9회. 스크립트가 E.2와 직접 비교하지는 않는다. 비교는 results 정리 1번의 문장으로만 한다. 스크립트는 실행하지 않았다."
+      },
+      {
+        "criterion": "AC-2",
+        "result": "pass",
+        "evidence": "hc-interactive.sh는 tmux로 HC-10m, 10m0, 10a, 10a0(PreCompact manual·auto), HC-01ci(ask), H-09a~d(ConfigChange)와 HC-01i~09i를 표로 출력한다. 결과표에 모두 있다. 단 HC-10a와 10a0는 '미판정'이라 auto는 측정하지 못했다. 이 한계는 문서에 적혀 있다. 스크립트는 실행하지 않았다."
+      },
+      {
+        "criterion": "AC-3",
+        "result": "pass",
+        "evidence": "결과표 2.1.332.md와 문서를 대조했다. 부록 E.2 HC-10 행, H-09 행, 마지막 문단은 한국어와 영어 모두 결과표와 맞는다. DS-03 OQ-02, OQ-03, HC-10 행, H-06·H-09 설명도 한국어와 영어가 서로 맞고 결과표와도 맞는다. 'HC-14와 H-09a는 조건이 다르다'는 설명도 E.2 HC-14 행과 일치한다. 다만 DS-03 H-09의 exit 2 대조 서술이 모호하다(findings 참고)."
+      },
+      {
+        "criterion": "AC-4",
+        "result": "pass",
+        "evidence": "verify.json에서 bash -n 두 건과 `node check-results.mjs results/2.1.332.md`가 모두 exit 0이다. check-results.mjs는 제목, 4칸 행, ID 형식, ID 중복, 빈 결과, '판정 불가' 행을 검사하고 REQUIRED 35건이 모두 있는지 본다. 결과표에는 35건이 모두 있다. 단 check-results.mjs 자체는 bash -n을 하지 않는다. 그 검사는 verify.json이 따로 실행했다."
+      }
+    ],
+    "findings": [
+      {
+        "severity": "medium",
+        "file": "docs/design/DS-03-hook-entry-and-policy.md",
+        "line": 142,
+        "claim": "H-09 서술이 대조 조건을 숨긴다. '--setting-sources \"\"여도 호출된다. exit 2면 그 변경이 적용되지 않는다(대조: exit 0이면 적용)'라고 이어 쓰면 exit 2 차단 효과도 \"\"에서 확인한 것처럼 읽힌다. 실제로 차단과 대조(H-09c·d)는 `--setting-sources project`에서만 쟀다. \"\"에서 잰 H-09b는 exit 2 하나뿐이다. \"\"에서는 프로젝트 설정이 애초에 적용되지 않으므로 MARK 없음이 차단의 증거가 되지 못한다. 한국어·영어 DS-03과 결과표 정리 4번에 같은 문제가 있다. 부록 E.2만 대조 조건을 밝혔다. fw-agent는 \"\"로 돌리므로 H-09의 효과를 과대평가할 수 있다.",
+        "reproduction": "hc-interactive.sh <claude> H-09b H-09d를 실행한다. H-09b(SRC=\"\", exit 2)는 PreToolUse 거부 Hook이 계속 켜져 있어서 ConfigChange가 막았든 아니든 MARK 없음이 나온다. 대조 H-09d는 SRC=project에서만 있다. 결과표 H-09b·H-09c·H-09d 행과 DS-03 142행(영문 DS-03 같은 위치)을 비교한다."
+      },
+      {
+        "severity": "medium",
+        "file": "tools/verify/hooks/hc-interactive.sh",
+        "line": 123,
+        "claim": "HC-10a의 대기 정규식 '2999 3000|ompact'가 너무 넓다. Claude Code 화면의 'auto-compact'나 'Run /compact' 안내 문구에 걸리면 두 번째 출력이 끝나기 전에 대기가 끝난다. 그러면 호출 0회로 '미판정: 자동 압축이 일어나지 않음'이 되는데, 이는 자동 압축이 안 일어난 것이 아니라 너무 일찍 판정한 것일 수 있다. 결과표의 'auto 미판정' 결론과 3번 정리('두 번 출력해도 일어나지 않았다')가 이 대기 방식에 기대고 있다.",
+        "reproduction": "HC-10a를 실행해 첫 응답 뒤 화면에 컨텍스트 경고나 compact 안내가 뜨는지 본다. 뜨면 두 번째 출력(1501~3000)을 기다리지 않고 5초 뒤 판정한다. 대기 끝 시점의 $DIR/screen.txt에 '2999 3000'이 있는지 확인한다."
+      },
+      {
+        "severity": "low",
+        "file": "tools/verify/hooks/hc-run.sh",
+        "line": 77,
+        "claim": "HC-09와 HC-10h는 mark()를 쓰지 않아 claude 실패(인증, 예산 0.2달러 초과, timeout 180)를 걸러내지 못한다. 실패해도 'PreCompact 호출 0회'나 'Stop 호출 N회'가 정상 결과처럼 나온다. 근거 칸의 rc만 보면 알 수 있다. check-results.mjs도 rc는 검사하지 않는다. HC-10h의 '헤드리스에서는 호출되지 않는다'는 결과가 claude 실패와 구별되지 않는다.",
+        "reproduction": "존재하지 않는 인증이나 `--max-budget-usd` 초과 상태에서 hc-run.sh를 실행한다. HC-10h 행이 '판정 불가' 없이 'PreCompact 호출 0회 | rc 1'로 나오고, check-results.mjs도 통과한다."
+      },
+      {
+        "severity": "low",
+        "file": "tools/verify/hooks/hc-run.sh",
+        "line": 59,
+        "claim": "HC-05(실행 파일 없음 + block)는 호출 기록이 없고, 대화형 HC-05i와 H-09a~c도 PreToolUse 거부 Hook에 기록이 없다. 그래서 MARK 없음이 Hook 차단 때문인지 모델이 touch를 시도하지 않았기 때문인지 구별되지 않는다. 헤드리스는 rc와 JSON 응답 검사만 있고 모델이 도구를 시도했는지는 보지 않는다. 대화형은 응답 종료 화면만 본다.",
+        "reproduction": "HC-05를 실행해 out.json을 연다. 모델이 Bash를 호출했는지(tool_use 여부)는 표에 남지 않는다. 모델이 명령을 거부하면 같은 '차단' 행이 나온다."
+      },
+      {
+        "severity": "low",
+        "file": "tools/verify/hooks/hc-interactive.sh",
+        "line": 108,
+        "claim": "HC-09i는 Bash 도구를 뺀 다른 조건(--tools Read)으로 쟀는데 표의 조건 이름 '대화형 Stop을 계속 exit 2'에는 이 차이가 없다. 이 결과가 OQ-03의 '헤드리스와 같다. 해결' 결론에 들어간다. 시간 초과 두 건(HC-09i, HC-10a)은 따로 다시 돌린 출력이라 '스크립트 출력을 그대로 붙인 것'이라는 설명과 약간 어긋난다. 이 사정은 결과 파일 머리말에 적혀 있다.",
+        "reproduction": "hc-interactive.sh <claude> HC-09i를 실행한다. 이 호출은 `TOOLS=Read start`라서 헤드리스 HC-09(Bash 포함)와 조건이 다르다."
+      },
+      {
+        "severity": "low",
+        "file": "plan-draft.md",
+        "line": 2975,
+        "claim": "E.2 제목이 '2.1.331, W0-1에서 2.1.332로 다시 잼'이라서 표 전체를 다시 쟀다고 읽힌다. 실제로는 HC-01~09와 HC-10만 다시 쟀고 HC-11~20은 2.1.331 값 그대로다. 표 머리말의 '모두 claude -p로 1회'도 이제 HC-10, H-09(대화형)와 맞지 않는다. DS-03 98행의 '확인 필요(W0-1)'와 OQ-01도 갱신되지 않았다. 영어판 plan-draft.en.md도 같다.",
+        "reproduction": "plan-draft.md의 E.2 제목과 머리말을 읽고 HC-11~20 행의 측정 버전을 본다. 행마다 버전이 적혀 있지 않다."
+      },
+      {
+        "severity": "low",
+        "file": "tools/verify/hooks/hc-interactive.sh",
+        "line": 6,
+        "claim": "폴더 신뢰 화면을 'Yes'로 넘기면 ~/.claude.json에 임시 폴더 항목이 남는다. trap은 $BASE만 지우고 이 항목은 되돌리지 않는다. 헤더 주석에 적혀 있지만, 실행할 때마다 사용자 설정이 쌓인다.",
+        "reproduction": "hc-interactive.sh를 한 번 실행한 뒤 ~/.claude.json의 projects 항목에 /tmp/hc-int.*/ 경로가 남아 있는지 본다."
+      }
+    ]
+  }
+]
