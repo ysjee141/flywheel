@@ -108,12 +108,13 @@ flowchart TB
 **Decision:** The Leader user runs `sudo -n -u fw-agent /usr/local/lib/fw/fw-agent-launch <task-id>`. The sudo rule allows only this command.
 
 ```text
-# /etc/sudoers.d/fw (root 0440)
-<leader> ALL=(fw-agent) NOPASSWD: /usr/local/lib/fw/fw-agent-launch
-Defaults!/usr/local/lib/fw/fw-agent-launch env_reset, !setenv
+# /etc/sudoers.d/fw (root 0444)
+<leader> ALL=(fw-agent) NOPASSWD: NOSETENV: /usr/local/lib/fw/fw-agent-launch
 ```
 
-- `fw-agent-launch` is owned by root, mode 0755, a single built file. Its hash is recorded at install and compared at start (same as §5.4.3 rule 2).
+- **sudo-rs (W0-2):** sudo on Ubuntu 26.04 is sudo-rs. sudo-rs cannot turn `env_reset` off, so it is always on. So the `NOSETENV:` tag, not `Defaults!… env_reset, !setenv`, blocks `sudo VAR=value` (L-05). The file mode is 0444. It holds no secret, and host change monitoring (section 9.1), which runs as the Leader, must read its hash.
+
+- `fw-agent-launch` is a two-line sh file, owned by root, mode 0755. It runs the single file `$FW_LIB/launch/fw-agent-launch.ts` with the node copied at install (`$FW_LIB/toolchain/bin/node`) (W0-2). node and Claude Code live in the Leader's home, which `fw-agent` cannot enter, so the install copies them into `$FW_LIB`. Its hash is recorded at install (`fw-agent-launch.sha256`) and compared at start (same as §5.4.3 rule 2).
 - The argument is one task ID. If it does not match `^tsk_[0-9a-z]{26}$`, it exits with code 2.
 - The launcher does not receive the task spec from `fw-core`. It reads a read-only launch file written by the Leader (`$FW_RUN/tasks/<id>/launch.json`, Leader-owned 0640, group `fw-sock`).
 
@@ -131,6 +132,8 @@ Defaults!/usr/local/lib/fw/fw-agent-launch env_reset, !setenv
 2. Create the work folder and the per-task settings folder (section 6.2).
 3. Clear environment variables and set only the needed values.
 4. Run `claude` under the resource caps (section 5.4).
+
+The block below lists the environment variables and arguments passed. The W0-2 implementation does not use `env -i`; it starts a `systemd-run --user` service. Environment variables go through a 0600 environment file (`EnvironmentFile`), so the token never appears on a command line (`ps` shows other users' command lines too). Variables the user manager would pass (`SSH_AUTH_SOCK`, `XDG_DATA_DIRS`, and others) are read by name with `systemctl --user show-environment` and all removed with `UnsetEnvironment` (V-03).
 
 ```bash
 env -i \
@@ -159,7 +162,7 @@ env -i \
 - The working directory (cwd) is the task clone.
 - The token is read only inside the launcher. The `credentials` setting hides it from commands in the sandbox (section 5.3).
 - `FW_TASK_TOKEN` is the task token that the Hook entry point (DS-03) and the Memory MCP (DS-15) use to authenticate to `agent.sock`. The core writes it to `$TASK_RUN/token` (0640, Leader:`fw-sock`) and revokes it when the task ends (DS-10 section 5.8). The `credentials` setting hides it from commands in the sandbox.
-- `CLAUDE_CONFIG_DIR` is new for each task. Settings, logs, and approvals of the previous task do not carry over. Cost: every task starts in first-run state. Whether a first-run prompt blocks non-interactive `-p` needs checking (W0-2).
+- `CLAUDE_CONFIG_DIR` is new for each task. Settings, logs, and approvals of the previous task do not carry over. Cost: every task starts in first-run state. A first-run prompt does not block non-interactive `-p` (measured in W0-2, OQ-02).
 - Claude Code is installed in per-version folders with updates blocked (§16.4). Only allowlisted versions run.
 - `--bare`, `--dangerously-*`, and the `auto` and `bypassPermissions` modes are not used.
 
@@ -174,8 +177,8 @@ Settings go as inline JSON, not a file. A settings file was re-read during the s
     "allow": ["Read", "Grep", "Glob", "Edit", "Write", "Bash"],
     "deny": [
       "Read(~/.config/fw/**)", "Read(~/.ssh/**)", "Read(~/.aws/**)",
-      "Read(~/.config/gh/**)", "Read(**/.env*)", "Read(/mnt/**)",
-      "Read(~/Library/Keychains/**)",
+      "Read(~/.config/gh/**)", "Read(**/.env*)", "Read(//mnt/**)",
+      "Read(//run/fw/**)", "Read(~/Library/Keychains/**)", "Edit(//mnt/**)",
       "Edit(**/.git/**)", "Edit(**/.claude/**)", "Edit(**/.codex/**)",
       "Edit(**/.mcp.json)", "Edit(**/.github/workflows/**)",
       "Edit(~/.bashrc)", "Edit(~/.profile)", "Edit(~/.zshrc)",
@@ -187,11 +190,12 @@ Settings go as inline JSON, not a file. A settings file was re-read during the s
     "failIfUnavailable": true,
     "allowUnsandboxedCommands": false,
     "filesystem": { "denyRead": ["~/", "/mnt"], "allowRead": ["."] },
-    "network": { "allowedDomains": ["<profile allowlist>"] },
+    "network": { "allowedDomains": ["<profile allowlist>"], "strictAllowlist": true },
     "credentials": {
-      "files": ["~/.config/fw/oauth-token", "~/.config/fw/codex/auth.json",
-                "~/.config/fw/gemini/**", "$TASK_RUN/token"],
-      "envVars": ["CLAUDE_CODE_OAUTH_TOKEN", "FW_TASK_TOKEN"]
+      "files": [{ "path": "/var/lib/fw-agent/.config/fw/oauth-token", "mode": "deny" },
+                { "path": "$TASK_RUN/token", "mode": "deny" }],
+      "envVars": [{ "name": "CLAUDE_CODE_OAUTH_TOKEN", "mode": "deny" },
+                  { "name": "FW_TASK_TOKEN", "mode": "deny" }]
     }
   },
   "hooks": { "<set in DS-03>": [] },
@@ -201,10 +205,21 @@ Settings go as inline JSON, not a file. A settings file was re-read during the s
 
 - `fw-core` builds the real values from `policies/base.yaml` and the task's MCP profile (§6.7.3). The JSON above shows the structure.
 - Usage is read from `rate_limit_event` in `stream-json` (DS-16 section 5.1). The `statusLine` command is not called in `-p` runs, so it is not set (HC-22, D-29).
-- The Codex and Gemini auth files in `credentials.files` are used only by the review wrappers (DS-13). Implementation sessions are blocked twice: the Read deny rule (`~/.config/fw/**`) and the sandbox hiding.
+- Only the review wrappers (DS-13) use the Codex auth file. At W0-2 it lives in the Leader's account (`~/.config/fw/codex`, W0-11), not in `fw-agent`'s. Implementation sessions are blocked three times: the OS user boundary, the Read deny rule (`~/.config/fw/**`), and the sandbox hiding.
 - `Bash` in `allow` means sandboxed execution. `allowUnsandboxedCommands: false` blocks execution outside the sandbox.
 - WebFetch runs outside the sandbox. Only domains the profile allows are opened with `WebFetch(domain:…)` allow rules. The default allows none.
-- **Needs checking (W0-2):** Confirm the key names under `filesystem` and `credentials` and the path notation (`~` expansion) against the pinned version's documentation and real runs. The plan cited `credentials.files`, `credentials.envVars`, `denyRead`, `allowRead`, `allowedDomains`, `failIfUnavailable`, and `allowUnsandboxedCommands`.
+- **W0-2 results (2.1.332, OQ-01):** The evidence is `tools/verify/isolation/results/2.1.332.md`.
+  - **Paths in permission rules:** `//x` is absolute, `~/x` is the home, and `/x` is **relative to the project** (measured). So `Read(/mnt/**)` blocks nothing. Write `Read(//mnt/**)`.
+  - **`credentials` shape:** It is an array of objects, not of strings: `files: [{ path, mode }]` and `envVars: [{ name, mode }]`, where `mode` is `deny` or `mask` (schema inside the binary).
+  - **Allowlist:** `network.strictAllowlist: true` is needed to refuse hosts off the list instead of asking.
+  - **Worked as named:** `filesystem.denyRead` and `allowRead`, `failIfUnavailable`, and `allowUnsandboxedCommands` worked as named (V-01~04).
+  - **Layers that already exist:** The Read tool itself refuses process files such as `/proc/self/environ` (V-03b). In `dontAsk`, the Bash permission check refuses commands that name paths outside the project, before the sandbox. An encoded command gets past this check, and the sandbox and the OS user stop it (U-01~05).
+- **Invariants the launcher enforces (W0-2):** If settings break any of them, the launcher refuses with exit code 3 and does not rewrite the settings (L-06, L-07).
+  - Must be on: `sandbox.enabled`, `failIfUnavailable`, `network.strictAllowlist`
+  - Must be off: `allowUnsandboxedCommands`
+  - `permissions.defaultMode` must be `dontAsk`
+  - Not allowed: `disableAllHooks: true`, allow rules for tools outside the fixed set, other top-level keys such as `env` or `apiKeyHelper`, `excludedCommands`, Unix socket permissions, `filesystem.disabled`
+  - Only the launcher adds `credentials` and the deny rules for its token files.
 
 Default network allowlist (command sandbox):
 
@@ -223,12 +238,15 @@ Default network allowlist (command sandbox):
 
 | Host | Whole Claude process | One command (in sandbox) |
 |---|---|---|
-| Linux, WSL2 | `systemd-run --user --scope -p MemoryMax=<50% of PC> -p TasksMax=1024` | Caps of the sandbox backend (section 5.6) |
+| Linux, WSL2 | `systemd-run --user --wait --pipe` service: `MemoryMax=<50% of PC>`, `MemorySwapMax=0`, `TasksMax=1024`, `RuntimeMaxSec` | Caps of the sandbox backend (section 5.6) |
 | macOS | `ulimit -u 1024` + watchdog: every 5 seconds, sum the RSS of the process group and kill the group above the cap | Same |
 
 - `systemd-run --user` needs `fw-agent`'s user manager. Enable `loginctl enable-linger fw-agent` at install.
 - WSL2 needs `systemd=true` in `/etc/wsl.conf`.
-- The wall-time cap is the base policy's 60 minutes (§5.4.5). After 60 minutes, the launcher sends SIGTERM, and SIGKILL to the process group 10 seconds later (§5.7 rule 6).
+- **A service, not `--scope` (W0-2):** As a service, systemd reports why it stopped (`oom-kill`, `timeout`). The launcher reports that as exit code 6 with `FW-E-SANDBOX limit:memory` or `limit:wall` (U-04). The process cap only makes fork fail; the session goes on.
+- Without `MemorySwapMax=0`, memory above the cap goes to swap and the process is not stopped.
+- `limits` in `launch.json` can lower the caps. Values above 50% of PC memory or above 1024 are refused (L-10).
+- The wall-time cap is the base policy's 60 minutes (§5.4.5). After `RuntimeMaxSec`, systemd sends SIGTERM, and SIGKILL to every remaining process 10 seconds later (`TimeoutStopSec`) (§5.7 rule 6).
 - The macOS watchdog can react late. So auto-merge on macOS opens only after SB-07 passes separately (R-23).
 
 | Alternative | Why not |
@@ -238,10 +256,14 @@ Default network allowlist (command sandbox):
 
 ### 5.5 Shell Startup Files and Autostart Locations (U-05)
 
-`fw-agent` owns its home. So permission rules alone cannot stop writes to files like `~/.bashrc` at the OS level. Two measures are combined.
+Permission rules alone cannot stop writes to files like `~/.bashrc` at the OS level. Three measures are combined (changed in W0-2).
 
-1. Create startup files and autostart folders in advance, owned by root: `.bashrc`, `.profile`, `.zshrc`, `.bash_profile`, `.config/systemd/`, `.config/autostart/`, `Library/LaunchAgents/`. Files 0644, folders 0755.
-2. Set the sticky bit on the `fw-agent` home (mode 1750). With the sticky bit, `fw-agent` cannot delete or rename root-owned files.
+1. **The home is owned by root (root:`fw-sock` 0750).** The first design put the sticky bit on an `fw-agent`-owned home (1750). But a directory owner can delete or rename files in it even with the sticky bit. So the home itself is now root-owned. `fw-agent` cannot create entries in it, and writes only in `.config/fw/`, `.cache/`, and `work/`.
+2. **Startup files and autostart folders are owned by root.**
+   - Files (0644): `.bashrc`, `.profile`, `.zshrc`, `.bash_profile`, `.bash_login`, `.bash_logout`
+   - Folders (0755): `.config/`, `.config/systemd/`, `.config/autostart/`, `.config/environment.d/`, `.local/share/systemd/`, and `Library/LaunchAgents/` on macOS
+   - With linger, `fw-agent`'s user manager runs, so every place a user unit file could go is blocked.
+3. **Scheduled runs are blocked.** `fw-agent` is listed in `/etc/cron.deny` and `/etc/at.deny`. Inside the command sandbox, connecting to the user bus is refused too (U-05).
 
 `fw-agent` has no login shell, so startup files never run. They are still blocked because other tools may read them.
 
@@ -277,10 +299,13 @@ Claude Code provides the command sandbox. `packages/sandbox` is for other isolat
 |---|---|---|---|
 | All of `$FW_LIB` | root:root (macOS root:wheel) | 0755, files 0755/0644 | Launcher, Hook build files, policy deployments, toolchain |
 | `$FW_LIB/policies/<hash>/` | root | 0755 | Per-version deployment of policy and Hooks. The Leader cannot create it without sudo through `fw policy deploy`; the install command (`fw install`) deploys it as root |
+| `$FW_RUN/tasks/` | Leader:`fw-sock` | 2750 | The setgid bit gives new task folders the `fw-sock` group (W0-2) |
 | `$TASK_RUN` = `$FW_RUN/tasks/<id>/` | Leader:`fw-sock` | 0750 | Task inputs written by the core and read by `fw-agent`: `launch.json` (0640), `prompt.md`, `AGENTS.md`, `mcp.json`, `plugins/` (DS-17), `context/` (DS-11), `hook-state/files.json` (DS-03), `review-input/` (DS-13), `verify-src.tar` (DS-12), `agent.sock` (0660) |
 | `$FW_RUN/usage/` | Leader:`fw-sock` | 1770 | Usage observation files (DS-16). The sticky bit stops users deleting each other's files |
-| `$FW_MIRROR/<repo>.git` | Leader:`fw-mirror` | 0750, files 0640 | Bare mirror updated by `fw-core` |
-| `$FW_AGENT_HOME` | fw-agent:fw-agent | 1750 | Sticky bit (section 5.5) |
+| `/var/lib/fw/` | Leader:`fw-sock` | 0750 | Freeze file `freeze` (section 9.1). `fw-agent` can only read it (W0-2) |
+| `$FW_MIRROR/<repo>.git` | Leader:`fw-mirror` | 0750, files 0640 | Bare mirror updated by `fw-core`. `$FW_MIRROR` is 2750 (setgid) |
+| `$FW_AGENT_HOME` | root:`fw-sock` | 0750 | Root-owned (section 5.5). Startup files and locked folders are root-owned too |
+| `$FW_AGENT_HOME/work/`, `work/<id>/` | fw-agent:`fw-sock` | 0710 | The Leader can enter and read only `out/` |
 | `$FW_AGENT_HOME/.config/fw/oauth-token` | fw-agent | 0600 | Subscription token. Hidden by permission rules and the sandbox |
 | `$FW_AGENT_HOME/work/<id>/repo/` | fw-agent | 0700 | Task clone |
 | `$FW_AGENT_HOME/work/<id>/out/` | fw-agent:`fw-sock` | 0750 | Artifacts. `fw-core` reads them with `O_NOFOLLOW` (§5.4.6 rule 6) |
@@ -354,6 +379,7 @@ export function translatePolicy(policy: BasePolicy, backend: BackendId): Backend
 ```
 
 - `translatePolicy` turns one policy file (§5.4.5) into each backend's format: a bwrap argument list, a Seatbelt profile string, or Docker run options.
+- **W0-2 implementation:** The signature is `translatePolicy(spec: RunSpec, backend): Result<string[]>`. DS-05 defines `BasePolicy`, so until then `RunSpec` carries the policy. Only the bwrap backend exists (Seatbelt and Docker come with W0-9). Commands run in bwrap inside a `systemd-run --user` service. `network` supports only `"none"`; `proxySock` opens when the DS-12 relay exists. `autoMergeAllowed` stays false until it reads the SB results.
 - Every function follows the 25 LOC rule (§13.3).
 
 ### 7.2 `fw-agent-launch`
@@ -385,7 +411,8 @@ One mode may come before the task ID: `--stop`, `--export`, `--fetch`, `--verify
 | `max_turns`, `wall_seconds` | integer | The smaller of the role spec and the base policy |
 | `policy_hash` | 64 hex | Must match `$FW_LIB/policies/<hash>/` |
 | `settings` | object | Inline settings in section 5.3 |
-| `prompt_file`, `agents_md_file` | path | Inside `$FW_RUN/tasks/<id>/` |
+| `prompt_file`, `agents_md_file` | file name | Inside `$FW_RUN/tasks/<id>/`, no path separator |
+| `limits` (optional) | `{ memory_mib?, processes? }` | Only to lower the caps. Above 50% of PC memory or 1024 is refused (W0-2) |
 
 ## 8. Error Handling
 
@@ -397,19 +424,26 @@ One mode may come before the task ID: `--stop`, `--export`, `--fetch`, `--verify
 | Resource cap exceeded | Kill process group. Task `blocked`, cause `limit:<kind>` | `FW-E-SANDBOX` |
 | Token file missing or expired | Do not run. Point to the "token renewal" runbook | `FW-E-POLICY` |
 | sudo rule missing | `fw doctor` reports it. Do not run | `FW-E-SANDBOX` |
+| Freeze file `/var/lib/fw/freeze` exists | Do not run (exit code 3). The Leader lifts it by deleting the file after investigating | `FW-E-POLICY` |
 
 ## 9. Security Considerations
 
 1. **Remaining risk 1, token exposure:** The Claude process holds the token. If file tools or Hooks can read the process environment, it is exposed. The damage is quota misuse. The plan accepts this risk (R-19).
 2. **Remaining risk 2, kernel or sandbox flaws:** Unknown flaws are not blocked. Host change monitoring (section 9.1) finds them after the fact.
 3. **Same-user attack surface:** Hooks run as `fw-agent`, and an agent under the same user can tamper with Hook processes. So Hook results are never used as evidence (§5.4.3 rule 4).
-4. **WSL2:** Windows drives (`/mnt/c`) have broad default permissions. `[automount] options = "metadata,uid=<Leader UID>,umask=077"` in `/etc/wsl.conf` limits access to the Leader. Because of these permissions, `fw-agent` cannot run Windows executables. Whether this affects the Leader's existing work needs checking (W0-2).
+4. **WSL2:** Windows drives (`/mnt/c`) have broad default permissions. `[automount] options = "metadata,uid=<Leader UID>,umask=077"` in `/etc/wsl.conf` limits access to the Leader. Because of these permissions, `fw-agent` cannot run Windows executables. Whether this affects the Leader's existing work needs checking (W0-2). **W0-2 decision:** The Leader put it on hold. If the side effects cannot be predicted, it is not changed. So `/mnt/c` is now 777, and `fw-agent` can reach it at the OS level. Only two layers block it: the command sandbox (`/mnt` hidden) and deny rules (`Read(//mnt/**)`, `Edit(//mnt/**)`) (V-02, V-04, V-04w, plan R-27).
 5. **macOS Keychain:** `fw-agent` has no GUI login, so it has no login Keychain. The Leader's Keychain files are inside the Leader's home and blocked by OS permissions (SB-13).
 6. **sudo logs:** Every run is in the sudo log. Host change monitoring also checks the hash of the sudo rule file.
 
 ### 9.1 Host Change Monitoring
 
 `fw-core` checks once a day and reports in the daily digest.
+
+**Before `fw-core` (W0-2):**
+- The Leader runs `tools/install/host-watch.sh`. The baseline is `$FW_LIB/host-baseline.sha256` (root-owned), written by the install.
+- The freeze file `/var/lib/fw/freeze` stands in for `fw freeze`. The launcher refuses with exit code 3 while it exists (H-01~06).
+- crontab and at are blocked before any watching, through `cron.deny` and `at.deny`.
+- A rule file other than `fw` in `/etc/sudoers.d` also freezes.
 
 | Target | Check | On difference |
 |---|---|---|
@@ -502,8 +536,8 @@ V-05 is a review wrapper test and is detailed in DS-13. Reproduction with Gemini
 
 | ID | Question | How to check | Work |
 |---|---|---|---|
-| OQ-01 | Do the inline `sandbox.filesystem` and `sandbox.credentials` key names and `~` expansion work in the pinned version? | Check pinned docs and measure V-03, V-04 | W0-2 |
-| OQ-02 | With a fresh `CLAUDE_CONFIG_DIR` per task, does a `-p` run proceed without a first-run prompt? | Measure | W0-2 |
-| OQ-03 | Does the WSL2 `umask=077` automount affect the Leader's Windows integration (VS Code, Git for Windows)? | Use it for one week on the Leader's setup | W0-2 |
+| OQ-01 | Do the inline `sandbox.filesystem` and `sandbox.credentials` key names and `~` expansion work in the pinned version? | Resolved (W0-2): `credentials` is an array of objects, absolute paths in permission rules use `//`, and `~/` works. Section 5.3 | W0-2 |
+| OQ-02 | With a fresh `CLAUDE_CONFIG_DIR` per task, does a `-p` run proceed without a first-run prompt? | Resolved (W0-2): it does (L-01) | W0-2 |
+| OQ-03 | Does the WSL2 `umask=077` automount affect the Leader's Windows integration (VS Code, Git for Windows)? | On hold (W0-2 Leader decision). Not applied; kept as R-27 | Undecided |
 | OQ-04 | Does a hidden macOS user authenticate with `CLAUDE_CODE_OAUTH_TOKEN` alone (no Keychain)? | Measure | W0-9 |
 | OQ-05 | Does root deployment become a burden when policy deployments are frequent? | Records over 4 weeks of Phase 1 | W1-4 |

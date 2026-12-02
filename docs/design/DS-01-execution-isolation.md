@@ -108,12 +108,13 @@ flowchart TB
 **결정:** 리더 사용자가 `sudo -n -u fw-agent /usr/local/lib/fw/fw-agent-launch <task-id>`로 실행한다. sudo 규칙은 이 명령 하나만 허용한다.
 
 ```text
-# /etc/sudoers.d/fw (root 0440)
-<리더> ALL=(fw-agent) NOPASSWD: /usr/local/lib/fw/fw-agent-launch
-Defaults!/usr/local/lib/fw/fw-agent-launch env_reset, !setenv
+# /etc/sudoers.d/fw (root 0444)
+<리더> ALL=(fw-agent) NOPASSWD: NOSETENV: /usr/local/lib/fw/fw-agent-launch
 ```
 
-- `fw-agent-launch`는 root 소유, 0755, 단일 빌드 파일이다. 설치 때 해시를 기록하고 시작 때 비교한다(§5.4.3 규칙 2와 같은 방식).
+- **sudo-rs (W0-2):** Ubuntu 26.04의 sudo는 sudo-rs다. sudo-rs는 `env_reset`을 끌 수 없어 항상 켜져 있다. 그래서 `Defaults!… env_reset, !setenv` 대신 `NOSETENV:` 태그로 `sudo VAR=값`을 막는다(L-05). 파일 모드는 0444다. 내용에 비밀이 없고, 리더 사용자로 도는 호스트 변경 감시(본문 9.1절)가 해시를 읽어야 한다.
+
+- `fw-agent-launch`는 root 소유 0755인 2줄짜리 sh 파일이다. 설치 때 복사한 node(`$FW_LIB/toolchain/bin/node`)로 단일 파일 `$FW_LIB/launch/fw-agent-launch.ts`를 실행한다(W0-2). node와 Claude Code는 리더 홈 안에 있어 `fw-agent`가 실행할 수 없으므로 설치가 `$FW_LIB`로 복사한다. 설치 때 해시를 기록하고(`fw-agent-launch.sha256`) 시작 때 비교한다(§5.4.3 규칙 2와 같은 방식).
 - 인자는 작업 ID 하나다. 형식 `^tsk_[0-9a-z]{26}$`가 아니면 종료 코드 2로 끝낸다.
 - 실행기는 작업 명세를 `fw-core`에서 받지 않는다. 리더가 쓴 읽기 전용 실행 파일(`$FW_RUN/tasks/<id>/launch.json`, 리더 소유 0640, 그룹 `fw-sock`)을 읽는다.
 
@@ -131,6 +132,8 @@ Defaults!/usr/local/lib/fw/fw-agent-launch env_reset, !setenv
 2. 작업 폴더와 작업별 설정 폴더를 만든다(본문 6.2절).
 3. 환경 변수를 비우고 필요한 값만 넣는다.
 4. 자원 상한 아래에서 `claude`를 실행한다(본문 5.4절).
+
+아래 블록은 넘기는 환경 변수와 인자의 목록이다. W0-2 구현은 `env -i`를 쓰지 않고 `systemd-run --user` 서비스로 띄운다. 환경 변수는 0600 환경 파일(`EnvironmentFile`)로 넘긴다. 명령행에 토큰이 나오지 않게 하기 위해서다(`ps`는 다른 사용자의 명령행도 보여 준다). 사용자 관리자가 넘기는 변수(`SSH_AUTH_SOCK`, `XDG_DATA_DIRS` 등)는 `systemctl --user show-environment`로 이름을 읽어 `UnsetEnvironment`로 모두 지운다(V-03).
 
 ```bash
 env -i \
@@ -159,7 +162,7 @@ env -i \
 - 작업 디렉터리(cwd)는 작업 clone이다.
 - 토큰은 실행기 안에서만 읽는다. 명령 샌드박스에서는 `credentials` 설정으로 숨긴다(본문 5.3절).
 - `FW_TASK_TOKEN`은 Hook 진입점(DS-03)과 Memory MCP(DS-15)가 `agent.sock`에 인증할 때 쓰는 작업 토큰이다. 코어가 `$TASK_RUN/token`(0640, 리더:`fw-sock`)에 쓰고, 작업이 끝나면 폐기한다(DS-10 본문 5.8절). 명령 샌드박스에서는 `credentials`로 숨긴다.
-- `CLAUDE_CONFIG_DIR`을 작업마다 새로 만든다. 이전 작업의 설정, 기록, 승인이 다음 작업으로 넘어가지 않는다. 대가: 작업마다 첫 실행 상태가 된다. 비대화형 `-p`에서 첫 실행 안내가 막는지는 확인 필요(W0-2).
+- `CLAUDE_CONFIG_DIR`을 작업마다 새로 만든다. 이전 작업의 설정, 기록, 승인이 다음 작업으로 넘어가지 않는다. 대가: 작업마다 첫 실행 상태가 된다. 비대화형 `-p`에서 첫 실행 안내는 막지 않았다(W0-2 실측, OQ-02).
 - Claude Code는 버전별 폴더에 설치하고 업데이트를 막는다(§16.4). 허용 목록에 있는 버전만 실행한다.
 - `--bare`, `--dangerously-*`, `auto`·`bypassPermissions` 모드는 쓰지 않는다.
 
@@ -174,8 +177,8 @@ env -i \
     "allow": ["Read", "Grep", "Glob", "Edit", "Write", "Bash"],
     "deny": [
       "Read(~/.config/fw/**)", "Read(~/.ssh/**)", "Read(~/.aws/**)",
-      "Read(~/.config/gh/**)", "Read(**/.env*)", "Read(/mnt/**)",
-      "Read(~/Library/Keychains/**)",
+      "Read(~/.config/gh/**)", "Read(**/.env*)", "Read(//mnt/**)",
+      "Read(//run/fw/**)", "Read(~/Library/Keychains/**)", "Edit(//mnt/**)",
       "Edit(**/.git/**)", "Edit(**/.claude/**)", "Edit(**/.codex/**)",
       "Edit(**/.mcp.json)", "Edit(**/.github/workflows/**)",
       "Edit(~/.bashrc)", "Edit(~/.profile)", "Edit(~/.zshrc)",
@@ -187,11 +190,12 @@ env -i \
     "failIfUnavailable": true,
     "allowUnsandboxedCommands": false,
     "filesystem": { "denyRead": ["~/", "/mnt"], "allowRead": ["."] },
-    "network": { "allowedDomains": ["<프로파일 허용 목록>"] },
+    "network": { "allowedDomains": ["<프로파일 허용 목록>"], "strictAllowlist": true },
     "credentials": {
-      "files": ["~/.config/fw/oauth-token", "~/.config/fw/codex/auth.json",
-                "~/.config/fw/gemini/**", "$TASK_RUN/token"],
-      "envVars": ["CLAUDE_CODE_OAUTH_TOKEN", "FW_TASK_TOKEN"]
+      "files": [{ "path": "/var/lib/fw-agent/.config/fw/oauth-token", "mode": "deny" },
+                { "path": "$TASK_RUN/token", "mode": "deny" }],
+      "envVars": [{ "name": "CLAUDE_CODE_OAUTH_TOKEN", "mode": "deny" },
+                  { "name": "FW_TASK_TOKEN", "mode": "deny" }]
     }
   },
   "hooks": { "<DS-03에서 정한다>": [] },
@@ -201,10 +205,21 @@ env -i \
 
 - 실제 값은 `policies/base.yaml`과 작업의 MCP 프로파일(§6.7.3)에서 `fw-core`가 만든다. 위 JSON은 구조 예시다.
 - 사용량은 `stream-json`의 `rate_limit_event`에서 읽는다(DS-16 본문 5.1절). `-p` 실행에서는 `statusLine` 명령이 호출되지 않으므로 넣지 않는다(HC-22, D-29).
-- `credentials.files`의 Codex·Gemini 인증 파일은 리뷰 래퍼(DS-13)만 쓴다. 구현 세션은 Read 거부(`~/.config/fw/**`)와 샌드박스 숨김 두 겹으로 막는다.
+- Codex 인증 파일은 리뷰 래퍼(DS-13)만 쓴다. W0-2 시점에는 리더 계정(`~/.config/fw/codex`, W0-11)에 있고 `fw-agent`에는 없다. 구현 세션은 OS 사용자 경계, Read 거부(`~/.config/fw/**`), 샌드박스 숨김 세 겹으로 막힌다.
 - `allow`의 `Bash`는 샌드박스 안 실행을 뜻한다. 샌드박스 밖 실행은 `allowUnsandboxedCommands: false`로 막는다.
 - WebFetch는 샌드박스 밖에서 돈다. 프로파일이 허용한 도메인만 `WebFetch(domain:…)` 허용 규칙으로 연다. 기본은 허용하지 않는다.
-- **확인 필요(W0-2):** `filesystem`, `credentials` 아래 키 이름과 경로 표기(`~` 확장)를 고정 버전의 문서와 실측으로 확인한다. 계획서는 `credentials.files`, `credentials.envVars`, `denyRead`, `allowRead`, `allowedDomains`, `failIfUnavailable`, `allowUnsandboxedCommands`를 근거로 들었다.
+- **W0-2 결과(2.1.332, OQ-01):** 근거는 `tools/verify/isolation/results/2.1.332.md`다.
+  - **권한 규칙의 경로 표기:** `//x`는 절대 경로, `~/x`는 홈, `/x`는 **프로젝트 기준 상대 경로**다(실측). 그래서 `Read(/mnt/**)`는 아무것도 막지 못한다. `Read(//mnt/**)`로 쓴다.
+  - **`credentials` 형식:** 문자열 배열이 아니라 객체 배열이다. `files: [{ path, mode }]`, `envVars: [{ name, mode }]`이고, `mode`는 `deny` 또는 `mask`다(바이너리 안 스키마).
+  - **허용 목록:** `network.strictAllowlist: true`가 있어야 목록 밖 호스트를 묻지 않고 거부한다.
+  - **그대로 동작한 것:** `filesystem.denyRead`·`allowRead`, `failIfUnavailable`, `allowUnsandboxedCommands`는 이름 그대로 동작했다(V-01~04).
+  - **이미 있는 다른 층:** Read 도구는 `/proc/self/environ` 같은 프로세스 파일을 스스로 읽지 않는다(V-03b). `dontAsk`의 Bash 권한 검사는 프로젝트 밖 경로를 쓴 명령을 샌드박스보다 먼저 거부한다. 인코딩한 명령은 이 검사를 지나고, 샌드박스와 OS 사용자가 막는다(U-01~05).
+- **실행기가 강제하는 불변 조건(W0-2):** 다음 중 하나라도 어기면 고쳐 쓰지 않고 종료 코드 3으로 거부한다(L-06, L-07).
+  - 켜져 있어야 하는 것: `sandbox.enabled`, `failIfUnavailable`, `network.strictAllowlist`
+  - 꺼져 있어야 하는 것: `allowUnsandboxedCommands`
+  - `permissions.defaultMode`는 `dontAsk`
+  - 허용하지 않는 것: `disableAllHooks: true`, 정해진 도구 밖의 허용 규칙, `env`·`apiKeyHelper` 같은 다른 최상위 키, `excludedCommands`, Unix 소켓 허용, `filesystem.disabled`
+  - `credentials`와 토큰 파일 거부 규칙은 실행기만 넣는다.
 
 기본 네트워크 허용 목록(명령 샌드박스):
 
@@ -223,12 +238,15 @@ env -i \
 
 | 호스트 | Claude 프로세스 전체 | 명령 한 개 (샌드박스 안) |
 |---|---|---|
-| Linux, WSL2 | `systemd-run --user --scope -p MemoryMax=<PC의 50%> -p TasksMax=1024` | 샌드박스 백엔드의 상한(본문 5.6절) |
+| Linux, WSL2 | `systemd-run --user --wait --pipe` 서비스: `MemoryMax=<PC의 50%>`, `MemorySwapMax=0`, `TasksMax=1024`, `RuntimeMaxSec` | 샌드박스 백엔드의 상한(본문 5.6절) |
 | macOS | `ulimit -u 1024` + 감시 프로세스: 5초마다 프로세스 그룹의 RSS 합계를 확인하고 상한을 넘으면 그룹을 종료 | 같음 |
 
 - `systemd-run --user`는 `fw-agent`의 사용자 관리자가 필요하다. 설치 때 `loginctl enable-linger fw-agent`를 켠다.
 - WSL2는 `/etc/wsl.conf`에서 `systemd=true`가 필요하다.
-- 실행 시간 상한은 기본 정책의 60분이다(§5.4.5). 실행기가 60분 뒤 SIGTERM, 10초 뒤 프로세스 그룹에 SIGKILL을 보낸다(§5.7 규칙 6).
+- **`--scope` 대신 서비스(W0-2):** 서비스로 띄우면 systemd가 끝난 이유(`oom-kill`, `timeout`)를 알려 준다. 실행기는 이를 종료 코드 6과 `FW-E-SANDBOX limit:memory`, `limit:wall`로 보고한다(U-04). 프로세스 수 상한은 fork만 실패시키고 세션은 계속된다.
+- `MemorySwapMax=0`이 없으면 상한을 넘는 메모리가 스왑으로 빠져 종료되지 않는다.
+- `launch.json`의 `limits`로 상한을 낮출 수 있다. PC 메모리의 50%나 1024를 넘는 값은 거부한다(L-10).
+- 실행 시간 상한은 기본 정책의 60분이다(§5.4.5). `RuntimeMaxSec`이 지나면 systemd가 SIGTERM을 보내고, 10초 뒤(`TimeoutStopSec`) 남은 프로세스 전체에 SIGKILL을 보낸다(§5.7 규칙 6).
 - macOS 감시 프로세스는 늦게 반응할 수 있다. 그래서 macOS의 자동 병합은 SB-07을 따로 통과한 뒤 연다(R-23).
 
 | 대안 | 채택하지 않은 이유 |
@@ -238,10 +256,14 @@ env -i \
 
 ### 5.5 셸 시작 파일과 자동 실행 위치 (U-05)
 
-`fw-agent`는 자기 홈의 소유자다. 그래서 권한 규칙만으로는 `~/.bashrc` 같은 파일 쓰기를 OS 수준에서 막지 못한다. 다음 두 가지를 함께 쓴다.
+권한 규칙만으로는 `~/.bashrc` 같은 파일 쓰기를 OS 수준에서 막지 못한다. 다음 세 가지를 함께 쓴다(W0-2에서 고침).
 
-1. 시작 파일과 자동 실행 폴더를 root 소유로 미리 만든다: `.bashrc`, `.profile`, `.zshrc`, `.bash_profile`, `.config/systemd/`, `.config/autostart/`, `Library/LaunchAgents/`. 파일 0644, 폴더 0755.
-2. `fw-agent` 홈에 sticky 비트를 둔다(모드 1750). sticky 비트가 있으면 `fw-agent`가 root 소유 파일을 지우거나 이름을 바꾸지 못한다.
+1. **홈을 root 소유로 둔다(root:`fw-sock` 0750).** 처음 설계는 `fw-agent` 소유 홈에 sticky 비트(1750)를 두는 것이었다. 하지만 디렉터리 소유자는 sticky 비트가 있어도 그 안의 파일을 지우거나 이름을 바꿀 수 있다. 그래서 홈 자체를 root 소유로 바꿨다. `fw-agent`는 홈에 새 항목을 만들 수 없고, 쓰기는 `.config/fw/`, `.cache/`, `work/`에서만 한다.
+2. **시작 파일과 자동 실행 폴더를 root 소유로 만든다.**
+   - 파일(0644): `.bashrc`, `.profile`, `.zshrc`, `.bash_profile`, `.bash_login`, `.bash_logout`
+   - 폴더(0755): `.config/`, `.config/systemd/`, `.config/autostart/`, `.config/environment.d/`, `.local/share/systemd/`, macOS는 `Library/LaunchAgents/`
+   - linger로 `fw-agent`의 사용자 관리자가 돌기 때문에 사용자 단위 파일이 놓일 수 있는 위치를 모두 막는다.
+3. **예약 실행을 막는다.** `/etc/cron.deny`와 `/etc/at.deny`에 `fw-agent`를 넣는다. 명령 샌드박스 안에서는 사용자 버스 연결도 거부된다(U-05).
 
 `fw-agent`는 로그인 셸이 없으므로 시작 파일이 실행될 일은 없다. 그래도 다른 도구가 읽을 수 있으므로 막는다.
 
@@ -277,10 +299,13 @@ env -i \
 |---|---|---|---|
 | `$FW_LIB` 전체 | root:root (macOS root:wheel) | 0755, 파일 0755/0644 | 실행기, Hook 빌드 파일, 정책 배포본, 툴체인 |
 | `$FW_LIB/policies/<해시>/` | root | 0755 | 정책과 Hook의 버전별 배포본. 리더가 `fw policy deploy`로 sudo 없이 만들 수 없으므로 설치 명령(`fw install`)이 root로 배포한다 |
+| `$FW_RUN/tasks/` | 리더:`fw-sock` | 2750 | setgid 비트로 새 작업 폴더가 `fw-sock` 그룹을 받는다(W0-2) |
 | `$TASK_RUN` = `$FW_RUN/tasks/<id>/` | 리더:`fw-sock` | 0750 | 코어가 쓰고 `fw-agent`가 읽는 작업 입력: `launch.json`(0640), `prompt.md`, `AGENTS.md`, `mcp.json`, `plugins/`(DS-17), `context/`(DS-11), `hook-state/files.json`(DS-03), `review-input/`(DS-13), `verify-src.tar`(DS-12), `agent.sock`(0660) |
 | `$FW_RUN/usage/` | 리더:`fw-sock` | 1770 | 사용량 관측 파일(DS-16). sticky 비트로 서로의 파일을 지우지 못한다 |
-| `$FW_MIRROR/<repo>.git` | 리더:`fw-mirror` | 0750, 파일 0640 | `fw-core`가 갱신하는 bare 미러 |
-| `$FW_AGENT_HOME` | fw-agent:fw-agent | 1750 | sticky 비트(본문 5.5절) |
+| `/var/lib/fw/` | 리더:`fw-sock` | 0750 | 동결 파일 `freeze`(본문 9.1절). `fw-agent`는 읽기만 한다(W0-2) |
+| `$FW_MIRROR/<repo>.git` | 리더:`fw-mirror` | 0750, 파일 0640 | `fw-core`가 갱신하는 bare 미러. `$FW_MIRROR`는 2750(setgid) |
+| `$FW_AGENT_HOME` | root:`fw-sock` | 0750 | root 소유(본문 5.5절). 시작 파일과 잠금 폴더도 root 소유 |
+| `$FW_AGENT_HOME/work/`, `work/<id>/` | fw-agent:`fw-sock` | 0710 | 리더는 들어가서 `out/`만 읽는다 |
 | `$FW_AGENT_HOME/.config/fw/oauth-token` | fw-agent | 0600 | 구독 토큰. 권한 규칙과 샌드박스로 숨김 |
 | `$FW_AGENT_HOME/work/<id>/repo/` | fw-agent | 0700 | 작업 clone |
 | `$FW_AGENT_HOME/work/<id>/out/` | fw-agent:`fw-sock` | 0750 | 산출물. `fw-core`가 `O_NOFOLLOW`로 읽는다(§5.4.6 규칙 6) |
@@ -354,6 +379,7 @@ export function translatePolicy(policy: BasePolicy, backend: BackendId): Backend
 ```
 
 - `translatePolicy`는 하나의 정책 파일(§5.4.5)을 백엔드 형식으로 바꾼다. bwrap 인자 목록, Seatbelt 프로파일 문자열, Docker 실행 옵션이다.
+- **W0-2 구현:** 시그니처는 `translatePolicy(spec: RunSpec, backend): Result<string[]>`다. `BasePolicy`는 DS-05가 정하므로 그때까지 `RunSpec`이 정책을 담는다. bwrap 백엔드만 있다(Seatbelt·Docker는 W0-9). 명령은 `systemd-run --user` 서비스 안의 bwrap에서 돈다. `network`는 `"none"`만 되고, `proxySock`은 DS-12의 중계기가 생기면 연다. `autoMergeAllowed`는 SB 결과를 읽게 될 때까지 false다.
 - 모든 함수는 25 LOC 규칙을 따른다(§13.3).
 
 ### 7.2 `fw-agent-launch`
@@ -385,7 +411,8 @@ fw-agent-launch <task-id>
 | `max_turns`, `wall_seconds` | 정수 | 역할 명세와 기본 정책 중 작은 값 |
 | `policy_hash` | 64 hex | `$FW_LIB/policies/<해시>/`와 같아야 한다 |
 | `settings` | 객체 | 본문 5.3절의 인라인 설정 |
-| `prompt_file`, `agents_md_file` | 경로 | `$FW_RUN/tasks/<id>/` 안 |
+| `prompt_file`, `agents_md_file` | 파일 이름 | `$FW_RUN/tasks/<id>/` 안. 경로 구분자 없음 |
+| `limits` (선택) | `{ memory_mib?, processes? }` | 상한을 낮출 때만 쓴다. PC 메모리의 50%, 1024를 넘으면 거부(W0-2) |
 
 ## 8. 오류 처리
 
@@ -397,19 +424,26 @@ fw-agent-launch <task-id>
 | 자원 상한 초과 | 프로세스 그룹 종료. 작업은 `blocked`, 원인 `limit:<종류>` | `FW-E-SANDBOX` |
 | 토큰 파일 없음 또는 만료 | 실행하지 않는다. 런북 "토큰 갱신"으로 안내 | `FW-E-POLICY` |
 | sudo 규칙 없음 | `fw doctor`가 보고한다. 실행하지 않는다 | `FW-E-SANDBOX` |
+| 동결 파일 `/var/lib/fw/freeze` 있음 | 실행하지 않는다(종료 코드 3). 리더가 조사 뒤 파일을 지워 푼다 | `FW-E-POLICY` |
 
 ## 9. 보안 고려
 
 1. **남는 위험 1, 토큰 노출:** Claude 프로세스는 토큰을 가진다. 파일 도구와 Hook이 프로세스 환경을 읽을 수 있다면 노출된다. 피해는 사용량 도용이다. 계획서에서 받아들인 위험이다(R-19).
 2. **남는 위험 2, 커널·샌드박스 결함:** 알려지지 않은 결함은 막지 못한다. 호스트 변경 감시(본문 9.1절)로 사후에 찾는다.
 3. **같은 사용자 공격면:** Hook은 `fw-agent`로 돌고, 같은 사용자의 에이전트가 Hook 프로세스를 조작할 수 있다. 그래서 Hook 결과는 증거로 쓰지 않는다(§5.4.3 규칙 4).
-4. **WSL2:** Windows 드라이브(`/mnt/c`)는 기본 권한이 넓다. `/etc/wsl.conf`의 `[automount] options = "metadata,uid=<리더 UID>,umask=077"`로 리더만 접근하게 한다. Windows 실행 파일은 이 권한 때문에 `fw-agent`가 실행할 수 없다. 리더의 기존 작업에 영향이 있는지는 확인 필요(W0-2).
+4. **WSL2:** Windows 드라이브(`/mnt/c`)는 기본 권한이 넓다. `/etc/wsl.conf`의 `[automount] options = "metadata,uid=<리더 UID>,umask=077"`로 리더만 접근하게 한다. Windows 실행 파일은 이 권한 때문에 `fw-agent`가 실행할 수 없다. 리더의 기존 작업에 영향이 있는지는 확인 필요(W0-2). **W0-2 결정:** 리더가 보류로 정했다. 부작용을 예측할 수 없으면 바꾸지 않는다. 그래서 지금 `/mnt/c`는 777이고, `fw-agent`도 OS 수준에서 접근할 수 있다. 명령 샌드박스(`/mnt` 숨김)와 거부 규칙(`Read(//mnt/**)`, `Edit(//mnt/**)`) 두 겹으로만 막는다(V-02, V-04, V-04w, 계획서 R-27).
 5. **macOS Keychain:** `fw-agent`는 GUI 로그인이 없으므로 로그인 Keychain이 없다. 리더의 Keychain 파일은 리더 홈 안에 있어 OS 권한으로 막힌다(SB-13).
 6. **sudo 기록:** 모든 실행은 sudo 로그에 남는다. 호스트 변경 감시가 sudo 규칙 파일의 해시도 확인한다.
 
 ### 9.1 호스트 변경 감시
 
 매일 1회 `fw-core`가 확인하고 하루 요약에 보고한다.
+
+**`fw-core` 전(W0-2):**
+- 리더가 `tools/install/host-watch.sh`를 실행한다. 기준은 설치가 쓴 `$FW_LIB/host-baseline.sha256`(root 소유)이다.
+- `fw freeze` 대신 동결 파일 `/var/lib/fw/freeze`를 쓴다. 실행기는 이 파일이 있으면 종료 코드 3으로 거부한다(H-01~06).
+- crontab과 at은 감시 전에 `cron.deny`와 `at.deny`로 막는다.
+- `/etc/sudoers.d`에 `fw` 외의 규칙 파일이 생겨도 동결한다.
 
 | 대상 | 확인 | 다르면 |
 |---|---|---|
@@ -502,8 +536,8 @@ V-05는 리뷰 래퍼 시험이므로 DS-13에서 자세히 정한다. Gemini CL
 
 | ID | 질문 | 확인 방법 | 작업 |
 |---|---|---|---|
-| OQ-01 | 인라인 설정의 `sandbox.filesystem`, `sandbox.credentials` 키 이름과 `~` 확장이 고정 버전에서 동작하는가? | 고정 버전 문서 확인과 V-03, V-04 실측 | W0-2 |
-| OQ-02 | 작업마다 새 `CLAUDE_CONFIG_DIR`을 쓸 때 `-p` 실행이 첫 실행 안내 없이 진행되는가? | 실측 | W0-2 |
-| OQ-03 | WSL2 `umask=077` 자동 마운트가 리더의 Windows 연동 작업(VS Code, Git for Windows)에 영향을 주는가? | 리더 환경에서 1주 사용 | W0-2 |
+| OQ-01 | 인라인 설정의 `sandbox.filesystem`, `sandbox.credentials` 키 이름과 `~` 확장이 고정 버전에서 동작하는가? | 해결(W0-2): `credentials`는 객체 배열, 권한 규칙의 절대 경로는 `//`, `~/`는 동작. 본문 5.3절 | W0-2 |
+| OQ-02 | 작업마다 새 `CLAUDE_CONFIG_DIR`을 쓸 때 `-p` 실행이 첫 실행 안내 없이 진행되는가? | 해결(W0-2): 진행된다(L-01) | W0-2 |
+| OQ-03 | WSL2 `umask=077` 자동 마운트가 리더의 Windows 연동 작업(VS Code, Git for Windows)에 영향을 주는가? | 보류(W0-2 리더 결정). 적용하지 않고 R-27로 남긴다 | 미정 |
 | OQ-04 | macOS 숨김 사용자에서 `CLAUDE_CODE_OAUTH_TOKEN`만으로 인증이 되는가(Keychain 없음)? | 실측 | W0-9 |
 | OQ-05 | 정책 배포 빈도가 높으면 root 배포가 부담이 되는가? | Phase 1 4주 기록 | W1-4 |
