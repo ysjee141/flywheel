@@ -168,8 +168,11 @@ cmd_token() {
   if [ -t 0 ]; then IFS= read -rs -p "paste the setup-token value: " t || true; echo; else IFS= read -r t || true; fi
   [[ $t =~ ^sk-ant-oat01-[A-Za-z0-9_-]{20,}$ ]] || die "stdin is not a claude setup-token value (sk-ant-oat01-...)"
   [ -d "$AGENT_HOME/.config/fw" ] || die "run install first"
-  printf '%s\n' "$t" | install -o fw-agent -g fw-agent -m 0600 /dev/stdin "$AGENT_HOME/.config/fw/oauth-token"
-  echo "token saved for fw-agent"
+  # not "install /dev/stdin": uutils install (Ubuntu 26.04) cannot read it
+  local f=$AGENT_HOME/.config/fw/oauth-token
+  (umask 077; printf '%s\n' "$t" > "$f.new")
+  chown fw-agent:fw-agent "$f.new"; mv -f "$f.new" "$f"
+  echo "token saved for fw-agent (${#t} characters)"
 }
 
 cmd_uninstall() {
