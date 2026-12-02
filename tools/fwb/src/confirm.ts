@@ -1,7 +1,7 @@
 // Leader confirmations: design and merge (DS-02 5.8, 6.2). Not a security boundary (§11.6 limits 1-3).
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, readSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, openSync, readFileSync, readSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { checkClean, fileHash, readVerify, record, type Ctx } from "./stages.ts";
@@ -36,9 +36,11 @@ export function checkSource(c: Ctx): string {
 
 function ask(prompt: string): string {
   process.stdout.write(prompt);
-  const buf = Buffer.alloc(1);
+  // Not fd 0: touching process.stdin makes it non-blocking (readSync -> EAGAIN). A fresh /dev/tty open blocks.
+  const fd = openSync("/dev/tty", "r"), buf = Buffer.alloc(1);
   let s = "";
-  while (readSync(0, buf, 0, 1, null) === 1 && buf[0] !== 10) s += String.fromCharCode(buf[0]);
+  try { while (readSync(fd, buf, 0, 1, null) === 1 && buf[0] !== 10) s += String.fromCharCode(buf[0]); }
+  finally { closeSync(fd); }
   return s.trim();
 }
 
