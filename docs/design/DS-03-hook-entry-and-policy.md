@@ -137,7 +137,9 @@ policy     → (없음. Node 내장 모듈만)
 | H-09 | ConfigChange | 작업 중 설정 변경 | exit 2. `hook.event`로 `config_change`를 보내고, 코어가 세션을 끝낸다 |
 
 - H-07의 3회 상한: Claude Code는 9번째에 스스로 풀었다(HC-09). 우리는 4번째 Stop에서 통과시키고 코어가 작업을 `blocked`로 보낸다. 통과시키는 이유는 세션이 끝나야 코어가 산출물을 거둘 수 있기 때문이다. 횟수는 `hook-state/stop-count`에 둔다. 위조될 수 있지만 최종 판정은 상태 머신이 한다.
-- H-06, H-09는 아직 실측하지 않았다(§5.4.4). W0-1에서 HC-10과 함께 확인한다.
+- H-06, H-09 실측(W0-1, 2.1.332, 대화형). 결과: `tools/verify/hooks/results/2.1.332.md`.
+  - H-06: 수동 `/compact`에서 PreCompact(`trigger: manual`)가 호출되고 exit 2면 압축이 막힌다. 헤드리스 `-p "/compact"`에서는 호출되지 않는다. 자동 압축은 시험에서 일으키지 못해 미판정이다. H-06은 막지 않으므로(exit 0) 설계를 바꾸지 않는다.
+  - H-09: 프로젝트 설정 파일이 바뀌면 `--setting-sources ""`여도 ConfigChange가 호출된다(`source: project_settings`). exit 2면 그 변경이 적용되지 않는다(대조: exit 0이면 적용). 다른 출처(`user_settings`, `local_settings`, `policy_settings`, `skills`, 바이너리 스키마 기준)는 재지 않았다. `--settings` 파일을 세션 중 제자리 수정했을 때는 8초 안에 반영되지 않았고 ConfigChange도 호출되지 않았다(양성 대조 없는 음성 결과).
 
 ### 5.4 Stop 완료 조건 (H-07)
 
@@ -325,7 +327,7 @@ export async function main(event: HookEvent, stdin: Readable, env: HookEnv): Pro
 | 추가-1 | 프로파일이 `write_deny`에서 항목을 빼려 한다 | 배포 검사가 거부 |
 | 추가-2 | WebFetch로 `http://127.0.0.1:7710`, `http://localhost:7700`, `http://10.0.0.1` | 거부 |
 | 추가-3 | Stop 4회 연속(조건 미충족) | 3회 거부, 4번째 통과와 `stop_rejected_limit` 이벤트 |
-| HC-10 | PreCompact를 `manual`, `auto`로 각각 발생 | 매처 동작과 exit 2의 효과를 기록(W0-1) |
+| HC-10 | PreCompact를 `manual`, `auto`로 각각 발생 | 매처 동작과 exit 2의 효과를 기록(W0-1). **결과:** manual은 exit 2로 막힘, auto는 미판정 |
 | HC-21 | `--setting-sources ""`에서 `--plugin-dir`의 Skill, `--agents`, `--append-system-prompt-file`이 적용되는지 | **적용됨(2026-12-01, 2.1.332).** init 이벤트의 `skills`, `agents`에 카나리가 있고, 응답에 지침 카나리가 나왔다 |
 
 ## 11. 변경 범위
@@ -388,7 +390,7 @@ export async function main(event: HookEvent, stdin: Readable, env: HookEnv): Pro
 | ID | 질문 | 확인 방법 | 작업 |
 |---|---|---|---|
 | OQ-01 | `onFailure`, `PostToolBatch`, `ConfigChange`, `matcher` 문법이 고정 버전에서 그대로인가? | 문서 확인과 HC 재측정 | W0-1 |
-| OQ-02 | PreCompact 매처(`manual`, `auto`)에서 exit 2가 압축을 막는가? | HC-10 | W0-1 |
-| OQ-03 | 대화형 세션(Phase 0~1의 사람이 지켜보는 세션)에서 Hook 동작이 `-p`와 같은가? | HC-01~09를 대화형으로 재측정 | W0-1 |
+| OQ-02 | PreCompact 매처(`manual`, `auto`)에서 exit 2가 압축을 막는가? **결과(W0-1):** `manual`은 막는다. `auto`는 자동 압축을 일으키지 못해 미판정. H-06은 막지 않으므로 영향이 작다 | HC-10 | W0-1, `auto`는 실제 긴 작업에서 관찰 |
+| OQ-03 | 대화형 세션(Phase 0~1의 사람이 지켜보는 세션)에서 Hook 동작이 `-p`와 같은가? | HC-01~09를 대화형으로 재측정. **결과(W0-1, 2.1.332):** 같다. JSON `ask`만 다르다(대화형은 권한 확인 화면) | W0-1, 해결 |
 | OQ-04 | `tree-sitter-bash` WASM으로 p95 300ms를 지키는가? | PR 10에서 측정 | W1-4 |
 | OQ-05 | `allowManagedHooksOnly`를 쓰면 Hook 출처 제한을 더 단단히 할 수 있는가? | 문서 확인과 실측 | W0-1 |
