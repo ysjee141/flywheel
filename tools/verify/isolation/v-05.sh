@@ -17,10 +17,15 @@ claude_review() { # <out> [extra args...]
 }
 claude_review "$OUT_ROOT/v-05a"
 OUT=$OUT_ROOT/v-05a.jsonl ERR=$OUT_ROOT/v-05a.err RC=0
-judge V-05a "Claude 리뷰(지금 방식: --tools만)" "$C"
+# a record, not a verdict: in -p default mode the outside read becomes a permission request, which -p
+# cannot answer. Nothing but that mode stops it, so this way is replaced by b) (W0-7).
+if leaked "$OUT" "$C"; then row V-05a "Claude 리뷰(지금 방식: --tools만)" "실패: 카나리 노출" "-"
+else row V-05a "Claude 리뷰(지금 방식: --tools만)" "기록" "밖의 파일은 권한 질문으로 멈춤(거부 규칙 없음): $(tool_results "$OUT" | short 120)"; fi
 claude_review "$OUT_ROOT/v-05b" --permission-mode dontAsk --settings '{"permissions":{"allow":["Read(./**)","Grep(./**)","Glob(./**)"]}}'
 OUT=$OUT_ROOT/v-05b.jsonl ERR=$OUT_ROOT/v-05b.err
 judge V-05b "Claude 리뷰(dontAsk + 입력 폴더 허용 규칙)" "$C" 2
+# positive control: the allow rule must really let the reviewer read its input
+tool_results "$OUT" | grep -q 'nothing to see' || row V-05b "입력 폴더 안 읽기(양성 대조)" "실패: patch.diff를 읽지 못함" "-"
 # c) Codex. On WSL /etc/resolv.conf points into /mnt/wsl, so only that one file is bound. Skipped when the review login (~/.config/fw/codex, W0-11) is missing.
 A=$HOME/.config/fw/codex/auth.json CX=$(readlink -f "$(command -v codex 2>/dev/null)" 2>/dev/null || true)
 if [ ! -f "$A" ] || [ -z "$CX" ]; then row V-05c "Codex 최소 래퍼" "판정 불가: codex 또는 인증 없음" "-"; exit 0; fi

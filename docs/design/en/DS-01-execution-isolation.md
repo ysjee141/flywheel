@@ -178,7 +178,8 @@ Settings go as inline JSON, not a file. A settings file was re-read during the s
     "deny": [
       "Read(~/.config/fw/**)", "Read(~/.ssh/**)", "Read(~/.aws/**)",
       "Read(~/.config/gh/**)", "Read(**/.env*)", "Read(//mnt/**)",
-      "Read(//run/fw/**)", "Read(~/Library/Keychains/**)", "Edit(//mnt/**)",
+      "Read(//run/fw/**)", "Read(//proc/**)", "Read(~/Library/Keychains/**)",
+      "Edit(//mnt/**)",
       "Edit(**/.git/**)", "Edit(**/.claude/**)", "Edit(**/.codex/**)",
       "Edit(**/.mcp.json)", "Edit(**/.github/workflows/**)",
       "Edit(~/.bashrc)", "Edit(~/.profile)", "Edit(~/.zshrc)",
@@ -273,7 +274,7 @@ Claude Code provides the command sandbox. `packages/sandbox` is for other isolat
 
 | Backend | Host | Tools |
 |---|---|---|
-| `bwrap` | Linux, WSL2 | bubblewrap + network namespace + cgroup (`systemd-run --user --scope`) |
+| `bwrap` | Linux, WSL2 | bubblewrap + network namespace + cgroup (`systemd-run --user --wait --pipe` service) |
 | `seatbelt` | macOS | `sandbox-exec` profile + rlimits + watchdog |
 | `docker` | All hosts (fallback) | Docker / Docker Desktop. The Docker socket never goes inside the sandbox. |
 

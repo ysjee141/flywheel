@@ -79,10 +79,13 @@ copy_binaries() { # <claude binary> <node binary>
   [ -f "$claude" ] && [ -f "$node" ] || die "claude or node binary not found"
   ver=$(basename "$claude")
   [[ $ver =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "claude path must end in its version, e.g. ~/.local/share/claude/versions/2.1.332"
-  "$claude" --version 2>/dev/null | grep -q "^$ver " || die "$claude --version does not report $ver"
   mkd "$FW_LIB" root:root 0755
   mkd "$FW_LIB/claude/$ver" root:root 0755
   install -o root -g root -m 0755 "$claude" "$FW_LIB/claude/$ver/claude"
+  # check the root-owned copy, as an unprivileged user: never run a leader-writable binary as root
+  runuser -u nobody -- "$FW_LIB/claude/$ver/claude" --version 2>/dev/null | grep -q "^$ver " \
+    || { rm -rf "$FW_LIB/claude/$ver"; die "$claude --version does not report $ver"; }
+  echo "claude $ver sha256 $(sha256sum "$FW_LIB/claude/$ver/claude" | cut -d' ' -f1): compare with the leader's copy if in doubt"
   mkd "$FW_LIB/toolchain/bin" root:root 0755
   install -o root -g root -m 0755 "$node" "$FW_LIB/toolchain/bin/node"
 }
@@ -135,7 +138,9 @@ deny_schedulers() {
 
 baseline() {
   # host-watch.sh compares these; a difference freezes execution (DS-01 9.1)
-  local f=(/etc/sudoers.d/fw /etc/tmpfiles.d/fw.conf /etc/cron.deny /etc/at.deny)
+  local f=(/etc/sudoers.d/fw /etc/tmpfiles.d/fw.conf /etc/cron.deny /etc/at.deny) a
+  # an allow file makes the deny file ignored: recorded if present, host-watch freezes if one appears
+  for a in /etc/cron.allow /etc/at.allow; do [ ! -e "$a" ] || f+=("$a"); done
   for x in "${STARTUP_FILES[@]}"; do f+=("$AGENT_HOME/$x"); done
   find "$FW_LIB" -type f ! -name host-baseline.sha256 -print0 | sort -z | xargs -0 sha256sum > "$FW_LIB/host-baseline.sha256"
   sha256sum "${f[@]}" >> "$FW_LIB/host-baseline.sha256"
@@ -163,6 +168,9 @@ cmd_install() {
   deny_schedulers
   baseline
   wsl_note
+  # the leader's home is protected only by OS permissions (U-01): others must not enter it
+  [ $(( 0$(stat -c %a "$(getent passwd "$L" | cut -d: -f6)") & 1 )) = 0 ] \
+    || echo "warning: the leader's home lets other users enter it (mode o+x); fw-agent can read its world-readable files. Run: chmod o-rwx ~" >&2
   echo "installed. Open a new terminal so $L gets the new groups (fw-sock, fw-mirror, fw-approval, fw-exec)."
 }
 
@@ -172,10 +180,10 @@ cmd_token() {
   if [ -t 0 ]; then IFS= read -rs -p "paste the setup-token value: " t || true; echo; else IFS= read -r t || true; fi
   [[ $t =~ ^sk-ant-oat01-[A-Za-z0-9_-]{20,}$ ]] || die "stdin is not a claude setup-token value (sk-ant-oat01-...)"
   [ -d "$AGENT_HOME/.config/fw" ] || die "run install first"
-  # not "install /dev/stdin": uutils install (Ubuntu 26.04) cannot read it
-  local f=$AGENT_HOME/.config/fw/oauth-token
-  (umask 077; printf '%s\n' "$t" > "$f.new")
-  chown fw-agent:fw-agent "$f.new"; mv -f "$f.new" "$f"
+  # written as fw-agent, not root: the folder is fw-agent's, and root writing there would follow a symlink
+  # fw-agent planted (e.g. oauth-token.new -> /etc/ld.so.preload). The token goes through stdin, not argv.
+  printf '%s\n' "$t" | runuser -u fw-agent -- sh -c 'umask 077; cd "$1" && rm -f oauth-token.new && cat > oauth-token.new && mv -f oauth-token.new oauth-token' sh "$AGENT_HOME/.config/fw" \
+    || die "could not write the token as fw-agent"
   echo "token saved for fw-agent (${#t} characters)"
 }
 

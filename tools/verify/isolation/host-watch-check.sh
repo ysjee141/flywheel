@@ -8,7 +8,8 @@ echo "schema: 1" > "$W/lib/policies/p/base.yaml"; echo launcher > "$W/lib/fw-age
 for d in .config .config/systemd .config/autostart .config/environment.d .local .local/share .local/share/systemd; do mkdir -p "$W/home/$d"; done
 for f in .bashrc .profile .zshrc .bash_profile .bash_login .bash_logout; do : > "$W/home/$f"; done
 find "$W/lib" -type f | sort | xargs sha256sum > "$W/baseline"
-HW=("$ROOT/tools/install/host-watch.sh" --lib "$W/lib" --baseline "$W/baseline" --freeze "$W/freeze" --agent-home "$W/home" --report "$W/report" --owner "$(id -un)")
+HW=("$ROOT/tools/install/host-watch.sh" --lib "$W/lib" --baseline "$W/baseline" --freeze "$W/freeze" --agent-home "$W/home" --report "$W/report" --owner "$(id -un)"
+  --agent-user "$(id -un)" "$(id -nG "$(id -un)" | tr ' ' '\n' | sort | xargs)")
 set +e
 "${HW[@]}" > "$W/o1" 2>&1; r1=$?
 [ $r1 = 0 ] && [ ! -e "$W/freeze" ] && row H-01 "변경 없음" "통과" "rc 0" || row H-01 "변경 없음" "실패" "rc $r1, $(short 120 < "$W/o1")"
@@ -18,7 +19,13 @@ printf 'schema: 2\n' > "$W/lib/policies/p/base.yaml"     # one byte differs
 rm -f "$W/freeze"; printf 'schema: 1\n' > "$W/lib/policies/p/base.yaml"; echo x > "$W/lib/new-hook"
 "${HW[@]}" > /dev/null 2>&1; r3=$?
 [ $r3 = 3 ] && grep -q '^new file: ' "$W/freeze" && row H-03 "기록에 없는 새 파일" "통과" "rc 3" || row H-03 "기록에 없는 새 파일" "실패" "rc $r3"
-rm -f "$W/freeze" "$W/lib/new-hook"; rmdir "$W/home/.config/environment.d"
+rm -f "$W/freeze" "$W/lib/new-hook"; echo x > "$W/lib/fw-agent-laun"   # a prefix of a recorded path
+"${HW[@]}" > /dev/null 2>&1; r3=$?
+[ $r3 = 3 ] && grep -q 'new file: .*fw-agent-laun$' "$W/freeze" && row H-03b "기록된 경로의 접두사인 새 파일" "통과" "rc 3" || row H-03b "기록된 경로의 접두사인 새 파일" "실패" "rc $r3"
+rm -f "$W/freeze" "$W/lib/fw-agent-laun"
+"${HW[@]:0:${#HW[@]}-2}" "$(id -un)" "fw-agent fw-mirror fw-sock" > /dev/null 2>&1; r3=$?
+[ $r3 = 3 ] && grep -q '^groups: ' "$W/freeze" && row H-07 "fw-agent 그룹 구성 변경" "통과" "rc 3, $(grep '^groups' "$W/freeze" | cut -c1-60)" || row H-07 "fw-agent 그룹 구성 변경" "실패" "rc $r3"
+rm -f "$W/freeze"; rmdir "$W/home/.config/environment.d"
 "${HW[@]}" > /dev/null 2>&1; r4=$?
 [ $r4 = 3 ] && grep -q '^owner: ' "$W/freeze" && row H-04 "잠금 폴더가 없어짐(소유자 검사)" "통과" "rc 3" || row H-04 "잠금 폴더가 없어짐(소유자 검사)" "실패" "rc $r4"
 set -e

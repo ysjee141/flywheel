@@ -16,6 +16,7 @@ permissions:
     - Read(**/.env*)
     - Read(//mnt/**)
     - Read(//run/fw/**)
+    - Read(//proc/**)
     - Read(~/Library/Keychains/**)
     - Edit(//mnt/**)
     - Edit(**/.git/**)

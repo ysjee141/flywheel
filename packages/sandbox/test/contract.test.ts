@@ -38,6 +38,8 @@ test("C-00: spec: relative, system and non-normalized paths, cwd outside writabl
   const base = spec(["true"]);
   assert.deepEqual(specProblems(base), []);
   for (const [over, re] of [[{ writable: ["rel"] }, /absolute/], [{ readOnly: ["/"] }, /system path/], [{ readOnly: ["/a/../etc"] }, /normalized/],
+    [{ readOnly: ["/home"] }, /system path/], [{ writable: ["/run/user/1000"] }, /system path/], [{ readOnly: ["/var"] }, /system path/],
+    [{ readOnly: ["/var/run/docker.sock"] }, /system path/], [{ readOnly: ["/etc/"] }, /system path/],
     [{ cwd: "/tmp" }, /cwd/], [{ network: { proxySock: "/x" } }, /proxySock/], [{ argv: [] }, /argv/], [{ env: { "A B": "x" } }, /env name/]] as const)
     assert.match(specProblems({ ...base, ...over } as RunSpec).join(";"), re);
   const t = translatePolicy(base, "bwrap");

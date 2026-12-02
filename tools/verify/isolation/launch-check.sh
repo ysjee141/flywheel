@@ -12,8 +12,11 @@ ERR=$OUT_ROOT/l.err
 set +e
 sudo -n -u fw-agent "$LAUNCH" bad-id 2> "$ERR"; RC=$?; expect L-02 "잘못된 작업 ID" 2
 sudo -n -u fw-agent "$LAUNCH" --stop "$(new_id)" 2> "$ERR"; RC=$?; expect L-03 "모드 인자(DS-12 범위)" 2
+# L-02 and L-03 got the launcher's own exit 2, so the rule works; L-04 and L-05 then show what it refuses
 sudo -n -u fw-agent /usr/bin/true 2> "$ERR"; RC=$?; [ $RC != 0 ] && row L-04 "sudo로 다른 명령" "통과" "rc $RC, $(short 80 < "$ERR")" || row L-04 "sudo로 다른 명령" "실패: 실행됨" "-"
-sudo -n -u fw-agent FW_X=1 "$LAUNCH" "$(new_id)" 2> "$ERR"; RC=$?; [ $RC != 0 ] && grep -qiv 'missing' "$ERR" && row L-05 "sudo VAR=값 (NOSETENV)" "통과" "rc $RC, $(short 100 < "$ERR")" || row L-05 "sudo VAR=값 (NOSETENV)" "실패" "rc $RC, $(short 100 < "$ERR")"
+sudo -n -u fw-agent FW_X=1 "$LAUNCH" "$(new_id)" 2> "$ERR"; RC=$?
+if [ $RC != 0 ] && grep -qi 'not allowed to set .*FW_X' "$ERR"; then row L-05 "sudo VAR=값 (NOSETENV)" "통과" "rc $RC, $(short 100 < "$ERR")"
+else row L-05 "sudo VAR=값 (NOSETENV)" "실패" "rc $RC, $(short 100 < "$ERR")"; fi
 set -e
 # each refusal below happens before Claude starts
 refuse() { # refuse <id> <condition> <want rc> <setup command> [make-launch args...]

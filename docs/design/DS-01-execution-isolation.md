@@ -178,7 +178,8 @@ env -i \
     "deny": [
       "Read(~/.config/fw/**)", "Read(~/.ssh/**)", "Read(~/.aws/**)",
       "Read(~/.config/gh/**)", "Read(**/.env*)", "Read(//mnt/**)",
-      "Read(//run/fw/**)", "Read(~/Library/Keychains/**)", "Edit(//mnt/**)",
+      "Read(//run/fw/**)", "Read(//proc/**)", "Read(~/Library/Keychains/**)",
+      "Edit(//mnt/**)",
       "Edit(**/.git/**)", "Edit(**/.claude/**)", "Edit(**/.codex/**)",
       "Edit(**/.mcp.json)", "Edit(**/.github/workflows/**)",
       "Edit(~/.bashrc)", "Edit(~/.profile)", "Edit(~/.zshrc)",
@@ -273,7 +274,7 @@ env -i \
 
 | 백엔드 | 호스트 | 도구 |
 |---|---|---|
-| `bwrap` | Linux, WSL2 | bubblewrap + 네트워크 네임스페이스 + cgroup(`systemd-run --user --scope`) |
+| `bwrap` | Linux, WSL2 | bubblewrap + 네트워크 네임스페이스 + cgroup(`systemd-run --user --wait --pipe` 서비스) |
 | `seatbelt` | macOS | `sandbox-exec` 프로파일 + rlimit + 감시 프로세스 |
 | `docker` | 모든 호스트 (대체) | Docker / Docker Desktop. Docker 소켓은 샌드박스 안에 넣지 않는다. |
 

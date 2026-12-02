@@ -55,19 +55,27 @@ export class BwrapBackend implements SandboxBackend {
     const unit = `fw-sbx-${spec.taskId.replace(/[^A-Za-z0-9_-]/g, "")}-${process.pid}-${Date.now()}`;
     const child = spawn(SYSTEMD_RUN, unitArgs(spec, unit, box.value), { env, stdio: ["ignore", "pipe", "pipe"] });
     const state = { bytes: 0, limitHit: undefined as RunOutcome["limitHit"], result: undefined as string | undefined };
-    const stop = (why?: RunOutcome["limitHit"]) => { state.limitHit ??= why; spawnSync(SYSTEMCTL, ["--user", "kill", "--signal=KILL", unit], { env }); };
-    collect(child.stdout, out.stdoutPath, spec.limits.outputMiB, state, stop);
-    collectErr(child.stderr, out.stderrPath, spec.limits.outputMiB, state, stop);
+    let killed = false;
+    const stop = (why?: RunOutcome["limitHit"]) => {
+      state.limitHit ??= why;
+      if (!killed) { killed = true; spawnSync(SYSTEMCTL, ["--user", "kill", "--signal=KILL", unit], { env }); }
+    };
+    // the caller owns the output folder (dirname of stdoutPath) and removes it after reading
+    const written = [collect(child.stdout, out.stdoutPath, spec.limits.outputMiB, state, stop),
+      collectErr(child.stderr, out.stderrPath, spec.limits.outputMiB, state, stop)];
     const onAbort = () => stop();
     signal.addEventListener("abort", onAbort);
     const code: number = await new Promise((r) => child.on("close", (c) => r(c ?? 1)));
     signal.removeEventListener("abort", onAbort);
+    await Promise.all(written); // files are complete before the caller reads them
     const limitHit = state.limitHit ?? limitFrom(state.result);
     return { ok: true, value: { exitCode: code, ...(limitHit ? { limitHit } : {}), ...out } };
   }
 }
 
 type State = { bytes: number; limitHit: RunOutcome["limitHit"]; result: string | undefined };
+
+const finished = (w: NodeJS.WritableStream) => new Promise<void>((r) => w.on("finish", () => r()));
 
 function collect(src: NodeJS.ReadableStream, file: string, maxMiB: number, st: State, stop: (w: RunOutcome["limitHit"]) => void) {
   const w = createWriteStream(file);
@@ -77,6 +85,7 @@ function collect(src: NodeJS.ReadableStream, file: string, maxMiB: number, st: S
     w.write(d);
   });
   src.on("end", () => w.end());
+  return finished(w);
 }
 
 /** stderr carries both the command's stderr and systemd-run's summary; keep only the result line from the latter. */
@@ -95,4 +104,5 @@ function collectErr(src: NodeJS.ReadableStream, file: string, maxMiB: number, st
     }
   });
   src.on("end", () => { if (buf) w.write(buf); w.end(); });
+  return finished(w);
 }

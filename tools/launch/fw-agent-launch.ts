@@ -124,10 +124,14 @@ export function readNoFollow(f: string, missingCode = 5): string {
 }
 
 /** Freeze file, own hash, policy bundle, Claude version, sandbox tools, token (exit 3 or 6). */
-export function hostChecks(l: Launch, self: string) {
+/** Before anything from the task is read: a freeze or a changed launcher refuses with 3 whatever the input. */
+export function gateChecks(self: string) {
   if (existsSync(FREEZE_FILE)) fail(3, `frozen: ${readFileSync(FREEZE_FILE, "utf8").trim()}`);
   const want = readFileSync(`${FW_LIB}/launch/fw-agent-launch.sha256`, "utf8").trim();
   if (sha256File(self) !== want) fail(3, "fw-agent-launch does not match its installed hash");
+}
+
+export function hostChecks(l: Launch) {
   if (!existsSync(`${FW_LIB}/policies/${l.policy_hash}`)) fail(3, `policy ${l.policy_hash} is not deployed`);
   if (!existsSync(claudePath(l))) fail(3, `Claude Code ${l.claude_version} is not installed`);
   const missing = missingTools(["bwrap", "socat"], PATH_DIRS);
@@ -266,12 +270,13 @@ async function run(args: string[], promptFile: string): Promise<number> {
 
 export async function main(argv: string[], self: string): Promise<number> {
   const id = checkArgs(argv);
+  gateChecks(self);
   const runDir = `${FW_RUN}/tasks/${id}`;
   let l: Launch;
   try { l = JSON.parse(readNoFollow(`${runDir}/launch.json`)); } catch (e) { if (e instanceof LaunchError) throw e; return fail(2, "launch.json is not valid JSON"); }
   const lp = launchProblems(l, id);
   if (lp.length) fail(2, lp.join("; "));
-  hostChecks(l, self);
+  hostChecks(l);
   const sp = settingsProblems(l.settings);
   if (sp.length) fail(3, sp.join("; "));
   const mem = memoryMiB(l);
@@ -280,9 +285,13 @@ export async function main(argv: string[], self: string): Promise<number> {
   const { taskDir, repoDir } = prepare(l);
   const envFile = `${taskDir}/launch.env`;
   const env = claudeEnv(l, taskDir, readFileSync(TOKEN_FILE, "utf8").trim(), taskToken);
-  writeFileSync(envFile, envFileText(env), { mode: 0o600 });
-  const settings = finalSettings(l.settings, id, taskToken !== undefined);
-  return run(systemdArgs(l, mem, repoDir, envFile, settings, unsetNames(env)), `${runDir}/${l.prompt_file}`);
+  rmSync(envFile, { force: true }); // a new file, so the mode below applies
+  writeFileSync(envFile, envFileText(env), { mode: 0o600, flag: "wx" });
+  // the file holds the token: it lives only while the session runs
+  try {
+    const settings = finalSettings(l.settings, id, taskToken !== undefined);
+    return await run(systemdArgs(l, mem, repoDir, envFile, settings, unsetNames(env)), `${runDir}/${l.prompt_file}`);
+  } finally { rmSync(envFile, { force: true }); }
 }
 
 if (import.meta.main) {
