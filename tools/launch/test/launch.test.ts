@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import {
-  checkArgs, claudeEnv, envFileText, finalSettings, launchProblems, LaunchError, memoryMiB,
+  checkArgs, claudeEnv, envFileText, finalSettings, launchProblems, LaunchError, managerVarNames, memoryMiB,
   missingTools, resultExit, settingsProblems, systemdArgs, type Launch,
 } from "../fw-agent-launch.ts";
 
@@ -99,4 +99,12 @@ test("systemd result -> exit code", () => {
 test("sandbox tools are looked up only in the fixed PATH", () => {
   assert.deepEqual(missingTools(["sh"], ["/bin", "/usr/bin"]), []);
   assert.deepEqual(missingTools(["socat"], ["/nonexistent"]), ["socat"]);
+});
+
+test("manager variables are unset by name, including the per-service ones", () => {
+  const names = managerVarNames("HOME=/var/lib/fw-agent\nSSH_AUTH_SOCK=/run/user/999/ssh\nXDG_DATA_DIRS=/usr/share\nbad line\n");
+  for (const n of ["SSH_AUTH_SOCK", "XDG_DATA_DIRS", "INVOCATION_ID", "MEMORY_PRESSURE_WRITE", "MANAGERPID"]) assert.ok(names.includes(n), n);
+  assert.ok(!names.includes("bad line"));
+  const argv = systemdArgs(launch(), 256, "/r", "/e", {}, ["SSH_AUTH_SOCK", "XDG_DATA_DIRS"]);
+  assert.ok(argv.includes("--property=UnsetEnvironment=SSH_AUTH_SOCK XDG_DATA_DIRS"));
 });

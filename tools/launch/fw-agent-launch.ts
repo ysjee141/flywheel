@@ -195,15 +195,22 @@ export function envFileText(env: Record<string, string>): string {
   }).join("\n") + "\n";
 }
 
-// Manager variables a user service would otherwise inherit.
-const UNSET = "XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS MANAGERPID INVOCATION_ID SYSTEMD_EXEC_PID JOURNAL_STREAM USER LOGNAME SHELL";
+// Set by systemd for every service, after UnsetEnvironment applies; V-03 checks what remains.
+const SERVICE_VARS = ["INVOCATION_ID", "SYSTEMD_EXEC_PID", "JOURNAL_STREAM", "MEMORY_PRESSURE_WATCH", "MEMORY_PRESSURE_WRITE"];
+
+/** Variables the user manager would pass to the service: its own environment plus the per-service ones. */
+export function managerVarNames(showEnvironment: string): string[] {
+  const names = showEnvironment.split("\n").map((l) => l.split("=")[0]).filter((n) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(n));
+  return [...new Set([...names, ...SERVICE_VARS, "MANAGERPID", "MANAGERPIDFDID", "PWD", "USER", "LOGNAME", "SHELL", "HOME"])];
+}
 
 /** systemd-run argv: a transient user service with memory, task and time limits (DS-01 5.4). */
-export function systemdArgs(l: Launch, mem: number, repoDir: string, envFile: string, settings: object): string[] {
+export function systemdArgs(l: Launch, mem: number, repoDir: string, envFile: string, settings: object, unset: string[] = []): string[] {
   const run = `${FW_RUN}/tasks/${l.task_id}`;
   const props = [`MemoryMax=${mem}M`, "MemorySwapMax=0", `TasksMax=${l.limits?.processes ?? MAX_PROCS}`,
     `RuntimeMaxSec=${l.wall_seconds}`, "TimeoutStopSec=10", "KillMode=control-group",
-    `EnvironmentFile=${envFile}`, `UnsetEnvironment=${UNSET}`, `WorkingDirectory=${repoDir}`];
+    ...(unset.length ? [`UnsetEnvironment=${unset.join(" ")}`] : []),
+    `EnvironmentFile=${envFile}`, `WorkingDirectory=${repoDir}`];
   const claude = [claudePath(l), "-p", "--output-format", "stream-json", "--verbose",
     "--setting-sources", "", "--settings", JSON.stringify(settings), "--strict-mcp-config",
     ...(existsSync(`${run}/mcp.json`) ? ["--mcp-config", `${run}/mcp.json`] : []),
@@ -221,11 +228,22 @@ export function resultExit(result: string | undefined): { code: number; message?
   return { code: 6, message: `FW-E-SANDBOX ${result}` };
 }
 
+function busEnv(): Record<string, string> {
+  const uid = process.getuid!();
+  if (!existsSync(`/run/user/${uid}/bus`)) fail(6, "fw-agent user manager is not running (loginctl enable-linger fw-agent)");
+  return { PATH: PATH_DIRS.join(":"), XDG_RUNTIME_DIR: `/run/user/${uid}`, DBUS_SESSION_BUS_ADDRESS: `unix:path=/run/user/${uid}/bus` };
+}
+
+/** Names to unset: everything the manager passes except what the launcher sets itself (EnvironmentFile wins). */
+function unsetNames(keep: Record<string, string>): string[] {
+  const r = spawnSync("/usr/bin/systemctl", ["--user", "show-environment"], { env: busEnv(), encoding: "utf8" });
+  if (r.status !== 0) fail(6, `systemctl --user show-environment failed: ${r.stderr.trim()}`);
+  return managerVarNames(r.stdout).filter((n) => !(n in keep));
+}
+
 /** Runs systemd-run with the prompt on stdin; parses only its result line out of stderr. */
 async function run(args: string[], promptFile: string): Promise<number> {
-  const uid = process.getuid!();
-  const env = { PATH: PATH_DIRS.join(":"), XDG_RUNTIME_DIR: `/run/user/${uid}`, DBUS_SESSION_BUS_ADDRESS: `unix:path=/run/user/${uid}/bus` };
-  if (!existsSync(`/run/user/${uid}/bus`)) fail(6, "fw-agent user manager is not running (loginctl enable-linger fw-agent)");
+  const env = busEnv();
   const stdin = openSync(promptFile, constants.O_RDONLY | constants.O_NOFOLLOW);
   // no --quiet: the summary carries the result line (oom-kill, timeout)
   const child = spawn("/usr/bin/systemd-run", args, { env, stdio: [stdin, "inherit", "pipe"] });
@@ -261,9 +279,10 @@ export async function main(argv: string[], self: string): Promise<number> {
   const taskToken = existsSync(`${runDir}/token`) ? readNoFollow(`${runDir}/token`).trim() : undefined;
   const { taskDir, repoDir } = prepare(l);
   const envFile = `${taskDir}/launch.env`;
-  writeFileSync(envFile, envFileText(claudeEnv(l, taskDir, readFileSync(TOKEN_FILE, "utf8").trim(), taskToken)), { mode: 0o600 });
+  const env = claudeEnv(l, taskDir, readFileSync(TOKEN_FILE, "utf8").trim(), taskToken);
+  writeFileSync(envFile, envFileText(env), { mode: 0o600 });
   const settings = finalSettings(l.settings, id, taskToken !== undefined);
-  return run(systemdArgs(l, mem, repoDir, envFile, settings), `${runDir}/${l.prompt_file}`);
+  return run(systemdArgs(l, mem, repoDir, envFile, settings, unsetNames(env)), `${runDir}/${l.prompt_file}`);
 }
 
 if (import.meta.main) {
