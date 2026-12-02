@@ -1,0 +1,13 @@
+# Default allow list for sandboxed commands (DS-01 5.3). Other domains open only through a task profile.
+schema: 1
+allowedDomains:
+  - registry.npmjs.org
+  - pypi.org
+  - files.pythonhosted.org
+  - proxy.golang.org
+  - sum.golang.org
+  - repo1.maven.org
+  - plugins.gradle.org
+  - github.com
+  - codeload.github.com
+  - objects.githubusercontent.com
