@@ -207,3 +207,11 @@ test("BH-05 + BH-06: review needs every criterion passed and, for R2, two vendor
   review([verdict("anthropic", ["AC-1", "AC-2"]), verdict("openai", ["AC-1", "AC-2"])]);
   ok(s.fwb(["advance"]));
 });
+
+test("friendly errors: outside a git repository, no active task", () => {
+  const s = new Sandbox();
+  const outside = s.fwb(["status"], { cwd: os.tmpdir() });
+  fails(outside, "FWB-REPO"); assert.doesNotMatch(outside.out, /at |fatal:/);
+  const none = s.fwb(["advance"]);
+  fails(none, "FWB-ID"); assert.match(none.out, /no active task.*fwb new/);
+});

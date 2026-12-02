@@ -42,13 +42,13 @@ export class Sandbox {
   }
 
   /** Runs the sandbox's own fwb copy. tty=true wraps it in script(1) to get a pseudo-terminal. */
-  fwb(args: string[], o: { input?: string; tty?: boolean; env?: NodeJS.ProcessEnv } = {}): Run {
+  fwb(args: string[], o: { input?: string; tty?: boolean; env?: NodeJS.ProcessEnv; cwd?: string } = {}): Run {
     const cli = path.join(this.root, "tools/fwb/src/cli.ts");
-    const env = { ...this.env, ...o.env };
+    const env = { ...this.env, ...o.env }, cwd = o.cwd ?? this.root;
     const r = o.tty
       ? spawnSync("script", ["-qec", [process.execPath, cli, ...args].map((a) => `'${a.replace(/'/g, "'\\''")}'`).join(" "), "/dev/null"],
-        { cwd: this.root, env, input: o.input ?? "", encoding: "utf8" })
-      : spawnSync(process.execPath, [cli, ...args], { cwd: this.root, env, input: o.input ?? "", encoding: "utf8" });
+        { cwd, env, input: o.input ?? "", encoding: "utf8" })
+      : spawnSync(process.execPath, [cli, ...args], { cwd, env, input: o.input ?? "", encoding: "utf8" });
     return { code: r.status ?? -1, out: `${r.stdout}${r.stderr}` };
   }
 

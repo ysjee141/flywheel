@@ -16,7 +16,11 @@ export function sha256(data: string | Buffer): string {
 export class RepoView {
   root: string;
   constructor(cwd: string) {
-    this.root = execFileSync("git", [...GIT_SAFE, "rev-parse", "--show-toplevel"], { cwd, encoding: "utf8" }).trim();
+    try {
+      this.root = execFileSync("git", [...GIT_SAFE, "rev-parse", "--show-toplevel"], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    } catch {
+      throw new FwbError("FWB-REPO", `${cwd} is not inside a git repository. Run fwb from the Flywheel checkout`, 5);
+    }
   }
   git(args: string[], opts: ExecFileSyncOptions = {}): string {
     return execFileSync("git", [...GIT_SAFE, ...args], { cwd: this.root, encoding: "utf8", maxBuffer: 256 << 20, ...opts }) as string;

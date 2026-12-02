@@ -33,7 +33,8 @@ export function open(repo: RepoView, id?: string): Ctx {
       const last = readChain(workDir(repo.root, t)).at(-1);
       return last && !["done", "cancelled"].includes(last.stage) && last.action !== "confirm-merge";
     });
-    if (active.length !== 1) throw new FwbError("FWB-ID", `give a task ID (${active.length} active tasks)`, 2);
+    if (!active.length) throw new FwbError("FWB-ID", "no active task. Start one with fwb new --risk R1 --title <title>, or see fwb status", 5);
+    if (active.length > 1) throw new FwbError("FWB-ID", `${active.length} active tasks (${active.join(", ")}). Give a task ID`, 2);
     id = active[0];
   }
   const dir = workDir(repo.root, id);
