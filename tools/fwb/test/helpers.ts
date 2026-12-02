@@ -41,13 +41,15 @@ export class Sandbox {
     return r.stdout.trim();
   }
 
-  /** Runs the sandbox's own fwb copy. tty=true wraps it in script(1) to get a pseudo-terminal. */
+  /** Runs the sandbox's own fwb copy. tty=true wraps it in script(1) to get a pseudo-terminal and
+   * types the input 1s later, as a person would (an early input hid a non-blocking stdin bug). */
   fwb(args: string[], o: { input?: string; tty?: boolean; env?: NodeJS.ProcessEnv; cwd?: string } = {}): Run {
     const cli = path.join(this.root, "tools/fwb/src/cli.ts");
     const env = { ...this.env, ...o.env }, cwd = o.cwd ?? this.root;
+    const q = (a: string) => `'${a.replace(/'/g, "'\\''")}'`;
     const r = o.tty
-      ? spawnSync("script", ["-qec", [process.execPath, cli, ...args].map((a) => `'${a.replace(/'/g, "'\\''")}'`).join(" "), "/dev/null"],
-        { cwd, env, input: o.input ?? "", encoding: "utf8" })
+      ? spawnSync("sh", ["-c", `{ sleep 1; printf %s "$FWB_TEST_INPUT"; } | script -qec ${q([process.execPath, cli, ...args].map(q).join(" "))} /dev/null`],
+        { cwd, env: { ...env, FWB_TEST_INPUT: o.input ?? "" }, encoding: "utf8" })
       : spawnSync(process.execPath, [cli, ...args], { cwd, env, input: o.input ?? "", encoding: "utf8" });
     return { code: r.status ?? -1, out: `${r.stdout}${r.stderr}` };
   }
