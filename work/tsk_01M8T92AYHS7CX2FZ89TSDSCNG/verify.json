@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M8T92AYHS7CX2FZ89TSDSCNG",
+  "content_hash": "6e1bd40372f56cd15a5f2f5f0d1b99393ae331b1e9033684d4ba80055da879cf",
+  "commit": "aea47f1ae7a3f33ddc576cddf7e425d7ea52feef",
+  "backend": "bwrap",
+  "commands": [
+    {
+      "cmd": [
+        "fwb-selfcheck"
+      ],
+      "exit": 0,
+      "seconds": 0,
+      "stdout_sha256": "53454f3f3118fcbcc620f9faa12471de77cb57deb9a89c12a248addeea3323ab"
+    },
+    {
+      "cmd": [
+        "bash",
+        "-n",
+        "tools/verify/hooks/hc-run.sh"
+      ],
+      "exit": 0,
+      "seconds": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "cmd": [
+        "bash",
+        "-n",
+        "tools/verify/hooks/hc-interactive.sh"
+      ],
+      "exit": 0,
+      "seconds": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "cmd": [
+        "node",
+        "tools/verify/hooks/check-results.mjs",
+        "tools/verify/hooks/results/2.1.332.md"
+      ],
+      "exit": 0,
+      "seconds": 0,
+      "stdout_sha256": "1dede98484191b8b6857ba4cf743d6fce313e137c6545a8e7be08af1243ea90b"
+    }
+  ],
+  "ok": true,
+  "at": 1796182870289
+}

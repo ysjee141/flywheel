@@ -1,0 +1,86 @@
+[
+  {
+    "schema": 1,
+    "task_id": "tsk_01M8T92AYHS7CX2FZ89TSDSCNG",
+    "head_sha": "b502d22034380206dbc9ea5edbcca89f0d26537d",
+    "reviewer": {
+      "vendor": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "session_id": "2213d665-37bf-4417-a27a-80a9cbc6bfbe"
+    },
+    "verdict": "pass",
+    "checked": [
+      {
+        "criterion": "AC-1",
+        "result": "pass",
+        "evidence": "AC-1: hc-run.sh가 HC-01~09 헤드리스 결과를 ID별 표로 내고 부록 E.2(2.1.331)와 비교된다 — hc-run.sh는 HC-01, 01c, 02, 02b, 02s, 03~09를 `| ID | 조건 | 결과 | 근거 |` 행으로 출력한다. 스크립트가 직접 비교하지는 않는다. 비교는 results/2.1.332.md 정리 1번과 plan-draft E.2 갱신에 있다. 결과표 HC-01~09 값은 E.2와 일치한다. HC-01 차단, HC-02 통과, HC-02b 차단, HC-02s 통과, HC-03 통과, HC-04 차단, HC-05 차단, HC-06 차단, HC-06b 통과, HC-07 통과, HC-08 차단, HC-09 9회. 스크립트를 실행하지는 못했고 내용과 표만 보고 판정했다."
+      },
+      {
+        "criterion": "AC-2",
+        "result": "pass",
+        "evidence": "AC-2: hc-interactive.sh가 HC-10(manual·auto), HC-01c(ask), H-09 대화형 결과를 표로 낸다 — 스크립트에 HC-01ci, HC-10m/10m0/10a/10a0, H-09a~d 케이스가 있고 결과표에 모두 행이 있다. 다만 HC-10a·HC-10a0(auto)는 둘 다 '미판정: 자동 압축이 일어나지 않음'이라 auto의 exit 2 효과는 실제로 측정되지 않았다. 표 형식 기준은 충족하지만 측정 목표는 반쪽이다. 문서는 이를 미판정으로 정직하게 적었다(finding 참조). 스크립트를 실행하지는 못했다."
+      },
+      {
+        "criterion": "AC-3",
+        "result": "pass",
+        "evidence": "AC-3: 결과표와 부록 E.2, DS-03 OQ-02, H-06·H-09 설명이 서로 맞는다(한국어·영어) — 결과표 HC-10m 압축 막힘, HC-10m0 압축됨, HC-10a 미판정, HC-10h 호출 0회는 plan-draft.md와 plan-draft.en.md E.2 HC-10 행, DS-03 한국어와 영어의 §5.4 H-06 문단, §10 HC-10 행, OQ-02와 일치한다. H-09b~d(project_settings 호출, exit 2면 미적용, exit 0이면 적용)와 H-09a(0회 호출, 음성 대조 없음)도 E.2 H-09 행과 DS-03 H-09 문단에 같게 들어 있다. 한국어와 영어 문서의 내용은 동일하다. OQ-03의 '같다, JSON ask만 다르다'는 HC-01ci 결과와 맞다. 단 HC-09i는 Bash 도구를 뺀 다른 조건이다(finding 참조)."
+      },
+      {
+        "criterion": "AC-4",
+        "result": "pass",
+        "evidence": "AC-4: bash -n과 결과표 형식 검사가 통과한다 — verify.json(commit aea47f1)에서 bash -n 두 건과 `node check-results.mjs results/2.1.332.md`가 모두 exit 0이고 ok=true다. 이 커밋 뒤에는 work/만 바뀌었다. 결과표에서 REQUIRED 35개 ID가 모두 있고 중복이 없으며 4칸 행이다. 다만 검사가 약하다(finding 참조)."
+      }
+    ],
+    "findings": [
+      {
+        "severity": "medium",
+        "file": "tools/verify/hooks/hc-run.sh",
+        "line": 423,
+        "claim": "HC-09와 HC-10h는 mark()를 거치지 않아 claude 자체가 실패해도 '호출 0회' 또는 '호출 N회'로만 나온다. 다른 케이스는 '판정 불가: claude 실패'로 구분된다. 결과표의 'HC-10h 헤드리스 /compact에서 PreCompact 호출 0회'(DS-03·E.2에 '호출 안 됨'으로 옮김)는 /compact가 실제로 실행됐는지 확인하지 않은 채 도출됐다. 인증 실패, 예산 초과, 타임아웃일 때 HC-10h는 0회, HC-09는 1~8회가 나와도 정상 결과와 구분되지 않는다.",
+        "reproduction": "고정 버전 대신 즉시 실패하는 실행 파일(예: 인증이 없는 claude, 또는 `#!/bin/sh\\nexit 1`을 쓴 스크립트)을 `hc-run.sh <그 파일>`로 돌린다. HC-10h 행은 `| HC-10h | 헤드리스 -p /compact | PreCompact 호출 0회 | rc 1 |`로 나온다. check-results.mjs는 '판정 불가'로 시작하는 결과만 거르므로 이 행을 통과시킨다."
+      },
+      {
+        "severity": "medium",
+        "file": "tools/verify/hooks/check-results.mjs",
+        "line": 20,
+        "claim": "형식 검사가 '미판정'과 빈 측정을 거르지 않는다. result.startsWith('판정 불가')만 실패로 본다. 그래서 HC-10a·HC-10a0이 '미판정: 자동 압축이 일어나지 않음'인데도 검사가 통과한다(AC-4 통과). 그 결과 AC-2의 'HC-10 auto 결과'가 없어도 초록불이다. 검사는 bash -n도 실행하지 않는다. 실행은 verify.json의 별도 명령이 맡는다.",
+        "reproduction": "`node tools/verify/hooks/check-results.mjs tools/verify/hooks/results/2.1.332.md`를 실행하면 `35 rows ok`, exit 0이 나온다. 같은 파일에서 HC-10a 행의 결과 칸이 '미판정…'이다."
+      },
+      {
+        "severity": "medium",
+        "file": "tools/verify/hooks/hc-interactive.sh",
+        "line": 318,
+        "claim": "자동 압축 시험(HC-10a)의 '일어나지 않음' 판정이 약하다. 대기 정규식 '2999 3000|ompact'에서 'ompact'는 상태줄이나 안내문에 있는 'compact' 문구(예: '/compact' 안내)에도 걸린다. 그러면 두 번째 출력이 끝나기 전에 대기가 끝나고 5초 뒤 PreCompact 0회를 '자동 압축이 일어나지 않음'으로 기록한다. 반대로 200열 화면에서 숫자가 줄바꿈으로 '2999'와 '3000'이 갈라지면 매치가 안 돼 240초 뒤 '판정 불가'가 된다. 결과표 정리 3번의 '두 번째 출력의 끝이 화면에 나온 뒤에 판정한다'는 보장되지 않는다.",
+        "reproduction": "화면에 'compact'가 들어간 안내(컨텍스트 경고나 /compact 힌트)가 뜨는 상태에서 `hc-interactive.sh <claude> HC-10a`를 실행한다. 두 번째 응답이 끝나기 전에 step이 반환하고 행이 '미판정: 자동 압축이 일어나지 않음'으로 나온다. 자동 압축 미발생이 확정된 것처럼 문서(OQ-02, E.2)에 쓰였다."
+      },
+      {
+        "severity": "low",
+        "file": "tools/verify/hooks/hc-interactive.sh",
+        "line": 303,
+        "claim": "HC-10m0·HC-10m의 '압축됨'은 양성 증거 없이 'Compaction blocked' 문구가 없다는 사실로만 정해진다. 대기 정규식에 'ctrl+o to see full summary' 등 여러 대안이 있어 /compact가 다른 이유(메시지 부족, 오류)로 끝나도 '압축됨'이 될 수 있다. HC-01ci도 Escape 뒤 3초 만에 MARK를 읽고 '거절 후'라고 적는다. 권한 창이 닫혔는지는 확인하지 않는다.",
+        "reproduction": "`/compact`가 'Not enough messages to compact' 같은 오류를 내면서 화면에 'ctrl+o to see full summary'가 남는 상황에서 `hc-interactive.sh <claude> HC-10m0`을 돌리면 '압축됨'이 기록된다."
+      },
+      {
+        "severity": "low",
+        "file": "docs/design/DS-03-hook-entry-and-policy.md",
+        "line": 394,
+        "claim": "OQ-03의 '대화형 HC-01~09가 같다'와 정리 1번의 'HC-01i~09i도 헤드리스와 같다'에는 조건 차이가 빠져 있다. 대화형 HC-09i는 Bash 도구를 뺀 `TOOLS=Read`로 쟀고(권한 확인에서 멈추는 문제를 피하려고), 대화형 HC-01~08i에는 HC-09i와 같은 조건이 없다. 이 차이는 results 파일 머리말에만 있고 OQ-03 해결 문구와 E.2에는 없다. HC-10a는 같은 스크립트로 다시 돌렸는데 여전히 미판정이다. 원인을 '응답 지연으로 보인다'로 쓴 것은 추정이다. '조건마다 1회'라는 문구와도 어긋난다.",
+        "reproduction": "results/2.1.332.md 5행과 DS-03 OQ-03(한국어·영어 동일)을 대조한다. hc-interactive.sh 92행의 `TOOLS=Read start HC-09i`와 헤드리스 HC-09의 `--tools Bash`가 다르다."
+      },
+      {
+        "severity": "low",
+        "file": "plan-draft.md",
+        "line": 2987,
+        "claim": "부록 E.2 HC-14(세션 중 `--settings` 파일 교체 → Hook 꺼짐)는 2.1.332에서 다시 재지 않았다. 새 H-09a는 같은 조건이 아닌 제자리 수정이고 ConfigChange 호출이 0회였다. 그런데 DS-03 H-09와 P-09는 'ConfigChange로 세션을 끝낸다'를 위협 대응으로 전제한다. 문서에는 '--settings 파일 변경은 ConfigChange로 탐지되지 않을 수 있다'는 함의가 없다. '다른 출처는 재지 않았다'만 쓰여 있다. 교체 시 Hook이 꺼지는 경로의 탐지 공백이 문서에 드러나지 않는다.",
+        "reproduction": "DS-03 H-09 행('exit 2. config_change를 보내고 코어가 세션을 끝낸다')과 results 정리 5번, E.2 HC-14를 같이 읽는다. `--settings` 파일을 교체할 때 ConfigChange가 호출되는지는 어느 표에도 없다."
+      },
+      {
+        "severity": "low",
+        "file": "tools/verify/hooks/hc-interactive.sh",
+        "line": 12,
+        "claim": "BASE 경로 검사가 mktemp 뒤에 있고, 대화형은 폴더 신뢰를 수락하면서 실제 `~/.claude.json`에 임시 폴더 항목을 쌓는다(머리 주석에 명시). HOME을 격리하지 않아 사용자의 실제 설정과 인증에 영향을 받고 오염시킨다. 또 `want`는 모르는 ID를 조용히 무시해서 오타 난 ID로 재실행하면 행이 하나도 나오지 않는다.",
+        "reproduction": "`hc-interactive.sh <claude> HC-10A`(대문자 오타)를 실행하면 출력이 비어 있고 exit 0이다. 신뢰 화면을 지나는 모든 실행 뒤 `~/.claude.json`의 projects에 /tmp/hc-int.*/…/w 항목이 남는다."
+      }
+    ]
+  }
+]
