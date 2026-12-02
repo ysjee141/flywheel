@@ -1,0 +1,50 @@
+id: tsk_01M8TS7777T043T2QMYCRZVW31
+title: "W0-1: Hook 계약 시험 잔여(HC-10, 대화형)"
+project: flywheel
+goal: >-
+  Hook 계약 재측정 스크립트를 만들고 고정 버전(2.1.332)에서 HC-01~10과 H-09(ConfigChange)를
+  헤드리스와 대화형 모드로 잰다. 결과를 버전별 결과표로 남기고 부록 E.2와 DS-03에 반영한다.
+risk: R1
+kind: research
+workflow: fwb/build
+acceptance:
+  - id: AC-1
+    given: 고정 버전 Claude Code 경로
+    when: tools/verify/hooks/hc-run.sh를 실행한다
+    then: HC-01~09 헤드리스 결과가 ID별 표로 나오고 부록 E.2(2.1.331)와 비교된다
+    verify: { kind: command, ref: "tools/verify/hooks/hc-run.sh ~/.local/share/claude/versions/2.1.332" }
+  - id: AC-2
+    given: tmux가 있는 리더 PC
+    when: tools/verify/hooks/hc-interactive.sh를 실행한다
+    then: HC-10(PreCompact manual·auto), HC-01c(ask), H-09(ConfigChange)의 대화형 결과가 표로 나온다
+    verify: { kind: command, ref: "tools/verify/hooks/hc-interactive.sh ~/.local/share/claude/versions/2.1.332" }
+  - id: AC-3
+    given: 두 결과표
+    when: 문서를 갱신한다
+    then: 결과가 tools/verify/hooks/results/2.1.332.md에 있고 부록 E.2, DS-03 OQ-02, H-06·H-09 설명이 결과와 맞다(한국어·영어)
+    verify: { kind: manual, ref: "리더가 결과표와 문서를 대조" }
+  - id: AC-4
+    given: 두 스크립트
+    when: 검증을 실행한다
+    then: bash 문법 검사(bash -n)와 결과표 형식 검사가 통과한다
+    verify: { kind: test, ref: "tools/verify/hooks/check-results.mjs" }
+verify:
+  - [bash, -n, tools/verify/hooks/hc-run.sh]
+  - [bash, -n, tools/verify/hooks/hc-interactive.sh]
+  - [node, tools/verify/hooks/check-results.mjs, tools/verify/hooks/results/2.1.332.md]
+change_scope:
+  modify:
+    - plan-draft.md
+    - plan-draft.en.md
+    - docs/design/DS-03-hook-entry-and-policy.md
+    - docs/design/en/DS-03-hook-entry-and-policy.md
+  create:
+    - { path: tools/verify/hooks/hc-run.sh, role: 헤드리스 재측정, interface: "hc-run.sh <claude 경로>" }
+    - { path: tools/verify/hooks/hc-interactive.sh, role: 대화형 재측정(tmux), interface: "hc-interactive.sh <claude 경로>" }
+    - { path: tools/verify/hooks/check-results.mjs, role: 결과표 형식 검사, interface: "check-results.mjs <결과 파일>" }
+    - { path: tools/verify/hooks/results/2.1.332.md, role: 결과표, interface: "-" }
+  allowed_dirs: []
+non_goals:
+  - allowManagedHooksOnly 시험(관리 설정 파일에 root 권한이 필요하다. 리더가 따로 정한다)
+  - HC-11~22 재측정(이미 2.1.331·2.1.332에서 쟀다)
+supersedes: tsk_01M8T92AYHS7CX2FZ89TSDSCNG
