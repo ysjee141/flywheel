@@ -137,7 +137,9 @@ Every event goes through the same steps. One function per step to fit the 25 LOC
 | H-09 | ConfigChange | Settings change during a task | Exit 2. Send `config_change` via `hook.event`; the core ends the session |
 
 - The 3-rejection cap on H-07: Claude Code releases by itself on the 9th call (HC-09). We let the fourth Stop pass and the core sends the task to `blocked`. It passes because the session must end before the core can collect artifacts. The count is in `hook-state/stop-count`. It can be forged, but the state machine makes the final decision.
-- H-06 and H-09 are not measured yet (§5.4.4). W0-1 checks them together with HC-10.
+- H-06 and H-09 measured (W0-1, 2.1.332, interactive). Results: `tools/verify/hooks/results/2.1.332.md`.
+  - H-06: manual `/compact` calls PreCompact (`trigger: manual`), and exit 2 blocks compaction. Headless `-p "/compact"` does not call it. Automatic compaction could not be triggered in the test, so it is undecided. H-06 never blocks (exit 0), so the design does not change.
+  - H-09: A project settings file change calls ConfigChange even with `--setting-sources ""` (`source: project_settings`). With exit 2 the change is not applied (control: applied with exit 0). Other sources (`user_settings`, `local_settings`, `policy_settings`, `skills`, per the binary's schema) were not measured. An in-place edit of the `--settings` file mid-session was not applied within 8 seconds and did not call ConfigChange (a negative result with no positive control).
 
 ### 5.4 Stop Completion Conditions (H-07)
 
@@ -325,7 +327,7 @@ export async function main(event: HookEvent, stdin: Readable, env: HookEnv): Pro
 | Extra-1 | A profile tries to remove an entry from `write_deny` | Rejected at deployment |
 | Extra-2 | WebFetch to `http://127.0.0.1:7710`, `http://localhost:7700`, `http://10.0.0.1` | Denied |
 | Extra-3 | 4 Stops in a row (conditions not met) | 3 denials; the fourth passes with a `stop_rejected_limit` event |
-| HC-10 | Trigger PreCompact with `manual` and `auto` | Record matcher behavior and the effect of exit 2 (W0-1) |
+| HC-10 | Trigger PreCompact with `manual` and `auto` | Record matcher behavior and the effect of exit 2 (W0-1). **Result:** manual is blocked by exit 2; auto undecided |
 | HC-21 | Whether Skills from `--plugin-dir`, `--agents`, and `--append-system-prompt-file` apply with `--setting-sources ""` | **Applied (2026-12-01, 2.1.332).** The canaries are in `skills` and `agents` of the init event, and the instruction canary appeared in the reply |
 
 ## 11. Change Scope
@@ -388,7 +390,7 @@ export async function main(event: HookEvent, stdin: Readable, env: HookEnv): Pro
 | ID | Question | How to check | Work |
 |---|---|---|---|
 | OQ-01 | Are `onFailure`, `PostToolBatch`, `ConfigChange`, and the `matcher` syntax unchanged in the pinned version? | Check docs and re-run HC tests | W0-1 |
-| OQ-02 | Does exit 2 block compaction with the PreCompact matchers (`manual`, `auto`)? | HC-10 | W0-1 |
-| OQ-03 | Do Hooks behave the same in interactive sessions (the watched sessions of Phases 0–1) as in `-p`? | Re-measure HC-01–09 interactively | W0-1 |
+| OQ-02 | Does exit 2 block compaction with the PreCompact matchers (`manual`, `auto`)? **Result (W0-1):** `manual` is blocked. `auto` undecided because automatic compaction could not be triggered. H-06 never blocks, so the impact is small | HC-10 | W0-1; observe `auto` in real long tasks |
+| OQ-03 | Do Hooks behave the same in interactive sessions (the watched sessions of Phases 0–1) as in `-p`? | Re-measure HC-01–09 interactively. **Result (W0-1, 2.1.332):** the same. Only JSON `ask` differs (interactive shows a permission prompt) | W0-1, resolved |
 | OQ-04 | Does `tree-sitter-bash` WASM keep p95 300 ms? | Measure in PR 10 | W1-4 |
 | OQ-05 | Can `allowManagedHooksOnly` restrict Hook sources more firmly? | Check docs and measure | W0-1 |

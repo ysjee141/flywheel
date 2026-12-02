@@ -319,7 +319,7 @@ Each condition was tested once. Retest whenever the Claude Code version changes 
 - H-07 accepts completion only when all three hold. (1) Required tests passed after the last edit, bound to the tree hash. (2) Each acceptance criterion has an evidence reference. (3) The secret scan found nothing. Research tasks with no changes check a source list instead of tests. The platform counts rejections.
 - `onFailure` has no effect on Stop and SubagentStop Hooks (documented). So the state machine and merge gate, not Hooks, make the final completion decision.
 - An "80% context" trigger is not in the official docs. PreCompact matchers are only `manual` and `auto` (verified). Write checkpoints on test results, commits, decisions, and every 10 minutes. PreCompact is the last resort.
-- H-06 and H-09 are not tested yet.
+- H-06 and H-09 were partly measured in W0-1 (appendix E.2 HC-10, H-09). H-06 automatic compaction is undecided, and H-09 measured only the project settings source.
 - **Hook liveness check:** The core matches tool call IDs in the harness stream with IDs sent by H-02. If a call has no match within 2 seconds, it kills the session and quarantines artifacts. It increments `fw_hook_fail_open_total`. This is detection after the fact. The sandbox limits damage from commands that already ran.
 
 #### 5.4.5 Base Policy (`policies/base.yaml`)
@@ -2956,7 +2956,7 @@ WSL2 6.18, bubblewrap 0.11.1, Node 26.10.0 (built-in SQLite 3.53.4), sqlite3 CLI
 
 W0-10 (2026-12-01): The pinned version for `fw-agent` is Claude Code 2.1.332. Model training use is off for the Leader's account (Leader confirmed). HC-21 and HC-22 were measured on this version. The Leader's own Claude Code keeps auto-update. Versions have separate folders, so tests run the pinned version file by path.
 
-### E.2 Hook Contract (Claude Code 2.1.331)
+### E.2 Hook Contract (Claude Code 2.1.331, re-measured on 2.1.332 in W0-1)
 
 Each condition ran once with `claude -p` in a temp directory. The verdict is whether the tool created a `MARK` file.
 
@@ -2971,7 +2971,7 @@ Each condition ran once with `claude -p` in a temp directory. The verdict is whe
 | HC-07 | exit 0 + broken JSON + block | **Passed** |
 | HC-08 | One of 2 Hooks denies | Blocked |
 | HC-09 | Stop keeps blocking | Ended after 9 calls |
-| HC-10 | PreCompact manual/auto | Not tested |
+| HC-10 | PreCompact manual/auto | manual (interactive): called, and exit 2 blocks compaction. Headless `-p "/compact"`: not called. auto: undecided (2.1.332) |
 | HC-11 | 2 parallel Bash calls | PostToolBatch once, 2 `tool_calls` |
 | HC-12 | Bash in a subagent | Hook applied |
 | HC-13 | MCP tool (matcher `mcp__.*`) | Hook applied |
@@ -2984,8 +2984,9 @@ Each condition ran once with `claude -p` in a temp directory. The verdict is whe
 | HC-20 | Subagent tool IDs | Matched between stream and Hook |
 | HC-21 | Whether Skills, agents, and instructions load with `--setting-sources ""` | Loaded (2.1.332). `--plugin-dir`, `--agents`, and `--append-system-prompt-file` all apply. Plugins from the parent environment variable `CLAUDE_CODE_PLUGIN_DIRS` also load |
 | HC-22 | Whether the `statusLine` command is called with `rate_limits` in `-p` runs | **Not called** (2.1.332). `stream-json` emits `rate_limit_event` after each response. It is the observation path (D-29) |
+| H-09 | Project settings change mid-session, ConfigChange exit 2 | Called even with `--setting-sources ""` (`project_settings`). With exit 2 the change is not applied. With exit 0 it is (control measured with `--setting-sources project`, 2.1.332 interactive) |
 
-Remaining: HC-10, interactive mode, `allowManagedHooksOnly`.
+W0-1 (2026-12-02, 2.1.332): headless HC-01–09 re-measured and equal to 2.1.331. Interactive HC-01–09 are the same too. Only JSON `ask` differs (interactive shows a permission prompt). H-09 measured only the project settings source. Results and re-measurement scripts are in `tools/verify/hooks/`. Remaining: automatic compaction (HC-10 auto, could not be triggered in tests), other ConfigChange sources, and `allowManagedHooksOnly` (managed settings need root).
 
 ### E.3 Command Sandbox (2.1.331, WSL2)
 

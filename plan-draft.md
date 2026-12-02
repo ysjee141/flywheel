@@ -319,7 +319,7 @@ Claude Code 2.1.331에서 직접 시험했다(부록 E.2). 공식 문서도 time
 - H-07 완료 조건은 셋 다 충족이다. (1) 마지막 편집 뒤 필수 시험이 통과했고 결과가 트리 해시에 묶여 있다. (2) 수용 기준마다 증거 참조가 있다. (3) 비밀 검사 발견이 없다. 변경이 없는 조사 작업은 시험 대신 근거 목록을 확인한다. 반려 횟수는 플랫폼이 센다.
 - `onFailure`는 Stop과 SubagentStop Hook에는 효과가 없다(문서 확인). 그래서 완료 판정은 Hook이 아니라 상태 머신과 병합 게이트가 최종으로 한다.
 - "컨텍스트 80% 도달" 트리거는 공식 문서에 없다. PreCompact matcher는 `manual`과 `auto`뿐이다(확인됨). 체크포인트는 시험 결과, 커밋, 결정, 10분 경과 때마다 쓴다. PreCompact는 마지막 보루다.
-- H-06과 H-09는 아직 시험하지 않았다.
+- H-06과 H-09는 W0-1에서 일부 쟀다(부록 E.2 HC-10, H-09). H-06의 자동 압축은 미판정이고, H-09는 프로젝트 설정 출처만 쟀다.
 - **Hook 생존 대조:** 코어는 하네스 스트림의 도구 호출 ID와 H-02가 보낸 ID를 대조한다. 2초 안에 짝이 없으면 세션을 강제 종료하고 산출물을 격리한다. 지표 `fw_hook_fail_open_total`을 올린다. 이는 사후 탐지다. 이미 실행된 명령의 피해는 샌드박스가 제한한다.
 
 #### 5.4.5 기본 정책 (`policies/base.yaml`)
@@ -2956,7 +2956,7 @@ WSL2 6.18, bubblewrap 0.11.1, Node 26.10.0(내장 SQLite 3.53.4), sqlite3 CLI 3.
 
 W0-10(2026-12-01): `fw-agent`의 고정 버전은 Claude Code 2.1.332다. 리더 계정의 모델 학습 사용을 껐다(리더 확인). HC-21과 HC-22는 이 버전에서 쟀다. 리더가 쓰는 Claude Code는 자동 업데이트를 그대로 둔다. 버전 폴더가 따로 있어서 시험은 고정 버전 파일을 경로로 실행한다.
 
-### E.2 Hook 계약 (Claude Code 2.1.331)
+### E.2 Hook 계약 (Claude Code 2.1.331, W0-1에서 2.1.332로 다시 잼)
 
 임시 디렉터리에서 `claude -p`로 조건마다 1회 실행했다. 판정은 도구가 `MARK` 파일을 만들었는지다.
 
@@ -2971,7 +2971,7 @@ W0-10(2026-12-01): `fw-agent`의 고정 버전은 Claude Code 2.1.332다. 리더
 | HC-07 | exit 0 + 깨진 JSON + block | **통과** |
 | HC-08 | Hook 2개 중 하나 거부 | 차단 |
 | HC-09 | Stop을 계속 차단 | 9회 호출 뒤 종료 |
-| HC-10 | PreCompact manual/auto | 미시험 |
+| HC-10 | PreCompact manual/auto | manual(대화형): 호출되고 exit 2면 압축이 막힌다. 헤드리스 `-p "/compact"`: 호출 안 됨. auto: 미판정(2.1.332) |
 | HC-11 | 병렬 Bash 2개 | PostToolBatch 1회, `tool_calls` 2건 |
 | HC-12 | 하위 에이전트의 Bash | Hook 적용 |
 | HC-13 | MCP 도구(matcher `mcp__.*`) | Hook 적용 |
@@ -2984,8 +2984,9 @@ W0-10(2026-12-01): `fw-agent`의 고정 버전은 Claude Code 2.1.332다. 리더
 | HC-20 | 하위 에이전트 도구 ID | 스트림과 Hook에서 일치 |
 | HC-21 | `--setting-sources ""`에서 Skill·에이전트·지침을 읽는지 | 읽음(2.1.332). `--plugin-dir`, `--agents`, `--append-system-prompt-file` 모두 적용. 부모 환경 변수 `CLAUDE_CODE_PLUGIN_DIRS`의 플러그인도 로드됨 |
 | HC-22 | `-p` 실행에서 `statusLine` 명령이 호출되고 `rate_limits`를 받는지 | **호출되지 않음**(2.1.332). `stream-json`에 `rate_limit_event`가 응답마다 나온다. 이것을 관측 경로로 쓴다(D-29) |
+| H-09 | 세션 중 프로젝트 설정 변경, ConfigChange exit 2 | `--setting-sources ""`여도 호출(`project_settings`). exit 2면 변경이 적용되지 않음. exit 0이면 적용(대조는 `--setting-sources project`에서 잼, 2.1.332 대화형) |
 
-남은 것은 HC-10, 대화형 모드, `allowManagedHooksOnly`다.
+W0-1(2026-12-02, 2.1.332): 헤드리스 HC-01~09를 다시 쟀고 2.1.331과 같다. 대화형 HC-01~09도 같다. 다른 것은 JSON `ask`뿐이다(대화형은 권한 확인 화면을 띄운다). H-09는 프로젝트 설정 출처만 쟀다. 결과와 재측정 스크립트는 `tools/verify/hooks/`에 있다. 남은 것은 자동 압축(HC-10 auto, 시험에서 일으키지 못함), ConfigChange의 다른 출처, `allowManagedHooksOnly`(관리 설정에 root 필요)다.
 
 ### E.3 명령 샌드박스 (2.1.331, WSL2)
 

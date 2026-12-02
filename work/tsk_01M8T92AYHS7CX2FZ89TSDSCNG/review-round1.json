@@ -1,0 +1,119 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M8T92AYHS7CX2FZ89TSDSCNG",
+  "head_sha": "2e093376bb52059c64f70a6fa28e13fc00653fd3",
+  "reviewer": {
+    "vendor": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "session_id": "031b0cba-ceda-4d02-8497-e9c6588142ae"
+  },
+  "verdict": "fail",
+  "checked": [
+    {
+      "criterion": "AC-1: hc-run.sh가 HC-01~09 헤드리스 결과를 ID별 표로 내고 부록 E.2(2.1.331)와 비교된다",
+      "result": "pass",
+      "evidence": "hc-run.sh는 HC-01~09(+01c,02b,02s,06b,10h)를 `| ID | 조건 | 결과 | 근거 |` 행으로 출력한다. results/2.1.332.md의 헤드리스 표를 E.2와 대조하면 HC-01(JSON ask 차단), HC-02(통과)·02b(차단)·02s(세션 안 막힘), HC-03 통과, HC-04 차단, HC-05 차단, HC-06 차단·06b 통과, HC-07 통과, HC-08 차단, HC-09 9회가 모두 일치한다. 다만 비교는 스크립트가 하지 않고 사람이 쓴 한 줄('HC-01~09는 2.1.331과 같다')뿐이다. HC-05는 근거가 '-'라 검증이 약하다. 스크립트는 실행하지 못했다."
+    },
+    {
+      "criterion": "AC-2: hc-interactive.sh가 HC-10(manual·auto), HC-01c(ask), H-09의 대화형 결과를 표로 낸다",
+      "result": "pass",
+      "evidence": "스크립트에 HC-01ci, HC-10m/m0, HC-10a/a0, H-09a~d가 있고 결과표에 모두 행이 있다. HC-10a·a0은 '미판정'으로 정직하게 적혀 있다. 이 문구는 스크립트가 만든 것이 아니라 손으로 쓴 것이다(스크립트는 '세션 멈춤'을 낸다). 판정 로직 약점은 findings 참조. 스크립트는 실행하지 못했다."
+    },
+    {
+      "criterion": "AC-3: 결과가 results/2.1.332.md에 있고 부록 E.2, DS-03 OQ-02, H-06·H-09 설명이 결과와 맞다(한국어·영어)",
+      "result": "fail",
+      "evidence": "한국어·영어 문서는 서로 대칭이고 OQ-02(manual 막힘, auto 미판정), H-06(manual 호출·exit 2 차단, 헤드리스 미호출), H-09(project_settings 호출, exit 2 미적용, exit 0 적용)는 결과표와 맞는다. 하지만 (1) 결과표 정리 5번이 부록에 없는 'HC-14b'를 인용한다. (2) DS-03 H-09 설명의 '사용자·로컬·정책 설정과 Skill' 호출은 측정하지 않았다. (3) 부록 E.2 끝 문단이 '대화형 모드'를 남은 일에서 뺐지만 대화형은 HC-01i·01ci뿐이다. 세부는 findings 참조."
+    },
+    {
+      "criterion": "AC-4: bash -n과 결과표 형식 검사 통과",
+      "result": "pass",
+      "evidence": "verify.json에서 bash -n 두 건과 check-results.mjs가 모두 exit 0이다. check-results.mjs 코드를 읽어도 제목, 4칸, ID 형식, 중복, 필수 4건(HC-01, HC-09, HC-10m, H-09c)을 검사하며 결과표는 이를 만족한다. 단 verify.json의 commit(fe610cd…)이 머리 커밋(2e09337…)과 다르다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "medium",
+      "file": "tools/verify/hooks/results/2.1.332.md",
+      "line": 49,
+      "claim": "정리 5번이 '2.1.331의 HC-14b(\"다시 읽힘\")'를 인용하지만 부록 E.2에는 HC-14b가 없다. E.2의 HC-14는 '파일 교체 → 꺼짐(인라인 설정은 유지)'이라고만 적혀 있다. 비교 대상이 문서와 맞지 않고, '2.1.331과 다르다'는 결론도 근거를 확인할 수 없다. 부록 HC-14 행에 덧붙인 '제자리 수정은 반영되지 않았다'도 헤드리스 교체 시험과 대화형 제자리 수정을 한 행에 섞는다.",
+      "reproduction": "`grep -rn 'HC-14b' plan-draft.md plan-draft.en.md docs/` 결과가 없다. results/2.1.332.md 49행과 plan-draft.md 2978행의 HC-14 행을 대조한다."
+    },
+    {
+      "severity": "medium",
+      "file": "plan-draft.md",
+      "line": 2989,
+      "claim": "E.2 끝 문단(한국어·영어 동일)이 '남은 것'에서 '대화형 모드'를 뺐다. 대화형으로 잰 것은 HC-01i, HC-01ci뿐이고 HC-02~09는 재지 않았다. DS-03 OQ-03('HC-01~09를 대화형으로 재측정')은 그대로 열려 있는데 부록은 끝난 것처럼 읽힌다. 부록 제목도 'Claude Code 2.1.331'인데 2.1.332 측정이 섞였다.",
+      "reproduction": "plan-draft.md 2989행을 읽고 results/2.1.332.md의 대화형 표(HC-01i, HC-01ci, HC-10*, H-09*)를 센다. HC-02~09 대화형 행이 없다. docs/design/DS-03-hook-entry-and-policy.md의 OQ-03 행은 갱신되지 않았다."
+    },
+    {
+      "severity": "medium",
+      "file": "docs/design/DS-03-hook-entry-and-policy.md",
+      "line": 142,
+      "claim": "H-09 설명이 'ConfigChange는 사용자·프로젝트·로컬·정책 설정과 Skill이 바뀔 때 호출된다'고 사실처럼 쓴다. 측정한 것은 project_settings 한 가지뿐이고 스크립트 주석에서 가져온 주장이다. 영어판도 같다.",
+      "reproduction": "results/2.1.332.md의 H-09 행 4개는 모두 source가 project_settings이거나 0회다. user, local, policy, skills 소스를 바꾸는 사례는 hc-interactive.sh에 없다."
+    },
+    {
+      "severity": "medium",
+      "file": "tools/verify/hooks/hc-interactive.sh",
+      "line": 62,
+      "claim": "HC-10m의 대기 `wait_for 'blocked|Compacted|compact' 90`은 방금 입력한 '/compact' 문자열에 바로 일치해 사실상 대기하지 않고 sleep 3만 한다. 판정은 'Compaction blocked' 문구가 없으면 '압축 진행'이 기본값이다. 차단 표시가 3초보다 늦거나 앞 단계('● hello')가 실패해도 '압축 진행'으로 잘못 나올 수 있다. 앞 단계 wait_for 실패는 검사하지 않는다.",
+      "reproduction": "hc-interactive.sh HC-10m을 실행하면서 PreCompact Hook에 `sleep 6` 뒤 exit 2를 넣는다. 화면 캡처 시점에 'Compaction blocked'가 없어 '압축 진행'이 출력된다."
+    },
+    {
+      "severity": "medium",
+      "file": "tools/verify/hooks/hc-run.sh",
+      "line": 51,
+      "claim": "결과를 MARK 유무로만 판정하고 claude 자체의 실패(인증 오류, 예산 0.2 초과, timeout 124)를 구분하지 않는다. 대부분의 행이 rc를 출력하지 않는다. 특히 HC-05는 근거가 '-'라서 'MARK 없음'이 Hook 차단인지 claude 실패인지 알 수 없다. 'HC-01~09는 2.1.331과 같다'는 결론이 이 판정에 기댄다.",
+      "reproduction": "claude 대신 즉시 exit 1 하는 실행 파일을 인자로 hc-run.sh를 실행한다. HC-05를 포함해 '차단' 계열 행이 모두 'MARK 없음'으로 나온다."
+    },
+    {
+      "severity": "medium",
+      "file": "tools/verify/hooks/hc-interactive.sh",
+      "line": 93,
+      "claim": "H-09a의 '다시 읽지 않았다' 결론은 PreToolUse가 계속 차단해 MARK가 없다는 음성 결과뿐이다. 제자리 수정이 반영될 수 있는 양성 대조가 없다(H-09d는 프로젝트 설정만 대조한다). 8초 sleep 안에 반영이 늦었을 가능성도 배제하지 못한다. 그런데 이 결론이 부록과 DS-03에 확정 사실로 들어갔다.",
+      "reproduction": "H-09a를 실행하고 `say` 전에 sleep을 길게 하거나 `--settings` 파일을 rename으로 교체해 비교한다. 결과가 바뀔 수 있다."
+    },
+    {
+      "severity": "low",
+      "file": "tools/verify/hooks/hc-run.sh",
+      "line": 28,
+      "claim": "로그 경로를 따옴표 없이 Hook 명령 문자열(`cat >> @LOG@`)에 넣는다. TMPDIR에 공백이나 셸 특수문자가 있으면 Hook이 깨지고 'hook calls 0'이 나온다. bash 5.2에서는 `${settings//@LOG@/$DIR/log}`의 치환문에 `&`가 있으면 일치 문자열로 확장된다. hc-interactive.sh 13행도 같다.",
+      "reproduction": "`TMPDIR='/tmp/a b' tools/verify/hooks/hc-run.sh <claude>`를 실행하면 Hook 명령이 `cat >> /tmp/a b/...`로 분리된다."
+    },
+    {
+      "severity": "low",
+      "file": "tools/verify/hooks/hc-run.sh",
+      "line": 25,
+      "claim": "`calls()`가 `[ -e log ] && grep -c . log || echo 0` 형태다. 로그 파일은 있는데 비어 있으면 grep이 '0'을 출력하고 exit 1이라 echo 0이 또 실행되어 '0\\n0'이 나온다. 표 행이 두 줄로 깨진다. hc-interactive.sh 35행도 같다.",
+      "reproduction": "`d=$(mktemp -d); : > $d/log; ( [ -e $d/log ] && grep -c . $d/log || echo 0 )`는 0을 두 번 출력한다."
+    },
+    {
+      "severity": "low",
+      "file": "tools/verify/hooks/hc-interactive.sh",
+      "line": 30,
+      "claim": "폴더 신뢰 화면에서 `Down Enter`를 보낸다. 신뢰 대화상자의 기본 선택이 '예'라면 Down은 '아니오, 종료'를 고르게 된다. 이 동작은 코드만으로 확인할 수 없고 UI 순서에 의존한다. 또 스크립트가 ~/.claude.json에 임시 폴더 항목을 남긴다(머리말에 적혀 있음).",
+      "reproduction": "신뢰 화면이 뜨는 새 폴더에서 hc-interactive.sh HC-01i를 실행해 tmux 화면을 확인한다. 선택이 'No, exit'이면 세션이 종료되고 모든 행이 실패한다."
+    },
+    {
+      "severity": "low",
+      "file": "tools/verify/hooks/results/2.1.332.md",
+      "line": 36,
+      "claim": "HC-10a·a0의 '미판정' 문구와 사유는 손으로 쓴 것이고 hc-interactive.sh는 그런 판정을 내지 못한다(262행은 '세션 멈춤; 막힘 표시 없음'을 낸다). 표가 스크립트 출력 그대로가 아니라서 재실행해도 같은 표가 재현되지 않는다. 호출 횟수가 0이면 '자동 압축 없음'으로 분류하는 로직이 필요하다.",
+      "reproduction": "hc-interactive.sh HC-10a를 실행하면 `row` 출력은 '세션 멈춤; 막힘 표시 없음'이다. results 36행의 문구와 다르다."
+    },
+    {
+      "severity": "low",
+      "file": "tools/verify/hooks/results/2.1.332.md",
+      "line": 34,
+      "claim": "트리거 열에 공백이 두 번 들어간다('1회:  1 manual  '). `uniq -c | tr -s`의 앞뒤 공백 때문이다. H-09 행의 근거 열 끝에도 공백이 붙는다. 형식 검사는 통과하지만 표가 지저분하다.",
+      "reproduction": "results/2.1.332.md 34~41행을 본다."
+    },
+    {
+      "severity": "low",
+      "file": "tools/verify/hooks/check-results.mjs",
+      "line": 22,
+      "claim": "형식 검사가 필수 4건(HC-01, HC-09, HC-10m, H-09c)만 확인한다. HC-02~08, 대화형 HC-01ci 같은 AC-1·AC-2 대상 행이 빠져도 통과한다. 또 verify.json의 commit(fe610cd…)이 머리 커밋(2e09337…)과 달라서 검증 결과가 현재 머리에 대한 것인지 확인할 수 없다.",
+      "reproduction": "results/2.1.332.md에서 HC-02~HC-08과 HC-01ci 행을 지우고 `node tools/verify/hooks/check-results.mjs tools/verify/hooks/results/2.1.332.md`를 실행하면 exit 0이다."
+    }
+  ]
+}

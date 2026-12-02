@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M8T92AYHS7CX2FZ89TSDSCNG",
+  "head_sha": "a6830b96dfdf0d2fd9ca3c09d2f57827f6eae61b",
+  "reviewer": {
+    "vendor": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "session_id": "0c0061ab-ba8a-40be-869c-d4872493207a"
+  },
+  "verdict": "fail",
+  "checked": [
+    {
+      "criterion": "AC-1: hc-run.sh가 HC-01~09 헤드리스 결과를 ID별 표로 내고 E.2(2.1.331)와 비교된다",
+      "result": "pass",
+      "evidence": "hc-run.sh:36-73이 HC-01~09(및 01c, 02b, 02s, 06b, 10h)를 `| ID | 조건 | 결과 | 근거 |` 행으로 출력한다. claude 실패는 mark()에서 '판정 불가'로 구분한다(26-30행). 결과표 헤드리스 행은 E.2(plan-draft.md:2965-2973)와 일치한다(HC-01 차단, HC-02 통과, HC-02b 차단, HC-02s 통과, HC-03 통과, HC-04·05 차단, HC-06 차단, HC-06b 통과, HC-07 통과, HC-08 차단, HC-09 9회). 비교는 스크립트가 하지 않고 results 파일 '정리' 1번에서 수동으로 한다. bash -n은 verify.json에서 exit 0이다."
+    },
+    {
+      "criterion": "AC-2: hc-interactive.sh가 HC-10(manual·auto), HC-01c(ask), H-09 대화형 결과를 표로 낸다",
+      "result": "fail",
+      "evidence": "스크립트는 모든 케이스를 표로 출력하고 HC-10m·HC-01ci·H-09a~d 행도 맞다. 그러나 HC-10a/a0(hc-interactive.sh:309)의 `step '3000' 180`은 방금 보낸 프롬프트 'integers from 1501 to 3000'이 화면에 에코된 것에 즉시 일치한다. 두 번째 응답을 기다리지 않고 5초 뒤 캡처하므로 auto 압축 측정이 유효하지 않다. 그래서 결과표의 'auto 미판정: 자동 압축이 일어나지 않음'은 신뢰할 수 없다. HC-10 auto 절반은 측정되지 않았다."
+    },
+    {
+      "criterion": "AC-3: 결과표와 문서(부록 E.2, DS-03 OQ-02, H-06·H-09 설명)가 한국어·영어에서 서로 맞는다",
+      "result": "pass",
+      "evidence": "E.2 HC-10 행, H-09 행, 하단 W0-1 문단, DS-03 §5.4.4 H-06/H-09 설명, §10 HC-10 행, OQ-02/OQ-03이 ko·en(plan-draft.md/.en.md, DS-03 ko/en)에서 서로 대응하고 2.1.332.md와 일치한다. manual exit 2 차단, 헤드리스 호출 0회, auto 미판정, H-09b~d의 project_settings 1회와 exit 2/0 차이, H-09a 음성 결과가 모두 같다. 다만 'auto 미판정'이라는 근거 자체는 AC-2에서 지적한 스크립트 결함에 기대고 있다."
+    },
+    {
+      "criterion": "AC-4: bash -n과 결과표 형식 검사가 통과한다",
+      "result": "pass",
+      "evidence": "verify.json: bash -n 두 스크립트 exit 0, `node check-results.mjs results/2.1.332.md` exit 0. 결과표의 35개 필수 ID가 모두 있고 중복이 없으며 4칸 행이다. 다만 검사기는 결과 칸이 비어 있지 않은지만 보고 '미판정'·'판정 불가' 행도 통과시킨다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "medium",
+      "file": "tools/verify/hooks/hc-interactive.sh",
+      "line": 309,
+      "claim": "HC-10a/a0의 두 번째 대기 `step '3000' 180`이 방금 입력한 프롬프트 텍스트('...1501 to 3000...')에 즉시 일치한다. 두 번째 긴 응답이 끝나기 전에 5초 뒤 화면을 캡처하고 PreCompact 호출 0회를 '자동 압축이 일어나지 않음'으로 판정한다. 그래서 자동 압축 시험이 실제로는 실행되지 않았을 수 있다. results/2.1.332.md 정리 3번의 '긴 출력 두 번으로도 일어나지 않았다'와 DS-03 OQ-02, E.2의 'auto 미판정, 일으키지 못함'이 근거 없는 서술이 된다.",
+      "reproduction": "hc-interactive.sh <claude> HC-10a를 실행한다. 1~1500 응답이 끝나면 308행이 두 번째 프롬프트를 보내고, 입력창이나 에코에 '3000'이 보이는 순간 309행이 통과한다. 응답 생성은 아직 끝나지 않았는데 sleep 5 뒤 finish가 세션을 죽이고 '미판정' 행이 나온다. 수정 방법은 응답 끝을 DONE 패턴으로 한 번 더 기다리거나 '3000'을 응답에만 나오는 표식으로 바꾸는 것이다."
+    },
+    {
+      "criterion": "",
+      "severity": "low",
+      "file": "tools/verify/hooks/hc-interactive.sh",
+      "line": 40,
+      "claim": "신뢰 화면에서 Enter를 보낸 뒤 `wait_for '^❯' 30`이 신뢰 메뉴에 남아 있는 '❯ 2. Yes, I trust' 줄에 바로 일치할 수 있다(37행 대기 패턴과 같은 줄). 그러면 실제 입력 프롬프트가 뜨기 전에 say가 실행되어 프롬프트가 유실되고 '판정 불가'나 잘못된 MARK 없음이 나올 수 있다. 신뢰 화면이 뜨는 새 폴더마다 일어날 수 있는 경쟁 상태다.",
+      "reproduction": "신뢰 화면이 뜨는 환경에서 hc-interactive.sh를 실행한다. Enter 직후 화면이 다시 그려지기 전에 capture-pane에 '❯ 2. Yes'가 남아 있으면 40행이 즉시 반환한다. 이어지는 touch_case의 say가 신뢰 화면 위에 입력되어 케이스가 무효가 된다."
+    },
+    {
+      "severity": "low",
+      "file": "tools/verify/hooks/hc-run.sh",
+      "line": 34,
+      "claim": "LOGCMD가 로그 경로를 작은따옴표로 감싸 JSON 문자열에 이스케이프 없이 넣는다(18행의 치환도 같다). TMPDIR에 작은따옴표, 큰따옴표, 역슬래시, 공백이 있으면 settings.json이 깨지거나 Hook 명령이 깨진다. 그 결과 Hook이 실패한 것을 '차단/통과' 판정과 구분하기 어렵다. hc-interactive.sh:17과 :228 이하도 같은 문제다.",
+      "reproduction": "TMPDIR=\"/tmp/a'b\" hc-run.sh <claude>를 실행한다. LOGCMD의 따옴표가 깨져 Hook 셸 명령이 구문 오류가 된다. 로그가 안 남아 'hook calls 0'이 되고 MARK 판정이 Hook 결과와 섞인다."
+    },
+    {
+      "severity": "low",
+      "file": "tools/verify/hooks/check-results.mjs",
+      "line": 19,
+      "claim": "결과표 검사기는 결과 칸이 비어 있는지만 본다. '판정 불가'나 '미판정' 행이 있어도 exit 0이다. 판정 불가가 있는 표도 통과하므로 AC-4의 '결과표 형식 검사 통과'가 측정이 유효하다는 뜻으로 읽히면 안 된다. 위 HC-10a 결함도 이 검사로는 걸리지 않았다.",
+      "reproduction": "results/2.1.332.md의 HC-01 결과 칸을 '판정 불가: claude 실패(rc 1)'로 바꿔 `node check-results.mjs`를 실행한다. 여전히 'N rows ok'로 exit 0이다."
+    },
+    {
+      "severity": "low",
+      "file": "plan-draft.md",
+      "line": 320,
+      "claim": "'H-06과 H-09는 W0-1에서 쟀다'(영어판 plan-draft.en.md:322도 같다)는 표현이 과하다. H-06의 auto는 미판정이고, H-09는 프로젝트 설정 출처만 쟀으며, 같은 문서의 E.2 하단이 이를 인정한다. 5.4.4만 읽는 독자는 두 항목이 완전히 검증됐다고 오해한다. 또 E.2의 H-09 행이 'exit 0이면 적용'을 `--setting-sources \"\"` 조건처럼 적지만, 대조(H-09d)는 `project` 출처에서만 쟀다.",
+      "reproduction": "plan-draft.md 5.4.4의 H-06·H-09 항목과 results/2.1.332.md의 H-09b~d를 대조한다. exit 0 대조는 H-09d(setting-sources project)에만 있고, `\"\"` 조건(H-09b)은 exit 2만 있다."
+    }
+  ]
+}
