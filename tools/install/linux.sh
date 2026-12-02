@@ -117,8 +117,12 @@ sudo_rule() {
   # sudo-rs: env_reset is always on; NOSETENV stops "sudo VAR=x" for this command (W0-2 analysis)
   echo "$L ALL=(fw-agent) NOPASSWD: NOSETENV: $FW_LIB/fw-agent-launch" > "$t"
   visudo -c -f "$t" >/dev/null || { rm -f "$t"; die "sudoers rule did not parse"; }
-  install -o root -g root -m 0440 "$t" /etc/sudoers.d/fw
+  # 0444, not 0440: host-watch.sh runs as the leader and must be able to hash it (nothing secret in it)
+  install -o root -g root -m 0444 "$t" /etc/sudoers.d/fw
   rm -f "$t"
+  sudo -l -U "$L" 2>/dev/null | grep -q "NOPASSWD: $FW_LIB/fw-agent-launch" \
+    || { chmod 0440 /etc/sudoers.d/fw; sudo -l -U "$L" | grep -q "$FW_LIB/fw-agent-launch" || die "sudo does not load /etc/sudoers.d/fw"
+         echo "warning: sudo refused mode 0444; kept 0440, so host-watch cannot hash it" >&2; }
 }
 
 deny_schedulers() {
