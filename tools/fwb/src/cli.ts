@@ -1,0 +1,71 @@
+#!/usr/bin/env node
+// fwb: the build harness for Flywheel itself, Phase 0-1 (DS-02). Exit codes follow §10.12 rule 1.
+import { parseArgs } from "node:util";
+import { confirmDesign, confirmMerge, finalizeMerge } from "./confirm.ts";
+import { FwbError, RepoView } from "./repo.ts";
+import { advance, back, cancel, doctor, listTasks, newTask, open, specCheck, verify } from "./stages.ts";
+import { readChain } from "./chain.ts";
+import { loadTask, workDir } from "./task.ts";
+
+const USAGE = `usage:
+  fwb new --risk R0|R1|R2 --title <title> [--supersedes <id>] [--depends-on <id>]...
+  fwb spec check [id]        fwb advance [id]        fwb verify [id]
+  fwb back --to design|build --reason <text> [id]
+  fwb cancel --reason <text> [id]
+  fwb confirm design [id]    fwb confirm merge [id]  fwb confirm merge --finalize <id>
+  fwb status [id]            fwb log <id>            fwb doctor <id>`;
+
+function main(argv: string[]): number {
+  const { values: o, positionals: pos } = parseArgs({ args: argv, allowPositionals: true, options: {
+    risk: { type: "string" }, title: { type: "string" }, supersedes: { type: "string" },
+    "depends-on": { type: "string", multiple: true }, to: { type: "string" }, reason: { type: "string" },
+    finalize: { type: "boolean" }, experiment: { type: "boolean" }, help: { type: "boolean", short: "h" } } });
+  const repo = new RepoView(process.cwd());
+  const [cmd, sub] = pos;
+  const idAt = (i: number) => pos[i];
+  switch (cmd) {
+    case "new": {
+      if (o.experiment) throw new FwbError("FWB-UNSUPPORTED", "experiment mode comes with W0-8", 2);
+      console.log(newTask(repo, { risk: o.risk ?? "", title: o.title ?? "", supersedes: o.supersedes, dependsOn: o["depends-on"] }));
+      return 0;
+    }
+    case "spec": if (sub !== "check") break; specCheck(open(repo, idAt(2))); console.log("spec ok"); return 0;
+    case "advance": { const c = open(repo, idAt(1)); console.log(`${c.id}: ${c.stage} -> ${advance(c)}`); return 0; }
+    case "back": console.log(back(open(repo, idAt(1)), o.to ?? "", o.reason ?? "")); return 0;
+    case "cancel": cancel(open(repo, idAt(1)), o.reason ?? ""); console.log("cancelled"); return 0;
+    case "verify": {
+      const r = verify(open(repo, idAt(1)));
+      console.log(r.ok ? "verify ok. Commit work/ and run fwb advance" : "verify failed. Fix it: fwb back --to build");
+      return r.ok ? 0 : 3;
+    }
+    case "confirm":
+      if (sub === "design") { confirmDesign(open(repo, idAt(2))); return 0; }
+      if (sub === "merge") { const c = open(repo, idAt(2)); (o.finalize ? finalizeMerge : confirmMerge)(c); return 0; }
+      break;
+    case "status": {
+      for (const id of idAt(1) ? [idAt(1)] : listTasks(repo)) {
+        const last = readChain(workDir(repo.root, id)).at(-1);
+        console.log(`${id}  ${last?.stage.padEnd(9)}  ${loadTask(workDir(repo.root, id)).task.title}`);
+      }
+      return 0;
+    }
+    case "log": for (const e of readChain(open(repo, idAt(1)).dir)) console.log(JSON.stringify(e)); return 0;
+    case "doctor": {
+      const id = idAt(1) ?? open(repo).id;
+      const p = doctor(repo, id);
+      console.log(p.length ? p.join("\n") : "chain ok");
+      if (p.length) throw new FwbError("FWB-CHAIN", `${p.length} problems`);
+      return 0;
+    }
+  }
+  console.error(USAGE);
+  return o.help ? 0 : 2;
+}
+
+try {
+  process.exitCode = main(process.argv.slice(2));
+} catch (e) {
+  if (e instanceof FwbError) { console.error(`${e.rule}: ${e.message}`); process.exitCode = e.code; }
+  else if (e instanceof TypeError && (e as { code?: string }).code?.startsWith("ERR_PARSE_ARGS")) { console.error(`${e.message}\n${USAGE}`); process.exitCode = 2; }
+  else { console.error(e); process.exitCode = 70; }
+}

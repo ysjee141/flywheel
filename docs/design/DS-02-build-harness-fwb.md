@@ -127,6 +127,7 @@ work/
 { "seq": 7, "at": 1795000000000, "actor": "agent|leader",
   "stage": "verify", "action": "advance",
   "files": { "verify.json": "<sha256>" }, "content_hash": "<sha256>",
+  "commit": "<그때 HEAD>", "risk": "R1", "reason": "<back·cancel만>", "from": "<back만, 출발 단계>",
   "prev": "<이전 줄의 hash>", "hash": "<sha256(이 줄에서 hash를 뺀 정규화 JSON)>" }
 ```
 
@@ -150,7 +151,7 @@ content_hash = SHA-256( 정렬된 각 줄 "<mode> <path> <blob-sha>\n" 의 연�
 | 허용 경로 | `task.yaml`의 `paths`와 변경 범위(§19.2)를 DS-03의 `normalizePath`, `judgeWrite`로 판정한다. 기준 커밋 대비 바뀐 파일 전체가 대상이다 |
 | 상징 링크 | 바뀐 파일 중 상징 링크(git 모드 120000)가 있으면 거부한다 |
 | 미커밋 변경 | `git status --porcelain`이 비어 있어야 한다(`work/` 제외) |
-| 하네스·지침·스키마 변경 | `AGENTS.md`, `CLAUDE.md`, `tools/fwb/**`, `policies/**`, `**/*.schema.json`, `.github/**`가 바뀌었는데 위험 등급이 R2가 아니면 거부한다(BH-04) |
+| 하네스·지침·스키마 변경 | `AGENTS.md`, `CLAUDE.md`, `tools/fwb/**`, `packages/policy/**`(`fwb`의 경로 판정), `policies/**`, `**/*.schema.json`, `.github/**`가 바뀌었는데 위험 등급이 R2가 아니면 거부한다(BH-04) |
 | 설계 변경 | 아키텍처 경계(패키지 의존성, 새 패키지)를 바꾸면 `design.md`에 ADR 경로(`docs/adr/*.md` 또는 `docs/design/*.md`)가 있어야 한다(BH-09, BH-16) |
 | 명세 고정 | 구현 단계에 들어간 뒤 `task.yaml`의 해시가 바뀌면 거부한다. 수용 기준 수정은 분석·설계에서만 한다. 뺀 ID는 `task.yaml`의 `retired_ids`에 남기고 다시 쓰지 않는다(BH-08, BH-17) |
 
@@ -202,12 +203,12 @@ Phase 1의 패치 가져오기(DS-12, §5.5.3)는 이 절차를 대체한다.
    - 표준 입력이 터미널이 아니다(`!process.stdin.isTTY`).
    - Claude Code가 만든 환경 변수 `CLAUDECODE` 또는 `CLAUDE_CODE_SESSION_ID`가 있다(2.1.332 실측, OQ-01).
    - 실행 사용자가 `fw-agent`다.
-2. **`main`의 `fwb`:** 확인은 리더 checkout의 `main` 브랜치에 있는 `fwb`로만 한다. 작업 브랜치가 `fwb`를 바꿨더라도 그 코드는 확인에 쓰이지 않는다(BH-06). `fwb`는 자기 파일 경로가 `main` 작업 트리의 `tools/fwb/dist/fwb.js`인지, 그 내용이 `main`의 blob과 같은지 확인한다.
+2. **`main`의 `fwb`:** 확인은 리더 checkout의 `main` 브랜치에 있는 `fwb`로만 한다. 작업 브랜치가 `fwb`를 바꿨더라도 그 코드는 확인에 쓰이지 않는다(BH-06). `fwb`는 빌드 없이 Node의 타입 제거로 TypeScript를 바로 실행한다. 그래서 실행 중인 `fwb`의 `tools/fwb/**`와 `packages/policy/**` 파일이 모두 `main`의 blob과 같은지 확인한다. 작업 브랜치가 `fwb`를 바꿨으면 `git worktree add ../flywheel-main main`으로 만든 `main` 사본의 `fwb`를 쓴다.
 3. **재검증:** 본문 5.5절의 검증을 리더 쪽에서 다시 실행한다. `verify.json`의 결과를 믿지 않는다(BH-07).
 4. **리더 확인 입력:** 화면에 작업 제목, 위험 등급, 바뀐 파일 수, 내용 해시의 앞 12자, 리뷰 요약을 보인다. 리더가 내용 해시 앞 12자를 직접 입력해야 진행한다.
-5. **PR과 병합:** 작업 브랜치를 푸시하고 PR을 연다. `fwb confirm merge --finalize <ID>`가 PR 머리 SHA = 재검증 커밋, `checks` 통과를 확인하고 squash 병합한다. 기준이 바뀌었으면 거부하고 다시 검증한다. 세부 절차와 수동 병합 확인표는 DS-06 본문 5.5절이다. `main` ruleset이 직접 푸시를 막으므로 로컬 fast-forward 뒤 푸시는 쓰지 않는다.
+5. **PR과 병합:** 작업 브랜치를 푸시하고 PR을 연다. `fwb confirm merge --finalize <ID>`가 PR 머리 SHA = 재검증 커밋, `checks` 통과를 확인하고 squash 병합한다. 기준이 바뀌었으면 거부하고 다시 검증한다. 세부 절차와 수동 병합 확인표는 DS-06 본문 5.5절이다. `main` ruleset이 직접 푸시를 막으므로 로컬 fast-forward 뒤 푸시는 쓰지 않는다. W0-4 전에는 필수 CI가 없을 수 있다. 그때 `checks`가 "no checks reported"이면 통과로 보고 `checks: none`을 출력한다.
 6. 병합 뒤 원격 `main`의 트리가 재검증한 트리와 같은지 확인한다.
-7. `confirm-merge.json`에 확인자, 시각, 내용 해시, 재검증 결과 해시, PR 번호, 병합 SHA를 쓰고 사슬에 더한다.
+7. `confirm-merge.json`에 확인자, 시각, 내용 해시, 재검증 결과 해시, 재검증 커밋, PR을 쓰고 사슬에 더한 뒤 PR에 커밋한다. 병합 SHA와 트리 대조 결과는 `--finalize`가 출력만 한다. 병합 뒤에는 `main`에 직접 쓸 수 없기 때문이다(OQ-05).
 
 - **병합 경로 전환:** Executor가 완성되어 병합 경로가 바뀌면(DS-14 본문 5.4절의 ①→②), `config/fwb.yaml`의 `merge_enabled`를 `false`로 바꾼다. 그 뒤 `fwb confirm merge`는 거부한다. 바꾼 시각을 작업 기록과 병합 원장에 남긴다.
 
@@ -251,14 +252,14 @@ Phase 1의 패치 가져오기(DS-12, §5.5.3)는 이 절차를 대체한다.
 | 필드 | 형식 | 필수 |
 |---|---|---|
 | `id` | `tsk_` + 26자 | 예 |
-| `kind` | `task`·`experiment` | 예 |
-| `stage` | 본문 4절의 단계 | 예 (`fwb`만 쓴다) |
+| `kind` | 부록 D.1과 같다. 실험 표시는 W0-8에서 정한다(OQ-06) | 예 |
 | `verify` | 명령 배열. 각 명령은 문자열 배열 | 예 (R0도 1개 이상) |
 | `supersedes` | 작업 ID | 아니오 |
 | `retired_ids` | 뺀 수용 기준 ID 배열 | 아니오 |
-| `counters` | `{ back: 0~3, review: 0~3 }` | 예 (`fwb`만 쓴다) |
+| `title` | 제목 | 예 (`fwb new`가 쓴다) |
 
-`stage`와 `counters`는 `fwb`가 쓰는 필드다. 사람과 AI가 고쳐도 `fwb doctor`가 사슬과 대조해 찾는다.
+- 현재 단계와 되돌리기·리뷰 횟수는 `task.yaml`에 두지 않고 사슬에서 계산한다(W0-6). 그래서 `task.yaml`은 구현 단계부터 파일 해시 그대로 고정된다.
+- 정의되지 않은 필드와 `TODO`가 남은 값은 `fwb spec check`가 거부한다.
 
 ### 6.2 확인 기록
 
@@ -285,7 +286,7 @@ export function appendChain(dir: string, entry: ChainInput): Result<ChainEntry>;
 export function verifyChain(dir: string): Result<ChainReport>;
 export function contentHash(repo: RepoView, commit: string): Result<string>;
 
-// tools/fwb/src/verify/run.ts
+// tools/fwb/src/verify.ts
 export function runVerify(task: TaskRecord, commit: string, backend: VerifyBackend): Promise<Result<VerifyReport>>;
 
 // tools/fwb/src/review/input.ts
@@ -353,14 +354,13 @@ export function buildReviewInput(task: TaskRecord, contextPaths: string[]): Resu
 | `tools/fwb/src/stages.ts` | 단계와 검사 | 본문 7절 |
 | `tools/fwb/src/chain.ts` | 해시 사슬 | `appendChain`, `verifyChain` |
 | `tools/fwb/src/repo.ts` | `git` 감싸기, 내용 해시 | `RepoView`, `contentHash` |
-| `tools/fwb/src/checks/*.ts` | 경로, 상징 링크, 위험 등급, 명세 고정, ADR 경로 검사 | 내부 |
-| `tools/fwb/src/verify/run.ts` | 검증 실행 | `runVerify` |
-| `tools/fwb/src/review/input.ts`, `review/claude.ts`, `review/codex.ts` | 리뷰 입력과 실행 | `buildReviewInput` |
+| `tools/fwb/src/task.ts` | `task.yaml` 읽기와 명세 검사(부록 D.1 필드를 직접 검사) | `checkTask` |
+| `tools/fwb/src/verify.ts`, `selfcheck.mjs` | 검증 실행, bwrap 안 자체 점검 | `runVerify` |
+| `tools/fwb/src/review/input.ts`, `review/claude.ts`, `review/codex.ts` | 리뷰 입력과 실행(W0-7) | `buildReviewInput` |
 | `tools/fwb/src/confirm.ts` | 설계·병합·판정 확인 | 내부 |
-| `tools/fwb/src/feedback.ts` | 피드백 대장 | 내부 |
-| `tools/fwb/schema/task.schema.json` | `task.yaml` 스키마 | - |
+| `tools/fwb/src/feedback.ts` | 피드백 대장(W0-8) | 내부 |
 | `tools/fwb/test/*.test.ts` | BH-01~17, 추가 사례 | - |
-| `tools/fwb/build.mjs` | 단일 파일 빌드(`tools/fwb/dist/fwb.js`) | - |
+| `tools/fwb/package.json`, `pnpm-lock.yaml` | 의존성은 `yaml`(버전 고정) 하나. 빌드 단계 없음(Node 24 이상의 타입 제거로 실행) | - |
 | `docs/runbooks/fwb.md` | 리더 사용 안내 | - |
 
 **허용 디렉터리:** `tools/fwb/`, `docs/runbooks/`, `work/`.
@@ -375,7 +375,7 @@ export function buildReviewInput(task: TaskRecord, contextPaths: string[]): Resu
 | 2. `packages/policy/src/paths.ts`(DS-03과 공유)와 경로 검사 | → 검증: BH-02, BH-04 통과 |
 | 3. 내용 해시와 무효화 | → 검증: BH-03 통과 |
 | 4. 검증 실행(bwrap 직접 호출) | → 검증: BH-12, BH-15 통과 |
-| 5. `confirm design`, `confirm merge`, PR squash 병합과 트리 대조 | → 검증: BH-06(출처), BH-07, BH-17, 추가-2 통과. 여기까지가 W0-6(BH-01~12) |
+| 5. `confirm design`, `confirm merge`, PR squash 병합과 트리 대조 | → 검증: BH-06(출처), BH-07, BH-17, 추가-2 통과. 여기까지가 W0-6(BH-01~12). **W0-6 결과:** 1~5단계와 BH-08, 리뷰 판정 검사(BH-05, BH-06 공급자 2개)를 `tools/fwb/test/fwb.test.ts` 13건으로 통과. BH-09·11은 8단계에 남는다 |
 | 6. 리뷰 입력과 Claude 리뷰 | → 검증: BH-05, BH-13 통과 |
 | 7. Codex 래퍼와 인증 값 검사 | → 검증: BH-14 통과, BH-06(공급자 2개) 통과 |
 | 8. 실험 모드, 취소, 피드백 대장 | → 검증: BH-11, BH-16, BH-17 통과. 여기까지가 W0-7·W0-8 |
@@ -402,5 +402,7 @@ export function buildReviewInput(task: TaskRecord, contextPaths: string[]): Resu
 |---|---|---|---|
 | OQ-01 | Claude Code가 Bash 도구 환경에 넣는 식별 변수 이름은 무엇인가? | 고정 버전에서 `env` 확인. **결과(W0-10, 2.1.332):** `CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `CLAUDE_CODE_SESSION_ID`, `AI_AGENT` 등 | W0-6, 해결 |
 | OQ-02 | 리더 쪽 clone과 diff에서 필터·diff 드라이버를 확실히 끄는 `git` 옵션 조합은? | 악성 `.gitattributes` 시험 | W0-7 |
-| OQ-03 | 검증용 의존성 캐시를 잠금 파일 기준으로 미리 채우는 방법(네트워크 없는 검증) | pnpm `fetch`와 오프라인 설치로 확인 | W0-6 |
+| OQ-03 | 검증용 의존성 캐시를 잠금 파일 기준으로 미리 채우는 방법(네트워크 없는 검증) | pnpm `fetch`와 오프라인 설치로 확인. W0-6의 검증 명령은 의존성이 필요 없어 미뤘다 | W1-1 |
 | OQ-04 | `work/`를 저장소에 커밋할 때 기록이 너무 커지지 않는가? | Phase 0 종료 때 크기 측정. 크면 `retro.md`와 사슬만 남기고 나머지는 압축 보관 | W0-8 |
+| OQ-05 | 병합 뒤 단계(회고, 병합 SHA 기록)를 어디에 남기는가? `main`에 직접 쓸 수 없어 W0-6은 `confirm-merge` 기록까지만 PR에 넣는다 | 다음 작업의 PR에 묶어 넣는 방식 검토 | W0-8 |
+| OQ-06 | 실험 모드 표시: 본문 6.1의 `kind`(task·experiment)가 부록 D.1의 `kind`(feature 등)와 이름이 겹친다 | 다른 필드 이름을 정한다 | W0-8 |
