@@ -1,0 +1,46 @@
+id: tsk_01M8XAN4GJVZ73EW71BVRR0NPQ
+title: "W0-3: 외부 도구 평가(메모리, 설정 감사 도구)"
+project: flywheel
+goal: >-
+  D-04에 따라 ECC 메모리(세션 Hook, instinct 학습, Memory Vault)와 AgentShield 설정 감사를 구성 요소별로 평가하고,
+  채택 기록을 남긴다. AgentShield는 격리해서 Flywheel 저장소에 실제로 돌린다. 빌릴 규칙은 DS-15·DS-17에 반영하고
+  DS-17 OQ-01을 닫는다.
+risk: R0
+kind: feature
+workflow: fwb/build
+acceptance:
+  - id: AC-1
+    given: ECC와 AgentShield의 고정 커밋
+    when: docs/evaluations/W0-3-external-tools.md를 쓴다
+    then: 구성 요소마다 판정(채택, 규칙 차용, 기각), 근거, 고정 커밋, 라이선스가 있고, 차용 항목은 반영할 설계 문서 위치를 가리킨다
+    verify: { kind: command, ref: tools/verify/external/check-eval.mjs }
+  - id: AC-2
+    given: bwrap 격리(설치는 --ignore-scripts, 검사는 네트워크 없음)
+    when: tools/verify/external/agentshield-scan.sh로 Flywheel 저장소를 검사한다
+    then: 결과 요약(규칙별 건수, 판정)이 저장소에 남고, 각 지적을 맞음·오탐·해당 없음으로 분류한다
+    verify: { kind: command, ref: tools/verify/external/agentshield-scan.sh }
+  - id: AC-3
+    given: 평가 결과
+    when: 설계 문서를 갱신한다
+    then: DS-17(한국어·영어) 5.4절에 빌린 규칙과 OQ-01 결과가, DS-15(한국어·영어) 5.4절에 빌린 비밀 검사가, 계획서(한국어·영어) D-04에 결과가 있다
+    verify: { kind: manual, ref: "리더가 채택 기록과 문서를 대조" }
+verify:
+  - [node, tools/verify/external/check-eval.mjs, docs/evaluations/W0-3-external-tools.md]
+  - [bash, -n, tools/verify/external/agentshield-scan.sh]
+change_scope:
+  modify:
+    - plan-draft.md
+    - plan-draft.en.md
+    - docs/design/DS-15-memory.md
+    - docs/design/en/DS-15-memory.md
+    - docs/design/DS-17-registry-config-audit-eval.md
+    - docs/design/en/DS-17-registry-config-audit-eval.md
+  create:
+    - { path: docs/evaluations/W0-3-external-tools.md, role: 채택 기록, interface: "-" }
+  allowed_dirs:
+    - tools/verify/external/
+non_goals:
+  - claude-mem 평가(리더 결정)
+  - 외부 도구의 설치·상시 사용, Hook·MCP 연결
+  - 설정 감사 구현(W1-17)과 Memory 구현(W1-5)
+  - AgentShield --opus, --supply-chain-online 같은 네트워크·모델 기능
