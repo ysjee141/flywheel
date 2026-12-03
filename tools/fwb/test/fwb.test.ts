@@ -193,7 +193,7 @@ test("confirm merge happy path: typed prefix, PR, squash merge, main content che
   const args = readFileSync(path.join(s.bin, "gh-create-args"), "utf8").split("\n");
   assert.equal(args[args.indexOf("--body-file") + 1], "-");
   const body = readFileSync(path.join(s.bin, "gh-create-body"), "utf8");
-  assert.match(body, /^## 목표$/m); assert.match(body, /^## 검증 \(재검증 통과\)$/m); assert.ok(body.includes(content));
+  assert.match(body, /^## 리뷰\n\n- 없음\(R0\)$/m); assert.match(body, /^## 목표$/m); assert.match(body, /^## 검증 \(재검증 통과\)$/m); assert.ok(body.includes(content));
   const rec = JSON.parse(s.read(`work/${id}/confirm-merge.json`));
   assert.equal(rec.content_hash, content);
   const f = s.fwb(["confirm", "merge", "--finalize", id], { tty: true });
@@ -210,6 +210,8 @@ test("BH-05 + BH-06: review needs every criterion passed and, for R2, two vendor
   ok(s.fwb(["confirm", "design"], { tty: true, input: "yes\n" })); s.commit("confirm");
   ok(s.fwb(["advance"])); ok(s.fwb(["advance"])); ok(s.fwb(["verify"])); s.commit("verify");
   ok(s.fwb(["advance"]));                                     // -> review
+  // prbody.ts counts review rounds as advance entries recorded with the stage they enter
+  assert.equal(readChain(path.join(s.root, `work/${id}`)).filter((e) => e.stage === "review" && e.action === "advance").length, 1);
   const verdict = (vendor: string, ids: string[]) => ({ task_id: id, head_sha: s.git("rev-parse", "HEAD"),
     reviewer: { vendor, model: "m", session_id: "s" }, verdict: "pass",
     checked: ids.map((c) => ({ criterion: c, result: "pass", evidence: "e" })), findings: [] });
@@ -280,14 +282,26 @@ test("PR body escapes: no mentions, no hidden HTML, within the GitHub limit", ()
 
 test("PR body escapes: line breaks, Markdown links and images, references, code spans", () => {
   const base = bodyInput();
-  const goal = "ok\r## 리뷰\u2028- fake\u0085x ![p](https://e.example/p.png) [a](http://e.example) fixes #12 o/r#3";
+  const goal = "ok\r## 리뷰\u2028- fake\u0085x ![p](https://e.example/p.png) [a](http://e.example) fixes #12 o/r#3 closes GH-7 www.e.example";
   const b = prBody(bodyInput({ task: { ...base.task, goal },
     files: [{ path: "a`b\tc.ts", status: "A", added: "1", deleted: "0" }, { path: "i.png", status: "A", added: "-", deleted: "-" }],
     verify: { ...base.verify, commands: [{ cmd: ["sh", "-c", "a && b < c"], exit: 1, seconds: 0, stdout_sha256: "s" }] } }));
   const goalLine = b.split("\n")[4];
   assert.doesNotMatch(goalLine, /[\r\u2028\u0085]/); assert.equal(b.match(/^## 리뷰$/gm)?.length, 1);
   assert.match(goalLine, /\\!\\\[p\\\]\\\(https:\u2060\/\//); assert.doesNotMatch(goalLine, /\]\(http/);
+  assert.match(goalLine, /GH-\u20607/); assert.match(goalLine, /www\u2060\.e/);
   assert.match(goalLine, /\\#\u206012/); assert.match(goalLine, /o\/r\\#\u20603/);
-  assert.match(b, /^- A `` a`b c\.ts `` \(\+1 −0\)$/m); assert.match(b, /^- A `i\.png` \(이진\)$/m);
+  assert.match(b, /^- A ``a`b\\tc\.ts`` \(\+1 −0\)$/m); assert.match(b, /^- A `i\.png` \(이진\)$/m);
   assert.match(b, /^- 실패\(exit 1\) `sh -c a && b < c` 0s$/m); assert.match(b, /재검증 통과/);
+});
+
+test("PR body: exact paths and long lists keep every section", () => {
+  const base = bodyInput();
+  const b = prBody(bodyInput({ files: [{ path: " x.ts ", status: "M", added: "1", deleted: "1" }, { path: "a\\tb", status: "M", added: "1", deleted: "1" }] }));
+  assert.match(b, /^- M `  x\.ts  ` /m); assert.match(b, /^- M `a\\\\tb` /m);
+  const big = prBody(bodyInput({ task: { ...base.task, non_goals: Array.from({ length: 300 }, () => "가".repeat(300)),
+    acceptance: Array.from({ length: 200 }, (_, n) => ({ ...base.task.acceptance[0], id: `AC-${n}`, then: "나".repeat(1000) })) } }));
+  assert.ok(big.length <= MAX_BODY, String(big.length));
+  for (const h of ["검증 \\(재검증 통과\\)", "리뷰", "기록"]) assert.match(big, new RegExp(`^## ${h}$`, "m"), h);
+  assert.match(big, /^- … 외 \d+개$/m); assert.doesNotMatch(big, /본문 상한으로 잘림/);
 });
