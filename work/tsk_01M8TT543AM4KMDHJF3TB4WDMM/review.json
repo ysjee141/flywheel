@@ -1,0 +1,172 @@
+[
+  {
+    "schema": 1,
+    "task_id": "tsk_01M8TT543AM4KMDHJF3TB4WDMM",
+    "head_sha": "9d18e797b6d10f041d1951caf325a114d651d265",
+    "reviewer": {
+      "vendor": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "session_id": "f12a5d55-690a-4c09-92f0-f64d89364b35"
+    },
+    "verdict": "pass",
+    "checked": [
+      {
+        "criterion": "AC-1",
+        "result": "pass",
+        "evidence": "3회차 medium(cron.allow·at.allow)은 linux.sh:138-140에서 고쳐졌다. 두 파일 중 하나가 fw-agent를 나열하면 die한다. baseline()은 allow 파일이 있으면 해시에 넣고, host-watch.sh:44-46은 설치 뒤 새로 생긴 allow 파일을 동결한다. 결과 표 I-01~07과 L-02는 통과다. cmd_token은 root가 아니라 `runuser -u fw-agent`가 stdin으로 받은 토큰을 쓴다. 대상 폴더 .config/fw는 fw-agent 소유이고 상위 .config는 root 소유 0755라 fw-agent가 폴더를 바꿔치기할 수 없다. 심볼릭 링크를 심어도 쓰는 주체가 fw-agent라 root 쓰기 경로가 아니다. 토큰은 정규식으로 제한되고 argv에 나오지 않는다. 이 수정으로 fw-agent가 얻는 권한은 없다. 한계: 새 die 분기는 install-check.sh가 시험하지 않는다(I-07은 cron.deny·at.deny만 본다)."
+      },
+      {
+        "criterion": "AC-2",
+        "result": "pass",
+        "evidence": "main 순서는 인자(2), gateChecks(동결·자기 해시, 3), launch.json(5/2), 스키마(2), settingsProblems(3), hostChecks(3/6), 메모리(3), prepare다. launch.env는 rmSync 뒤 wx 0600으로 만들고 try/finally에서 지운다. envFileText 예외는 파일을 만들기 전에 나고, 파일을 만든 뒤 try 진입 전에는 던질 코드가 없다. launch.env는 fw-agent 소유 작업 폴더에 있고 현재 작업의 Read 거부 규칙과 credentials deny가 걸린다. base.yaml의 denyRead '~/'가 이전 작업 폴더도 막는다. 새 권한 경로는 없다. 결과 L-01(rc 0, hello, 첫 실행 안내 없음)과 L-06~11(rc 3)은 실제 메시지가 있다. SIGKILL 때 파일이 남는 것은 리더가 받아들인 위험이다."
+      },
+      {
+        "criterion": "AC-3",
+        "result": "pass",
+        "evidence": "V-01a/b, V-02, V-02c, V-03a/b, V-04, V-04w, V-04e, V-05a/b/c가 결과 표에 통과 또는 기록으로 있다. V-04e는 Edit 거부 메시지와 파일 불변을 근거로 삼고, Grep·Glob 부재는 V-04t에 기록돼 있다. 3회차 수정은 이 영역을 건드리지 않았다."
+      },
+      {
+        "criterion": "AC-4",
+        "result": "pass",
+        "evidence": "U-04m은 rc 6, limit:memory, Bash 호출 1이다. U-04l은 최대 11 ms로 1초 안이다. U-01~03, U-04p, U-05가 통과다. U-03e는 NoNewPrivs 1과 uid 999(fw-agent)를 기록한다. 3회차 수정은 이 영역을 건드리지 않았다."
+      },
+      {
+        "criterion": "AC-5",
+        "result": "pass",
+        "evidence": "3회차 medium(abort 재시도)은 bwrap.ts:58-62, 70에서 고쳐졌다. stop()이 wanted를 켜고, 200 ms setInterval이 유닛이 뜰 때까지 kill을 되풀이하며, child close에서 clearInterval한다. 이미 abort된 signal도 같은 재시도가 처리한다. C-05는 sleep 300(wall 120)을 이미 abort된 signal로 돌려 10초 안에 끝나는지 본다. 수정이 없으면 120초까지 도는 시험이라 공허하지 않다. 결과 표 C-00~05와 SB-01~10이 통과고, 리더가 sb.sh를 다시 돌린 출력이다. 한계: 유닛이 뜨기 전 창은 시험으로 만들 수 없다고 시험 주석이 밝힌다. SB-10의 TIOCSTI 절은 제어 터미널이 없어 격리와 무관하게 실패하므로 --new-session 효과를 증명하지 못한다(low). 기준 문구상 통과로 본다."
+      },
+      {
+        "criterion": "AC-6",
+        "result": "pass",
+        "evidence": "host-watch-check.sh는 임시 복사본에서 H-02(1바이트, rc 3과 `hash:` 줄), H-03(새 파일), H-03b(기록된 경로의 접두사), H-07(그룹), H-04(소유자)를 각각 rc 3과 동결 파일 내용으로 확인한다. H-05는 실제 동결 파일로 실행기 rc 3을 보고, H-06은 실제 호스트 rc 0이다. host-watch.sh의 새 파일 비교는 comm으로 정확한 경로를 대조한다. 동결 파일은 /var/lib/fw(리더 소유 0750, fw-sock은 r-x뿐)에 있어 fw-agent가 만들거나 지울 수 없다. 한계: 4·5·6번 검사(실제 /etc 대상)는 복사본으로 시험하지 못해 H 시험이 다루지 않는다."
+      },
+      {
+        "criterion": "AC-7",
+        "result": "pass",
+        "evidence": "DS-01 한영 9.1은 H-01~07과 cron.allow·at.allow 검사를 적고 있다. first-install.md:63은 H-01~07로 고쳐졌다. 결과 표에 C-05 행과 재측정 사유가 있고 check-results.mjs의 REQUIRED에 C-05가 들어갔다. 남은 불일치는 first-install.md:62의 `C-00~04`가 C-05를 빼먹은 한 줄이다(low)."
+      }
+    ],
+    "findings": [
+      {
+        "severity": "low",
+        "file": "docs/runbooks/first-install.md",
+        "line": 62,
+        "claim": "3회차 수정에서 H 행은 H-01~07로 고쳤지만 같은 표의 샌드박스 행은 `C-00~04`로 남았다. 결과 표와 check-results.mjs는 C-05까지 요구한다.",
+        "reproduction": "`grep -n 'C-00~0' docs/runbooks/first-install.md tools/verify/isolation/check-results.mjs`로 62행(C-00~04)과 REQUIRED의 range(\"C\", 0, 5)를 비교한다."
+      },
+      {
+        "severity": "low",
+        "file": "tools/install/linux.sh",
+        "line": 139,
+        "claim": "cron.allow·at.allow 검사가 cmd_install에서 sudo_rule과 enable-linger 뒤에 있어, 거부로 설치가 중단되면 sudoers 규칙과 실행기는 이미 설치되고 host-watch 기준 해시는 없는 상태가 된다. 이 상태에서 실행기는 동작하지만 host-watch는 기준 파일이 없어 rc 2를 낸다. fw-agent가 allow 파일에 있으면 cron을 쓸 수 있다는 점은 샌드박스 안에서 막히지만, 검사는 사용자 만들기 전에 해야 순서가 맞다. 새 die 분기를 시험하는 install-check 행도 없다.",
+        "reproduction": "/etc/at.allow에 `fw-agent`를 적고 `sudo tools/install/linux.sh install <claude> <node>`를 실행한다. die 메시지 뒤 `ls /etc/sudoers.d/fw`는 있고 `ls /usr/local/lib/fw/host-baseline.sha256`은 없다."
+      },
+      {
+        "severity": "low",
+        "file": "tools/launch/fw-agent-launch.ts",
+        "line": 289,
+        "claim": "리더에게 남는 위험(3회차까지의 low 유지). launch.env(토큰 포함)는 finally로만 지워진다. SIGKILL·정전뿐 아니라 SIGINT·SIGTERM·SIGHUP(리더의 Ctrl-C, 터미널 닫힘, 정지 명령)에서도 Node는 finally를 돌리지 않는다. 신호 처리기가 코드에 없다. 파일은 fw-agent 소유 0600이고 base.yaml의 denyRead '~/'와 Read 거부 규칙이 있어 새 노출은 아니다. 토큰 파일과 같은 비밀이 작업 폴더에 남는다.",
+        "reproduction": "세션 중 `sudo pkill -TERM -f fw-agent-launch.ts` 또는 -KILL 뒤 `sudo -u fw-agent ls -l /var/lib/fw-agent/work/<id>/launch.env`로 남은 파일을 확인한다. 조치: SIGINT·SIGTERM·SIGHUP 처리기에서 envFile을 지우고, 시작할 때 이전 작업의 launch.env를 정리한다."
+      },
+      {
+        "severity": "low",
+        "file": "packages/sandbox/test/contract.test.ts",
+        "line": 132,
+        "claim": "리더에게 남는 위험(low 유지). SB-10의 TIOCSTI 절은 제어 터미널이 없어 `/dev/tty` 열기가 어떤 격리에서도 실패하므로 --new-session의 효과를 증명하지 못한다. 이 PC는 TIOCSTI legacy=0이라 실제 위험은 작다.",
+        "reproduction": "packages/sandbox/src/policy/translate.ts:12의 ISOLATE에서 `--new-session`을 빼고 SB-10을 실행해도 `tiocsti=fail`이 나와 통과한다."
+      },
+      {
+        "severity": "low",
+        "file": "packages/sandbox/src/policy/translate.ts",
+        "line": 14,
+        "claim": "리더에게 남는 위험(low 유지). FORBIDDEN은 금지 목록이라 /var/lib/fw, /var/lib/fw-agent, /var, /opt, /srv 같은 경로는 bind 대상으로 통과한다. bwrap 백엔드가 리더 권한으로 돌므로 호출자가 /var/lib/fw를 writable로 주면 동결 파일을 지울 수 있다. 호출자는 신뢰 코드라 지금은 악용 경로가 아니다. /etc 목록 12개는 읽기 전용 bind-try라 비밀 노출이 없다.",
+        "reproduction": "`specProblems({... writable:[\"/var/lib/fw\"], cwd:\"/var/lib/fw\" ...})`가 빈 배열을 돌려준다. `pathProblem(\"/var/lib/fw\")`는 undefined다."
+      },
+      {
+        "severity": "low",
+        "file": "tools/install/host-watch.sh",
+        "line": 44,
+        "claim": "5번(새 allow 파일)과 6번(추가 sudoers 파일) 검사는 실제 /etc를 읽어 host-watch-check.sh의 복사본 시험이 다루지 못한다. 결과 표 H 행 어디에도 이 두 검사를 확인하는 행이 없다. 동작은 코드상 맞아 보이지만 시험으로 확인되지 않았다.",
+        "reproduction": "host-watch-check.sh와 결과 표의 H-01~07에서 `cron.allow`·`sudoers.d`를 찾는다. 시험 행이 없다. 실제 확인은 /etc/at.allow를 만든 뒤 host-watch.sh를 돌려 rc 3과 `new file: /etc/at.allow`가 나오는지 보는 것이다."
+      }
+    ]
+  },
+  {
+    "schema": 1,
+    "task_id": "tsk_01M8TT543AM4KMDHJF3TB4WDMM",
+    "head_sha": "acadd4d0cd18fa5c60328ac5b222879d7e795f4f",
+    "reviewer": {
+      "vendor": "openai",
+      "model": "gpt-6",
+      "session_id": "01a23a90-c065-79f3-973f-6b1711245f35"
+    },
+    "verdict": "pass",
+    "checked": [
+      {
+        "criterion": "AC-1",
+        "result": "pass",
+        "evidence": "실측 I-01~07에서 권한·그룹·셸·sudo 규칙·linger·scheduler 거부를 확인했고, L-02/L-04/L-05에서 잘못된 ID와 sudo 우회 시도가 거부된다. 3회차의 cron.allow/at.allow 결함은 round3-fix.diff의 linux.sh에서 두 파일에 fw-agent가 있으면 설치를 중단하도록 고쳤다."
+      },
+      {
+        "criterion": "AC-2",
+        "result": "pass",
+        "evidence": "실측 L-01은 hello와 첫 실행 안내 부재를 기록한다. L-06~11은 불변 설정, 미배포 정책, 심볼릭 링크, 메모리 상한, 동결을 종료 코드로 확인한다. launcher 검사 순서도 동결·자체 해시부터 설정·호스트 검사까지 설계와 맞는다. 정상 종료의 launch.env는 finally에서 지운다."
+      },
+      {
+        "criterion": "AC-3",
+        "result": "pass",
+        "evidence": "실측 V-01~05 행이 있으며, /mnt/c Write와 Edit 시도는 거부됐고 Edit 대상 파일이 바뀌지 않았다. Grep·Glob은 세션 도구 목록에 없어 V-04t에 기록됐다. /mnt/c 777은 수용된 R-27 위험이다."
+      },
+      {
+        "criterion": "AC-4",
+        "result": "pass",
+        "evidence": "실측 U-01~05 행이 있다. U-04m은 rc 6과 limit:memory, Bash 호출을 확인하고 U-04l은 최대 11ms를 기록한다. U-04p는 프로세스 제한의 fork 실패를 기록한다."
+      },
+      {
+        "criterion": "AC-5",
+        "result": "pass",
+        "evidence": "verify.json의 node --test 명령이 종료 코드 0이고 결과 표에는 C-00~05 및 SB-01~10이 있다. round3-fix.diff는 이미 중단된 signal 경로에서 kill을 재시도하도록 고쳤다. 다만 C-05 시험은 빠른 종료만 확인하고 종료 결과를 검증하지 않아 별도 low finding으로 남긴다. SB-10의 TIOCSTI 절도 실제 격리 효과를 입증하지 않는다(수용된 잔여 위험)."
+      },
+      {
+        "criterion": "AC-6",
+        "result": "pass",
+        "evidence": "host-watch-check.sh는 해시 변경, 미기록 파일, 경로 접두사 파일, 그룹 변경, 잠금 폴더 변경을 각 동결 사유와 rc 3으로 확인하고, 동결 중 실행기 거부와 실제 호스트 rc 0도 확인한다."
+      },
+      {
+        "criterion": "AC-7",
+        "result": "pass",
+        "evidence": "결과 표와 한·영 DS-01, 계획서, 런북에 OQ-01/02, credentials 형식, 서비스 실행 방식, translatePolicy, /mnt/c 및 R-27 내용이 반영돼 있다. round3-fix.diff에서 런북 시험 범위도 H-01~07로 갱신됐다."
+      }
+    ],
+    "findings": [
+      {
+        "severity": "low",
+        "file": "packages/sandbox/test/contract.test.ts",
+        "line": 78,
+        "claim": "C-05는 abort 후 10초 안에 끝나는지만 확인한다. backend.run은 systemd-run이 서비스 시작에 실패해도 ok 결과와 비정상 exitCode를 반환할 수 있으므로, 그런 빠른 실패도 'abort가 silent command를 멈췄다'고 통과할 수 있다.",
+        "reproduction": "C-05의 검증을 보면 r.ok와 경과 시간만 assert하고 r.value.exitCode나 실행 결과를 검사하지 않는다. systemd가 sleep 서비스를 시작하지 못해 즉시 비정상 종료하는 조건에서도 10초 조건을 만족하면 시험은 통과한다."
+      },
+      {
+        "severity": "low",
+        "file": "packages/sandbox/test/contract.test.ts",
+        "line": 142,
+        "claim": "SB-10의 TIOCSTI 검사는 제어 터미널이 없어 /dev/tty 열기가 실패하는 것만으로 통과할 수 있어 --new-session의 효과를 증명하지 못한다. 이 PC는 TIOCSTI legacy=0으로 확인된 수용 위험이다.",
+        "reproduction": "translatePolicy의 ISOLATE에서 --new-session을 제거하고 SB-10을 실행해도 제어 터미널이 없는 환경에서는 tiocsti=fail이 되어 시험이 통과한다."
+      },
+      {
+        "severity": "low",
+        "file": "tools/launch/fw-agent-launch.ts",
+        "line": 289,
+        "claim": "토큰이 든 launch.env는 일반 종료 때만 finally에서 삭제된다. 실행기가 SIGKILL되거나 전원이 끊기면 파일이 남을 수 있다. 권한 경계가 넓어지는 문제는 아니지만 비밀 파일 잔존 위험이다.",
+        "reproduction": "실행 중 launcher를 SIGKILL한 뒤 /var/lib/fw-agent/work/<id>/launch.env를 확인하면 0600 파일이 남을 수 있다."
+      },
+      {
+        "severity": "low",
+        "file": "packages/sandbox/src/policy/translate.ts",
+        "line": 14,
+        "claim": "pathProblem은 금지 경로 목록만 검사하므로 /var/lib/fw, /var/lib/fw-agent, /opt, /srv, /bin, /lib 등도 bind 경로로 허용한다. translatePolicy를 호출하는 코드는 신뢰 코드라는 수용된 위험이지만, writable 경로로 주면 해당 호스트 경로를 수정할 수 있다.",
+        "reproduction": "specProblems에 writable:[\"/var/lib/fw\"], cwd:\"/var/lib/fw\"를 주면 경로 문제가 반환되지 않는다. 호출자가 이를 translatePolicy에 전달하면 해당 경로가 --bind로 추가된다."
+      }
+    ]
+  }
+]

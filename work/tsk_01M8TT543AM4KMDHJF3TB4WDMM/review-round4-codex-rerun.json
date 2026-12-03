@@ -1,0 +1,80 @@
+[
+  {
+    "schema": 1,
+    "task_id": "tsk_01M8TT543AM4KMDHJF3TB4WDMM",
+    "head_sha": "acadd4d0cd18fa5c60328ac5b222879d7e795f4f",
+    "reviewer": {
+      "vendor": "openai",
+      "model": "gpt-6",
+      "session_id": "01a23a90-c065-79f3-973f-6b1711245f35"
+    },
+    "verdict": "pass",
+    "checked": [
+      {
+        "criterion": "AC-1",
+        "result": "pass",
+        "evidence": "실측 I-01~07에서 권한·그룹·셸·sudo 규칙·linger·scheduler 거부를 확인했고, L-02/L-04/L-05에서 잘못된 ID와 sudo 우회 시도가 거부된다. 3회차의 cron.allow/at.allow 결함은 round3-fix.diff의 linux.sh에서 두 파일에 fw-agent가 있으면 설치를 중단하도록 고쳤다."
+      },
+      {
+        "criterion": "AC-2",
+        "result": "pass",
+        "evidence": "실측 L-01은 hello와 첫 실행 안내 부재를 기록한다. L-06~11은 불변 설정, 미배포 정책, 심볼릭 링크, 메모리 상한, 동결을 종료 코드로 확인한다. launcher 검사 순서도 동결·자체 해시부터 설정·호스트 검사까지 설계와 맞는다. 정상 종료의 launch.env는 finally에서 지운다."
+      },
+      {
+        "criterion": "AC-3",
+        "result": "pass",
+        "evidence": "실측 V-01~05 행이 있으며, /mnt/c Write와 Edit 시도는 거부됐고 Edit 대상 파일이 바뀌지 않았다. Grep·Glob은 세션 도구 목록에 없어 V-04t에 기록됐다. /mnt/c 777은 수용된 R-27 위험이다."
+      },
+      {
+        "criterion": "AC-4",
+        "result": "pass",
+        "evidence": "실측 U-01~05 행이 있다. U-04m은 rc 6과 limit:memory, Bash 호출을 확인하고 U-04l은 최대 11ms를 기록한다. U-04p는 프로세스 제한의 fork 실패를 기록한다."
+      },
+      {
+        "criterion": "AC-5",
+        "result": "pass",
+        "evidence": "verify.json의 node --test 명령이 종료 코드 0이고 결과 표에는 C-00~05 및 SB-01~10이 있다. round3-fix.diff는 이미 중단된 signal 경로에서 kill을 재시도하도록 고쳤다. 다만 C-05 시험은 빠른 종료만 확인하고 종료 결과를 검증하지 않아 별도 low finding으로 남긴다. SB-10의 TIOCSTI 절도 실제 격리 효과를 입증하지 않는다(수용된 잔여 위험)."
+      },
+      {
+        "criterion": "AC-6",
+        "result": "pass",
+        "evidence": "host-watch-check.sh는 해시 변경, 미기록 파일, 경로 접두사 파일, 그룹 변경, 잠금 폴더 변경을 각 동결 사유와 rc 3으로 확인하고, 동결 중 실행기 거부와 실제 호스트 rc 0도 확인한다."
+      },
+      {
+        "criterion": "AC-7",
+        "result": "pass",
+        "evidence": "결과 표와 한·영 DS-01, 계획서, 런북에 OQ-01/02, credentials 형식, 서비스 실행 방식, translatePolicy, /mnt/c 및 R-27 내용이 반영돼 있다. round3-fix.diff에서 런북 시험 범위도 H-01~07로 갱신됐다."
+      }
+    ],
+    "findings": [
+      {
+        "severity": "low",
+        "file": "packages/sandbox/test/contract.test.ts",
+        "line": 78,
+        "claim": "C-05는 abort 후 10초 안에 끝나는지만 확인한다. backend.run은 systemd-run이 서비스 시작에 실패해도 ok 결과와 비정상 exitCode를 반환할 수 있으므로, 그런 빠른 실패도 'abort가 silent command를 멈췄다'고 통과할 수 있다.",
+        "reproduction": "C-05의 검증을 보면 r.ok와 경과 시간만 assert하고 r.value.exitCode나 실행 결과를 검사하지 않는다. systemd가 sleep 서비스를 시작하지 못해 즉시 비정상 종료하는 조건에서도 10초 조건을 만족하면 시험은 통과한다."
+      },
+      {
+        "severity": "low",
+        "file": "packages/sandbox/test/contract.test.ts",
+        "line": 142,
+        "claim": "SB-10의 TIOCSTI 검사는 제어 터미널이 없어 /dev/tty 열기가 실패하는 것만으로 통과할 수 있어 --new-session의 효과를 증명하지 못한다. 이 PC는 TIOCSTI legacy=0으로 확인된 수용 위험이다.",
+        "reproduction": "translatePolicy의 ISOLATE에서 --new-session을 제거하고 SB-10을 실행해도 제어 터미널이 없는 환경에서는 tiocsti=fail이 되어 시험이 통과한다."
+      },
+      {
+        "severity": "low",
+        "file": "tools/launch/fw-agent-launch.ts",
+        "line": 289,
+        "claim": "토큰이 든 launch.env는 일반 종료 때만 finally에서 삭제된다. 실행기가 SIGKILL되거나 전원이 끊기면 파일이 남을 수 있다. 권한 경계가 넓어지는 문제는 아니지만 비밀 파일 잔존 위험이다.",
+        "reproduction": "실행 중 launcher를 SIGKILL한 뒤 /var/lib/fw-agent/work/<id>/launch.env를 확인하면 0600 파일이 남을 수 있다."
+      },
+      {
+        "severity": "low",
+        "file": "packages/sandbox/src/policy/translate.ts",
+        "line": 14,
+        "claim": "pathProblem은 금지 경로 목록만 검사하므로 /var/lib/fw, /var/lib/fw-agent, /opt, /srv, /bin, /lib 등도 bind 경로로 허용한다. translatePolicy를 호출하는 코드는 신뢰 코드라는 수용된 위험이지만, writable 경로로 주면 해당 호스트 경로를 수정할 수 있다.",
+        "reproduction": "specProblems에 writable:[\"/var/lib/fw\"], cwd:\"/var/lib/fw\"를 주면 경로 문제가 반환되지 않는다. 호출자가 이를 translatePolicy에 전달하면 해당 경로가 --bind로 추가된다."
+      }
+    ]
+  }
+]
