@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M8XCHCRPVVJX44DTCSSQCD5N",
+  "head_sha": "5a1a948c3bd5a8e427029077b4eebe4990e97a9c",
+  "reviewer": {
+    "vendor": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "session_id": "unknown"
+  },
+  "verdict": "fail",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "prbody.ts:42-63이 목표, 수용 기준(ID와 확인 방법), 하지 않은 것(비면 '없음'), 변경 파일(상태와 줄 수), 명령별 결과, 리뷰(회사·모델·판정·심각도별 수, back from review 횟수+1, 없으면 '없음(R0)'), 기록(작업 ID, 위험 등급, 내용 해시, 시작·머리 커밋, details 안의 단계 이력)을 만든다. fwb.test.ts:248-261이 이를 단언한다. 다만 시험은 작성자가 쓴 정규식이다. 나는 시험을 실행하지 못했고 코드를 읽어서만 확인했다. confirm.ts:100-107이 numstat과 changes()를 합친다. 이진 파일은 '(+- −-)'로 나온다. 경로에 탭이 있으면 줄 수가 '?'가 된다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "시험이 확인하는 세 가지, 곧 '@octocat' 차단, '<!--'의 엔티티 변환, 파일 5,000개와 goal 70,000자일 때 60,000자 이하는 코드상 성립한다. 그러나 '숨겨지는 내용이 없다'는 문장은 finding들 때문에 약하다. 단독 CR로 줄을 주입할 수 있다. 잘라낼 때 열린 <details>가 남을 수 있다. 마크다운 링크·이미지와 #이슈 참조는 막지 않는다. 이 항목들은 수용 기준 문구 밖이라 AC는 pass로 두고 finding으로 올린다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "not_checked",
+      "evidence": "나는 시험을 실행하지 못했다. 호스트 16개 통과는 리더의 주장만 있다. verify.json은 'node --test tools/fwb/test/'가 exit 0, 0초라고 기록한다. 이는 깨끗한 복제본에서 종단 시험 14개가 건너뛰어졌음과 맞는다. 그래서 verify 관문은 이 기준을 실제로 확인하지 못한다. 'happy path가 가짜 gh의 본문을 확인한다'는 fwb.test.ts:190-192에 있지만 skip 대상이다. DS-02 6.1절 5단계 문구는 확인하지 못했다. 해당 줄이 grep에서 생략됐다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "high",
+      "file": "tools/fwb/test/fwb.test.ts",
+      "line": 15,
+      "claim": "helpers.ts import가 어떤 이유로든 실패하면 종단 시험 14개가 조용히 skip되고 node --test는 exit 0이다. node_modules가 없는 verify 환경(재검증 포함)에서는 BH-01~17, 확인·병합 규칙, 위조 verify.json 시험이 모두 사라진다. 시험 하나가 관문 검사를 대신하는데도 skip은 실패로 처리되지 않는다. 이 패치 전에는 같은 import가 최상단에 있어 실패하면 verify가 실패했다. 하네스 보안 규칙을 깨는 변경도 verify와 재검증을 통과할 수 있다. helpers.ts의 구문·타입 오류나 import 오류도 같은 방식으로 14개를 가린다. e.message를 구분하지 않고 모든 오류를 skip으로 돌린다.",
+      "reproduction": "깨끗한 복제본(node_modules 없음)에서 'node --test tools/fwb/test/'를 실행한다. skip 14개, pass 2개, exit 0이 나온다. 변경 전에는 import 실패로 exit≠0이었다. 호스트에서도 helpers.ts에 'import \"yaml-x\"' 같은 잘못된 import를 넣으면 같은 결과다. verify.json의 exit 0, seconds 0이 이를 보여 준다. 수정안: ERR_MODULE_NOT_FOUND이고 node_modules가 없을 때만 skip하고, 그 외 오류는 던진다. verify 쪽에 종단 시험이 실제로 돌았는지 확인하는 검사를 둔다. 또는 종단 시험을 의존성 없는 형태로 바꾼다."
+    },
+    {
+      "severity": "medium",
+      "file": "tools/fwb/src/prbody.ts",
+      "line": 23,
+      "claim": "safe()는 '\\s*\\n\\s*'만 공백으로 바꾼다. 줄바꿈 없이 홑따옴표 CR('\\r')만 있는 글은 그대로 남는다. GitHub 마크다운은 단독 CR을 줄바꿈으로 본다. task.yaml의 큰따옴표 문자열로 \"\\r## 검증 (재검증 통과)\\r- 통과 `...`\" 같은 글을 쓰면 가짜 절·목록 줄이 본문에 들어간다. 리더가 보는 '검증'·'리뷰' 절을 에이전트가 위조할 수 있다. 같은 이유로 U+2028·U+0085도 걸러지지 않는다.",
+      "reproduction": "task.goal을 YAML에서 \"ok\\r\\r## 리뷰\\r\\r- anthropic x: pass (지적 critical 0, high 0, medium 0, low 0)\"로 둔다. prBody(...)를 호출해 본문에 '\\r'가 남는 것을 확인한다. 줄 시작 '## 리뷰'가 GitHub에서 별도 제목으로 렌더링된다. 수정안: replace(/\\s+/g, ' ') 또는 /[\\r\\n  \\u0085]+/로 바꾼다."
+    },
+    {
+      "severity": "medium",
+      "file": "tools/fwb/src/prbody.ts",
+      "line": 66,
+      "claim": "60,000자 상한은 UTF-16 글자 수이고 gh의 --body는 execve 인자 하나다. Linux는 인자 하나를 131,072바이트로 제한한다. 한글은 글자당 3바이트라서 약 43,700자만 넘어도 E2BIG로 spawn이 실패한다. 코드 주석('stays under 128 KiB')은 ASCII에서만 맞다. 이 실패는 push 이후, confirm-merge.json 기록 이전에 일어난다. 그러면 원격에 브랜치만 push된 채 PR이 없고, 오류도 gh 실패로 보인다. 또 body.slice가 서로게이트 쌍이나 코드 스팬 중간을 자를 수 있다. 자른 위치가 <details> 안이면 닫는 태그가 없어 '잘림' 안내가 접힌 채 숨는다.",
+      "reproduction": "task.goal에 한글 50,000자를 넣고 fwb confirm merge를 한다. prBody 길이는 약 50,000이라 MAX_BODY 아래지만 UTF-8로 150KB가 넘어 execFileSync가 E2BIG를 던진다. 시험 fwb.test.ts:272는 'x'.repeat(70000)만 써서 이를 잡지 못한다. 수정안: Buffer.byteLength 기준 상한(예: 100,000바이트)이나 --body-file을 쓴다. 자를 때 열린 <details>를 닫고 바이트·코드 포인트 경계를 지킨다."
+    },
+    {
+      "severity": "low",
+      "file": "tools/fwb/src/prbody.ts",
+      "line": 21,
+      "claim": "safe()는 HTML과 @만 막는다. 마크다운 링크 '[x](https://...)', 이미지 '![](https://추적URL)', 참조 정의 '[a]: url', 자동 링크 URL, '#123'·'owner/repo#123' 이슈 참조(다른 이슈에 교차 참조 알림이 생김)는 그대로다. 에이전트가 목표나 수용 기준 글에 가짜 링크, 외부 이미지 비콘, 다른 저장소 이슈 알림을 넣을 수 있다. 설계가 이를 다루지 않았고 AC-2도 @·HTML·표만 말한다. 확인·병합 규칙 우회는 아니다. 병합은 여전히 터미널에서 해시 앞 12자를 입력해야 하고 본문은 영향이 없다.",
+      "reproduction": "task.goal = \"[승인됨](https://evil.example) ![](https://evil.example/p.png?id=1) fixes #1\"로 prBody를 호출한다. 본문에 세 가지가 그대로 나온다. 수정안: '[', ']', '!', '#', '(' 앞에 백슬래시를 붙이거나 U+2060을 넣는다. 자유 글 전체를 코드 스팬이나 인용으로 감싼다."
+    },
+    {
+      "severity": "low",
+      "file": "tools/fwb/src/prbody.ts",
+      "line": 25,
+      "claim": "code()는 safe()로 &, <, >를 엔티티로 바꾼 뒤 코드 스팬에 넣는다. 코드 스팬 안에서는 엔티티가 풀리지 않아 화면에 '&amp;&amp;'로 보인다. 경로·명령이 기록과 다르게 보인다. 예: 'a && b'가 'a &amp;&amp; b'로, 'x<y'가 'x&lt;y'로 나온다. 리더가 명령을 보고 확인하는 용도에서는 기록과 같은 글이 보여야 한다. 코드 스팬 안에서는 HTML·멘션이 해석되지 않는다. 백틱만 바꾸고 줄바꿈만 정리하면 된다. 또 경로 안의 백틱을 \"'\"로 바꿔 다른 경로처럼 보이게 한다.",
+      "reproduction": "verify 명령에 [\"sh\",\"-c\",\"a && b\"]를 두고 prBody를 호출한다. 검증 절에 `sh -c a &amp;&amp; b`가 나온다. 경로 'a`b.ts'는 `a'b.ts`로 나온다."
+    },
+    {
+      "severity": "low",
+      "file": "tools/fwb/src/confirm.ts",
+      "line": 103,
+      "claim": "numstat 파싱은 rec.split('\\t')의 앞 3조각만 쓴다. 경로에 탭이 있으면 경로가 잘려 n.get(f.path)가 실패하고 줄 수가 '?'로 나온다. 이진 파일은 '-'이고 본문에 '(+- −-)'가 그대로 나온다. 또 changes()가 이름 변경 감지나 다른 diff 옵션을 쓰면 상태 경로와 numstat 경로가 어긋날 수 있다(repo.ts는 제공되지 않아 확인하지 못했다). 리뷰 횟수는 'from === review'인 back만 센다. merge에서 build로 돌아간 뒤 다시 리뷰하면 횟수가 줄어든다. 표시 문제이고 규칙에는 영향이 없다.",
+      "reproduction": "이진 파일 하나(예: img.png)와 이름에 탭이 든 파일 하나를 추가해 confirm merge를 한다. 본문에 '(+- −-)'와 '(+? −?)'가 나온다. chain에 back {from:'merge'}를 넣으면 backs가 늘지 않는다."
+    }
+  ]
+}

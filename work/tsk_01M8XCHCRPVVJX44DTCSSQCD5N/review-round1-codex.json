@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M8XCHCRPVVJX44DTCSSQCD5N",
+  "head_sha": "5a1a948c3bd5a8e427029077b4eebe4990e97a9c",
+  "reviewer": {
+    "vendor": "openai",
+    "model": "GPT-6",
+    "session_id": "unknown"
+  },
+  "verdict": "fail",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "fail",
+      "evidence": "prBody builds the requested sections, but if a non-file field such as goal exceeds the limit, the final slice can cut off later sections, including review and record. This breaks the required complete record for long inputs. The implementation otherwise includes file status/counts, verification commands, review counts, and chain history."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "fail",
+      "evidence": "HTML delimiters and ASCII @mentions in task text are escaped, but Markdown is not neutralized. An agent-authored image such as ![x](https://attacker.example/pixel) remains a remote image that can trigger a request when rendered in the leader's PR view. That allows task text to send a notification/request despite the criterion."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "The Korean and English DS-02 §6.1 step 5 were updated. The happy-path test reads the fake gh --body and checks for the generated sections and content hash. The two PR-body tests are dependency-free and still run when helpers.ts cannot load; verify.json reports the full test command succeeded. The broader end-to-end tests are skipped without node_modules as described, but the PR body tests themselves are not skipped."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "medium",
+      "file": "tools/fwb/src/prbody.ts",
+      "line": 66,
+      "claim": "Long non-file content can truncate required PR sections.",
+      "reproduction": "Call prBody with goal set to \"x\" repeated 70000 times and a normal review verdict/chain. The body stays within max, but slicing near the beginning removes the review and record sections. Thus the requested record is absent for this valid oversized input."
+    },
+    {
+      "severity": "medium",
+      "file": "tools/fwb/src/prbody.ts",
+      "line": 22,
+      "claim": "Markdown image syntax in agent-authored text can make the leader's PR view request an external URL.",
+      "reproduction": "Set task.goal to `![x](https://attacker.example/pixel)`. safe() leaves the Markdown image syntax intact; the resulting PR body contains an active image, which can trigger an external request when rendered."
+    },
+    {
+      "severity": "low",
+      "file": "tools/fwb/src/confirm.ts",
+      "line": 103,
+      "claim": "numstat parsing misattributes paths containing tabs.",
+      "reproduction": "Add a changed file whose path contains a tab. `git diff --numstat -z` emits the path after the tab-delimited counts, but splitting the record on every tab and taking only element 2 truncates the path; withLines then reports `?` for its line counts."
+    }
+  ]
+}
