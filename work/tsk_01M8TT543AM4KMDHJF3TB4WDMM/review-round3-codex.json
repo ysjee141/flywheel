@@ -1,0 +1,73 @@
+[
+  {
+    "schema": 1,
+    "task_id": "tsk_01M8TT543AM4KMDHJF3TB4WDMM",
+    "head_sha": "d0d42c8e12075f25f2a13751abc3f7075d415dde",
+    "reviewer": {
+      "vendor": "openai",
+      "model": "GPT-6",
+      "session_id": "01a23a89-f993-7b23-8dfc-c286027dbc31"
+    },
+    "verdict": "fail",
+    "checked": [
+      {
+        "criterion": "AC-1",
+        "result": "fail",
+        "evidence": "결과 표 I-01~07과 L-02는 권한 표·그룹·sudo·잘못된 ID 종료 코드를 기록한다. 다만 설치 시 이미 존재하는 /etc/cron.allow 또는 /etc/at.allow에 fw-agent가 허용돼 있어도 설치가 차단하거나 경고하지 않는다. linux.sh는 cron.deny/at.deny에 사용자를 추가하지만 allow 파일이 있으면 deny가 무시된다. host-watch는 설치 당시 존재한 allow 파일을 기준 해시에 기록하므로 그 상태를 동결하지 않는다."
+      },
+      {
+        "criterion": "AC-2",
+        "result": "pass",
+        "evidence": "실측 L-01은 새 CLAUDE_CONFIG_DIR에서 hello 결과와 첫 실행 안내 부재를 기록한다. L-06~11은 설정 위반, 미배포 정책, 심볼릭 링크, 메모리 상한과 동결 거부를 종료 코드 및 메시지로 기록한다. 실행기는 인자 검사 뒤 gateChecks를 수행하며 launch.env는 정상 종료 경로에서 finally로 삭제한다."
+      },
+      {
+        "criterion": "AC-3",
+        "result": "pass",
+        "evidence": "V-01~05 시험 행이 있으며, V-04e는 기존 /mnt/c 파일에 Edit를 시도하고 실측 근거에 권한 거부 메시지와 파일 불변 결과가 있다. Grep·Glob은 해당 세션 도구 목록에 없어 V-04t에 기록되고 V-04e 조건에서 제외됐다. V-05a는 권한 요청을 기록으로 남기며, V-05b는 입력 파일 읽기 양성 대조를 포함한다."
+      },
+      {
+        "criterion": "AC-4",
+        "result": "pass",
+        "evidence": "U-04m은 메모리 상한 초과 종료 코드 6, limit:memory, Bash 도구 호출을 확인하고 결과 표에 이를 기록한다. U-04l은 1초 기준을 별도 필수 ID로 검사하며 실측은 최대 11ms다. U-04p는 프로세스 제한 결과를 기록한다."
+      },
+      {
+        "criterion": "AC-5",
+        "result": "pass",
+        "evidence": "verify.json의 packages/sandbox 테스트 명령이 종료 코드 0이고 결과 표에는 C-00~04 및 SB-01~10이 있다. 다만 SB-10의 TIOCSTI 확인은 제어 터미널이 없어 격리 설정과 무관하게 실패할 수 있어 해당 부분은 실질적인 증거가 약하다."
+      },
+      {
+        "criterion": "AC-6",
+        "result": "pass",
+        "evidence": "실측 H-02, H-03, H-03b, H-07은 변경 감지 시 동결 파일과 종료 코드 3을 기록하고, H-05는 동결 중 실행기의 종료 코드 3을 확인한다. H-06은 실제 호스트에서 변경 없음으로 종료 코드 0이다. host-watch의 새 파일 비교는 정확 경로 비교로 바뀌었다."
+      },
+      {
+        "criterion": "AC-7",
+        "result": "pass",
+        "evidence": "round2-fix.diff는 한국어·영어 DS-01의 V-04w(Write)/V-04e(Edit) 참조, 실행 서비스 방식, host-watch 범위와 H-01~07, 빠졌던 시작 파일 거부 규칙을 갱신한다. 실측 결과 표와 계획서·런북도 R-27 및 시험 범위에 맞춰 고쳐졌다."
+      }
+    ],
+    "findings": [
+      {
+        "severity": "medium",
+        "file": "tools/install/linux.sh",
+        "line": 111,
+        "claim": "설치 전에 /etc/cron.allow 또는 /etc/at.allow가 이미 있고 fw-agent를 허용하면, 설치가 추가한 cron.deny·at.deny는 무시된다. 설치는 이를 거부하지 않으며 cron.allow만 경고하고 at.allow는 확인하지 않는다. baseline은 기존 allow 파일을 정상 기준으로 기록하므로 host-watch도 이 위험 상태를 잡지 못한다.",
+        "reproduction": "설치 전에 /etc/at.allow에 fw-agent를 넣고 install을 실행한다. 설치는 계속되며 /etc/at.allow를 baseline에 포함한다. 이후 fw-agent가 at 작업을 등록해도 host-watch는 기준 변경이 없으므로 동결하지 않는다. /etc/cron.allow에 fw-agent를 넣은 경우에도 cron.deny가 무시된다."
+      },
+      {
+        "severity": "low",
+        "file": "packages/sandbox/test/contract.test.ts",
+        "line": 132,
+        "claim": "SB-10의 TIOCSTI 검사는 /dev/tty 열기 실패만으로 통과할 수 있어 --new-session의 효과를 입증하지 못한다. systemd-run --pipe 환경처럼 제어 터미널이 없는 조건에서는 격리 인자를 제거해도 같은 실패가 난다.",
+        "reproduction": "`translatePolicy`의 ISOLATE에서 `--new-session`을 제거한 상태로 SB-10을 실행해도 `/dev/tty` 열기 실패로 `tiocsti=fail`이 출력되고 시험은 통과한다."
+      },
+      {
+        "severity": "low",
+        "file": "tools/launch/fw-agent-launch.ts",
+        "line": 289,
+        "claim": "토큰이 든 launch.env는 일반 종료 경로에서만 삭제된다. 실행기가 SIGKILL되거나 전원이 끊기면 작업 디렉터리에 토큰 복사본이 남는다. 소유권과 모드는 fw-agent로 제한되어 기존 토큰 경계가 확대되지는 않지만, 임시 비밀 파일이 잔존한다.",
+        "reproduction": "실행 중인 launcher를 SIGKILL한 뒤 해당 작업의 `/var/lib/fw-agent/work/<id>/launch.env`를 확인하면 토큰이 든 0600 파일이 남을 수 있다."
+      }
+    ]
+  }
+]

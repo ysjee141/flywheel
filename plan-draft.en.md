@@ -2642,6 +2642,7 @@ flowchart LR
 | R-24 | Using the subscription for automated repeated runs may be judged beyond "ordinary, individual usage" in the terms. | Account limits, stopped runs | Run only per plan, never always-on. Features offered to users use API keys. Make the adapter switchable to an API key (§8.9). |
 | R-25 | Pro plan limits are small, so throughput is lower than planned. | Schedule delay | Token optimization, stop at 80% usage, after measuring throughput in Phase 1, only propose a plan change if needed; Pro stays by default (Q-18). |
 | R-26 | Codex free limits run short and R2 reviews are blocked. Most Flywheel code is R2. | Development stops | Codex throughput was measured in Phase 0 (one review ≈ 0.02–0.05%). The Codex limit is shared with the leader's direct use, so at 90% or more usage before a review, do not review; the task is `blocked` (DS-13 section 5.4). The fallback vendor is on hold (D-30). If it stays short, only propose switching to ChatGPT Pro (Q-21). Never replace Codex with Claude. |
+| R-27 | The WSL2 Windows drive (`/mnt/c`) is mode 777, so `fw-agent` can read and write it at the OS level. `umask=077` is not applied because its side effects on the leader's Windows integration cannot be predicted (W0-2 leader decision). | Windows file leak or tampering | The command sandbox hides `/mnt`, and the deny rules `Read(//mnt/**)` and `Edit(//mnt/**)` block the file tools (V-02, V-04, V-04w (Write), V-04e (Edit)). The launcher enforces the sandbox settings. Revisit `umask=077` when there is a way to check its side effects (DS-01 OQ-03). |
 
 ## 22. Open Decisions
 
@@ -3003,6 +3004,13 @@ Hardened settings are `enabled` + `denyRead: ["~/", "/mnt"]` + `allowRead: ["."]
 | Parent environment variables | Visible | **Visible** | **Visible** (fixed with `env -i`) |
 
 File tools run outside the sandbox. Permission `deny` rules blocked them; `denyRead` alone did not. V-01–04 were each checked once with the §5.5.1 settings. V-05 was checked with the Codex bwrap wrapper.
+
+W0-2 (2026-12-02, 2.1.332) measured again with the dedicated OS user `fw-agent`, the launcher, and inline settings. V-01–05, U-01–05, and SB-01–10 all passed. Results and test scripts are in `tools/verify/isolation/`. The changed facts are reflected in DS-01.
+- **Paths in permission rules:** An absolute path must start with `//`. `Read(/mnt/**)` is relative to the project and blocks nothing.
+- **`sandbox.credentials` shape:** It is an array of objects.
+- **`fw-agent` home:** The sticky bit could not protect startup files, so the home is now root-owned.
+- **sudo:** sudo is sudo-rs, so the `NOSETENV:` tag is used.
+- **`/mnt/c`:** By the leader's decision, `umask=077` is not applied (R-27).
 
 ### E.4 Local Checks and Concurrency
 

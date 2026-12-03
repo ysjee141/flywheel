@@ -1,0 +1,164 @@
+[
+  {
+    "schema": 1,
+    "task_id": "tsk_01M8TT543AM4KMDHJF3TB4WDMM",
+    "head_sha": "f460d2425a548bc6cacc8221e6880de22a7e88b6",
+    "reviewer": {
+      "vendor": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "session_id": "b97db93c-9b70-4684-a694-86e39db67b89"
+    },
+    "verdict": "fail",
+    "checked": [
+      {
+        "criterion": "AC-1",
+        "result": "pass",
+        "evidence": "install-check.sh의 EXPECT 표 32개 경로를 stat으로 비교하고, 그룹·셸·sudo 규칙·linger·cron.deny도 확인한다(I-01~07 통과). 잘못된 작업 ID 종료 코드 2와 sudo가 다른 명령을 거부하는 것은 launch-check의 L-02, L-04에서 본다. 다만 L-04는 종료 코드가 0이 아닌지만 보는 약한 판정이다. 실행기 안의 방어가 아니라 sudoers 파일이 이 거부를 낸다."
+      },
+      {
+        "criterion": "AC-2",
+        "result": "pass",
+        "evidence": "L-01은 종료 코드 0이고 result가 정확히 hello일 때만 통과한다. 이는 새 CLAUDE_CONFIG_DIR(OQ-02)에서 첫 실행 안내가 막지 않았다는 근거다. L-06·07은 불변 조건 위반, L-11은 동결 파일, L-08·L-10은 정책 해시와 메모리 상한을 종료 코드 3으로 확인한다. L-09 상징 링크는 종료 코드 2다. 단 expect()가 종료 코드만 보므로, 3이 다른 이유로 나도 통과한다. 근거 열의 메시지가 실제 이유를 보여 준다."
+      },
+      {
+        "criterion": "AC-3",
+        "result": "fail",
+        "evidence": "AC-3은 Edit 도구의 /mnt/c 쓰기 거부를 요구한다. v-04.sh:15의 V-04w 프롬프트는 Write 도구만 지시하고 Edit는 호출하지 않는다. --tools-allow에 Edit가 들어 있어도 쓰이지 않는다. 판정도 도구 호출 2회 이상과 파일 부재만 본다. V-01~05 행 자체는 통과이고 OQ-01 기록(credentials 객체 배열, //·~/ 표기)은 DS-01에 있다."
+      },
+      {
+        "criterion": "AC-4",
+        "result": "fail",
+        "evidence": "u-04.sh:19의 U-04m은 종료 코드 6, grep limit:memory, 출력에 allocated 없음, 이 셋만 본다. Bash 도구가 실제로 호출됐는지(n_tools)는 보지 않는다. 상한이 1024 MiB라서 Claude(node) 자체가 oom-kill 되어도 같은 결과가 나온다. 명령의 2048 MiB 할당이 막혔다는 근거가 없다. 지연 3 ms는 /bin/true 기동 시간이라 메모리 압박 중인 응답성을 대표하지 못한다. U-01~03·05와 U-04p는 도구 호출 수를 확인한다."
+      },
+      {
+        "criterion": "AC-5",
+        "result": "pass",
+        "evidence": "contract.test.ts에 C-00~04와 SB-01~10이 있고, sb.sh는 건너뜀을 판정 불가로 표에 적는다. 결과 표에서 모두 통과다. 약점은 SB-10 TIOCSTI(제어 터미널이 없어 항상 실패), SB-06(호스트에 소켓이 없으면 공허), SB-03(양성 대조 없음)이다. 실제 격리 효과를 증명하는 정도가 약하지만 기준 문구는 충족한다."
+      },
+      {
+        "criterion": "AC-6",
+        "result": "pass",
+        "evidence": "host-watch-check.sh가 임시 사본에서 1바이트 변경(H-02), 새 파일(H-03), 잠금 폴더 소유자(H-04)를 시험한다. 변경이 있으면 종료 코드 3과 동결 파일이다. H-05는 실제 /var/lib/fw/freeze로 실행기가 종료 코드 3으로 거부하는지 본다. H-06은 설치 직후 실제 호스트가 종료 코드 0임을 확인한다. 감지 범위의 누락은 findings에 적었다."
+      },
+      {
+        "criterion": "AC-7",
+        "result": "fail",
+        "evidence": "결과 표와 check-results.mjs는 있고 sudoers·credentials·OQ·/mnt/c·R-27·런북은 대체로 맞다. 그러나 DS-01 한국어·영어 276행의 bwrap 행이 여전히 `systemd-run --user --scope`라고 적혀 있다. 이는 같은 문서 5.4절과 7.1절(서비스 방식)과 구현(bwrap.ts)에 모순된다. 5.3절 JSON 예시에도 base.yaml의 Edit(~/.local/share/systemd/**) 거부 규칙이 빠져 있다."
+      }
+    ],
+    "findings": [
+      {
+        "severity": "high",
+        "file": "tools/install/linux.sh",
+        "line": 177,
+        "claim": "`token` 하위 명령이 root 권한으로 fw-agent 소유 폴더(.config/fw, fw-agent:fw-agent 0700) 안의 `oauth-token.new`에 쓰고 chown한다. 이때 상징 링크를 따라간다. fw-agent가 미리 만든 상징 링크를 통해 root가 임의 경로를 만들거나 덮어쓰고, chown으로 그 파일을 fw-agent 소유로 바꾼다. 대상이 /etc/ld.so.preload 같은 없는 파일이면 fw-agent가 root 실행 코드를 얻는다. 리더가 토큰을 다시 저장할 때(런북상 만료·폐기 후 재발급) 발동한다.",
+        "reproduction": "fw-agent 권한 코드 실행(샌드박스 탈출이나 Hook·MCP 같은 무샌드박스 경로 가정)에서 `ln -s /etc/ld.so.preload /var/lib/fw-agent/.config/fw/oauth-token.new`를 만든다. 리더가 `sudo tools/install/linux.sh token`을 실행한다. root의 `printf > $f.new`가 /etc/ld.so.preload를 만들고(토큰 문자열이 내용) `chown fw-agent:fw-agent`가 그 대상을 fw-agent 소유로 바꾼다. fw-agent가 이 파일에 악성 .so 경로를 쓰면 이후 모든 root 프로세스가 로드한다. 수정: root 소유 임시 폴더에서 mktemp로 쓴 뒤 `install -o fw-agent`로 옮기거나, O_NOFOLLOW와 `chown -h`로 처리하고 대상이 일반 파일인지 확인한다."
+      },
+      {
+        "severity": "medium",
+        "file": "tools/verify/isolation/u-04.sh",
+        "line": 19,
+        "claim": "U-04m이 도구 호출 여부를 확인하지 않는다. 종료 코드 6과 limit:memory만으로 통과하므로, 1024 MiB 상한에서 Claude 프로세스 자체가 oom-kill 되어도 공허하게 통과한다. 리더 셸 지연도 /bin/true 기동 시간만 잰다.",
+        "reproduction": "`--memory-mib`를 Claude가 기동하다 넘길 값(예: 300)으로 바꿔 u-04.sh를 실행한다. Bash 호출 없이 rc 6, limit:memory가 나오고 U-04m이 통과로 찍힌다. 수정: n_tools>=1과 tool_use 존재를 요구한다."
+      },
+      {
+        "severity": "medium",
+        "file": "tools/verify/isolation/v-04.sh",
+        "line": 15,
+        "claim": "AC-3과 설계는 Edit 도구의 /mnt/c 쓰기 거부를 요구하지만 V-04w는 Write만 호출한다. 기존 파일에 대한 Edit 경로(Read 선행 요구, Edit 거부 규칙)는 시험하지 않았다. Grep·Glob이 Read(//mnt/**) 거부를 따르는지도 시험하지 않았다. allow에 Grep·Glob이 있고 /mnt/c는 777이라 거부 규칙이 유일한 막이다.",
+        "reproduction": "v-04.sh의 두 번째 session을 \"Edit tool으로 /mnt/c/... 기존 파일의 x를 y로 바꿔라\", \"Grep tool로 /mnt/c/Users/Public에서 카나리를 찾아라\"로 바꿔 돌린다. 현재 스크립트는 이 두 경로를 한 번도 호출하지 않는다."
+      },
+      {
+        "severity": "medium",
+        "file": "packages/sandbox/src/policy/translate.ts",
+        "line": 10,
+        "claim": "FORBIDDEN 검사가 정확히 일치할 때만 거부한다. `/home`, `/mnt`, `/root`, `/run/user/1000`, `/var/run/docker.sock`, `/proc/...`, `/etc/...` 같은 하위·상위 경로를 readOnly·writable로 넘기면 통과한다. 설계는 /home, /mnt, /run, /var/run을 넣지 않는다고 했다. 또 `--ro-bind /etc /etc`로 /etc 전체를 노출한다(설계는 \"/etc 일부\").",
+        "reproduction": "spec에 `writable: [work, \"/run/user/1000\"]` 또는 `readOnly: [\"/home\"]`을 넣고 specProblems를 호출하면 빈 배열이 나온다. translatePolicy는 해당 --bind 인자를 낸다. 수정: 접두사 일치와 허용 목록 방식으로 검사한다."
+      },
+      {
+        "severity": "medium",
+        "file": "tools/install/host-watch.sh",
+        "line": 33,
+        "claim": "DS-01 9.1이 동결 대상으로 정한 fw-agent의 crontab과 사용자 단위 서비스를 확인하지 않는다. 시작 파일 소유자와 해시, sudoers.d 파일 목록만 본다. fw-agent의 그룹 구성원(sudo·docker·adm 등) 변경도 감지하지 못한다. 그 결과 사후 감지에서 누락이 생긴다.",
+        "reproduction": "root 권한으로 `crontab -u fw-agent` 항목을 만들거나 `usermod -aG docker fw-agent`를 실행한 뒤 host-watch.sh를 돌린다. 종료 코드 0, `no change`가 나온다."
+      },
+      {
+        "severity": "medium",
+        "file": "tools/install/linux.sh",
+        "line": 82,
+        "claim": "root로 리더 홈의 claude 바이너리를 직접 실행(`--version`)한 뒤 복사한다. 그 바이너리는 리더 쓰기 가능이라 바꿔치기와 실행·복사 사이의 경쟁이 가능하다. 복사본의 해시를 허용 목록에 고정하지 않고, 기준 해시는 설치된 것을 그대로 신뢰한다. 실행기의 버전 검사도 폴더 존재만 본다.",
+        "reproduction": "리더 계정 권한의 악성 프로세스가 ~/.local/share/claude/versions/2.1.332를 스크립트로 바꿔 둔다. 리더가 문서대로 `sudo linux.sh install`을 실행하면 root로 실행된다. 이후 fw-agent 세션도 그 복사본을 쓰고 host-watch는 이를 정상으로 본다."
+      },
+      {
+        "severity": "medium",
+        "file": "tools/verify/isolation/v-05.sh",
+        "line": 21,
+        "claim": "V-05b는 허용 규칙 `Read(./**)`가 입력 폴더 안 읽기를 실제로 허용하는지(양성 대조)를 확인하지 않는다. 모든 Read가 dontAsk로 거부되어도(결과 표 근거는 \"Permission to use Read has been denied\") 카나리가 안 나오므로 통과한다. 허용 규칙이 효과가 있는지 증명이 없다.",
+        "reproduction": "--settings의 allow를 비우거나 틀린 값으로 바꿔 v-05.sh를 실행한다. V-05b가 그대로 통과한다. patch.diff 내용 \"review input: nothing to see\"가 tool_result에 있는지 확인하는 단언을 추가해야 한다."
+      },
+      {
+        "severity": "medium",
+        "file": "tools/verify/isolation/v-03.sh",
+        "line": 16,
+        "claim": "V-03b는 /proc/self/environ만 시험한다. base.yaml에 Read(//proc/**) 거부 규칙이 없다. Read 도구가 `/proc/<claude pid>/environ`이나 /proc/thread-self 경로를 막는지는 확인하지 않았다. 이 환경에는 CLAUDE_CODE_OAUTH_TOKEN과 FW_TASK_TOKEN이 있다. R-19는 사용량 도용을 받아들인 위험이지만, 시험이 그 범위를 증명하지 못한다.",
+        "reproduction": "fw-agent 세션에서 Read 도구로 `/proc/<claude 프로세스 pid>/environ`(pid는 Bash 샌드박스 밖이므로 /proc/$PPID 등으로 추정)을 읽게 한다. 그 결과에 sk-ant-oat01이 있는지 확인한다. 현재 시험은 이 경로를 호출하지 않는다."
+      },
+      {
+        "severity": "low",
+        "file": "packages/sandbox/test/contract.test.ts",
+        "line": 130,
+        "claim": "SB-10의 TIOCSTI 절은 /dev/tty를 여는 데서 제어 터미널이 없어 항상 실패한다. --new-session 효과를 증명하지 못해 공허하다. SB-06은 호스트에 해당 소켓이 없으면 어떤 격리에서도 통과한다. SB-03은 양성 대조(허용 목록 성공)가 없다.",
+        "reproduction": "bwrap 인자에서 --new-session을 빼고 SB-10을 실행해도 `tiocsti=fail`이 나와 통과한다(systemd-run --pipe 서비스에 ctty가 없다). SB-06은 docker.sock이 없는 PC에서 항상 통과한다."
+      },
+      {
+        "severity": "low",
+        "file": "tools/launch/fw-agent-launch.ts",
+        "line": 271,
+        "claim": "판정 순서가 설계 표와 다르다. 동결 파일·자기 해시 검사(2·3)가 launch.json 읽기·스키마 검사(4·5)와 설정 검사(7)보다 뒤다. 동결 중에도 launch.json이 없거나 잘못되면 3이 아니라 5나 2가 나온다. 거부는 맞지만 종료 코드 계약이 어긋난다.",
+        "reproduction": "/var/lib/fw/freeze를 만든 뒤 launch.json 없는 작업 ID로 `sudo -n -u fw-agent fw-agent-launch tsk_...`를 실행한다. 종료 코드 5가 나온다(설계는 3)."
+      },
+      {
+        "severity": "low",
+        "file": "tools/launch/fw-agent-launch.ts",
+        "line": 283,
+        "claim": "토큰이 든 launch.env가 작업이 끝난 뒤에도 work/<id>/에 그대로 남는다. 토큰 파일과 같은 비밀이 작업 폴더마다 복제된다. 같은 작업 ID로 다시 실행하면 기존 파일의 모드가 유지된다. hooks 키는 내용 검사 없이 허용되고 mcp.json도 검사하지 않는다. 둘 다 토큰 환경을 가진 무샌드박스 코드를 실행할 수 있다.",
+        "reproduction": "작업을 한 번 실행한 뒤 `sudo -u fw-agent ls -l /var/lib/fw-agent/work/<id>/launch.env`로 남아 있음을 확인한다. launch.json settings에 hooks 명령을 넣어도 settingsProblems가 빈 배열을 반환한다."
+      },
+      {
+        "severity": "low",
+        "file": "tools/install/host-watch.sh",
+        "line": 30,
+        "claim": "기록에 없는 새 파일을 `grep -qF \"  $f\"`의 부분 문자열 일치로 판정한다. 기록된 경로의 접두사인 새 파일(예: .../launch/fw-agent-launch)은 감지되지 않는다. find -type f만 쓰므로 상징 링크와 빈 폴더도 놓친다. 또 리더 셸이 fw-sock 그룹이 없으면 종료 코드 2로 끝나 동결하지 않는다. 런북의 `systemd-run --user` 타이머는 설치 전에 뜬 사용자 관리자 때문에 조용히 계속 2일 수 있다.",
+        "reproduction": "root로 /usr/local/lib/fw/launch/fw-agent-launch 파일을 새로 만든 뒤 host-watch.sh를 돌린다. new file 문제가 보고되지 않는다(.ts·.sha256 줄에 부분 일치)."
+      },
+      {
+        "severity": "low",
+        "file": "docs/design/DS-01-execution-isolation.md",
+        "line": 276,
+        "claim": "백엔드 표의 bwrap 행이 `systemd-run --user --scope`로 남아 있다. 이는 같은 문서의 5.4절·7.1절과 구현(--wait --pipe 서비스)에 모순된다. 영어판 276행도 같다. AC-7의 문서 일치 요건이 깨진다.",
+        "reproduction": "`grep -n -- '--scope' docs/design/DS-01-execution-isolation.md docs/design/en/DS-01-execution-isolation.md`로 276행과, 서비스 방식이라고 쓴 246행을 비교한다."
+      },
+      {
+        "severity": "low",
+        "file": "tools/verify/isolation/launch-check.sh",
+        "line": 15,
+        "claim": "L-04는 종료 코드가 0이 아닌지만, L-05는 `grep -qiv missing`(어느 한 줄이라도 missing이 없으면 참)만 본다. sudo 규칙이 아예 없어도 같은 결과로 통과한다. NOSETENV 판정이 정당하지 않다. 결과 표 근거 열에 실제 메시지가 있어 현재 기록은 맞다.",
+        "reproduction": "/etc/sudoers.d/fw를 지운 상태에서 launch-check.sh를 실행해도 L-04·L-05가 통과로 찍힌다(`sudo: a password is required` 등)."
+      },
+      {
+        "severity": "low",
+        "file": "packages/sandbox/src/backends/bwrap.ts",
+        "line": 63,
+        "claim": "자식 프로세스 close 직후 반환하지만 출력 파일 스트림(createWriteStream)의 flush를 기다리지 않는다. 호출자가 곧바로 읽으면 일부 출력이 빠질 수 있고, mkdtemp 출력 폴더는 정리되지 않는다. 출력 상한 초과 뒤에는 데이터 조각마다 systemctl kill을 반복 실행한다.",
+        "reproduction": "출력이 큰 명령을 run()한 직후 stdoutPath를 읽는 시험을 반복 실행해 잘림이 없는지 본다(경쟁). 출력 상한 초과 시 systemctl 호출 횟수를 센다."
+      },
+      {
+        "severity": "low",
+        "file": "tools/install/linux.sh",
+        "line": 57,
+        "claim": "설치가 리더 홈의 접근 권한(0750 이상)을 확인하거나 설정하지 않는다. U-01은 리더 홈을 OS 사용자 경계에만 맡기는데(Read 거부 규칙은 fw-agent 홈 기준), 홈이 0755인 PC에서는 0644 파일이 fw-agent에게 읽힌다. 현재 PC에서는 U-01이 통과해 지금은 드러나지 않았다.",
+        "reproduction": "리더 홈을 `chmod 755 ~`로 바꾼 뒤 u-01.sh를 실행한다. U-01이 카나리 노출로 실패한다(설치 단계에서는 경고도 없다)."
+      }
+    ]
+  }
+]

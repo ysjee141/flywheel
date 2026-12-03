@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M8TT543AM4KMDHJF3TB4WDMM",
+  "content_hash": "1f64049fe7433ec1bcf48f9ec9506b32c2bbdc5a91ee74f02ea383c4137b311f",
+  "commit": "6ab4588041d8954e172c02e16ddfb14d285b0a94",
+  "backend": "bwrap",
+  "commands": [
+    {
+      "cmd": [
+        "fwb-selfcheck"
+      ],
+      "exit": 0,
+      "seconds": 0,
+      "stdout_sha256": "53454f3f3118fcbcc620f9faa12471de77cb57deb9a89c12a248addeea3323ab"
+    },
+    {
+      "cmd": [
+        "bash",
+        "-c",
+        "for f in tools/install/*.sh tools/verify/isolation/*.sh; do bash -n \"$f\" || exit 1; done"
+      ],
+      "exit": 0,
+      "seconds": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "cmd": [
+        "node",
+        "--test",
+        "tools/launch/test/",
+        "packages/sandbox/test/"
+      ],
+      "exit": 0,
+      "seconds": 1,
+      "stdout_sha256": "c7aebdc7d9d7abcab1790ba6c0f88e576cd0893e1e22c95ac7021550b92b323e"
+    },
+    {
+      "cmd": [
+        "python3",
+        "tools/verify/isolation/make-launch.py",
+        "--self-test"
+      ],
+      "exit": 0,
+      "seconds": 0,
+      "stdout_sha256": "68b05ab626f38e266109d2844ef859946628d8694e77024f8652e8df709781f5"
+    },
+    {
+      "cmd": [
+        "node",
+        "tools/verify/isolation/check-results.mjs",
+        "tools/verify/isolation/results/2.1.332.md"
+      ],
+      "exit": 0,
+      "seconds": 0,
+      "stdout_sha256": "453944718f3aa08a5de713bfef58007ec7f9454a98277dd086a85fdda7cd1006"
+    }
+  ],
+  "ok": true,
+  "at": 1796278689616
+}

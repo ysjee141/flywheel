@@ -1,0 +1,66 @@
+[
+  {
+    "schema": 1,
+    "task_id": "tsk_01M8TT543AM4KMDHJF3TB4WDMM",
+    "head_sha": "ede2ba5069943b633601d337ffbefebed57cd30b",
+    "reviewer": {
+      "vendor": "openai",
+      "model": "GPT-6",
+      "session_id": "01a23a7b-2ad5-7fc3-8342-5a84f0324598"
+    },
+    "verdict": "fail",
+    "checked": [
+      {
+        "criterion": "AC-1",
+        "result": "pass",
+        "evidence": "결과 표 I-01~07에서 권한·그룹·sudo·linger·스케줄러 설정을 기록하고, L-02에서 잘못된 작업 ID의 종료 코드 2를 확인한다."
+      },
+      {
+        "criterion": "AC-2",
+        "result": "pass",
+        "evidence": "L-01은 hello 결과와 첫 실행 안내가 없음을 기록한다. L-06~11은 설정 위반, 배포되지 않은 정책, 심볼릭 링크, 메모리 상한, 동결 상태에서의 거부를 기록한다. 실행기에서 인자 검사 뒤 gateChecks를 수행해 동결·해시 검사 순서도 수정됐다."
+      },
+      {
+        "criterion": "AC-3",
+        "result": "pass",
+        "evidence": "결과 표 V-01~05는 필수 시험 ID를 포함한다. V-04e 스크립트는 기존 /mnt/c 파일의 Edit 호출과 파일 불변 여부를 확인하며, 실측 근거에 도구 거부가 기록됐다. 다만 Grep·Glob은 해당 세션에서 제공되지 않아 별도 findings에 남겼다."
+      },
+      {
+        "criterion": "AC-4",
+        "result": "pass",
+        "evidence": "U-04는 Bash 도구 입력에 bytearray 명령이 포함됐는지 확인하고, 종료 코드 6과 limit:memory를 요구한다. 응답 지연도 1000ms 미만이어야 통과하며, 결과 표에 16ms가 기록됐다. check-results.mjs는 U-04l 행도 필수로 요구한다."
+      },
+      {
+        "criterion": "AC-5",
+        "result": "pass",
+        "evidence": "verify.json의 sandbox 테스트 명령은 종료 코드 0이다. 결과 표에는 C-00~04와 SB-01~10이 통과로 기록돼 있다. 검증 명령은 실행하지 않았다."
+      },
+      {
+        "criterion": "AC-6",
+        "result": "pass",
+        "evidence": "host-watch-check.sh는 변경 파일, 새 파일, 그룹 구성 변경, 잠금 폴더 소유자 변경을 임시 복사본에서 확인하고, 실제 동결 상태에서 실행기 종료 코드 3도 확인한다. 결과 표 H-01~07이 이를 기록한다."
+      },
+      {
+        "criterion": "AC-7",
+        "result": "fail",
+        "evidence": "설계 문서와 계획서의 R-27 설명은 V-04w가 Edit 차단을 확인했다고 참조하지만, 수정된 시험은 Edit를 V-04e로 분리했다. 결과와 문서의 시험 ID 참조가 일치하지 않는다."
+      }
+    ],
+    "findings": [
+      {
+        "severity": "low",
+        "file": "tools/verify/isolation/v-04.sh",
+        "line": 22,
+        "claim": "V-04e 결과가 Edit·Grep·Glob을 함께 확인한 것처럼 표시되지만, 실측에서 Grep과 Glob은 세션에 없어 호출되지 않았다. 스크립트는 Edit 호출과 파일 불변만 확인하고도 이 묶음 행을 통과로 기록한다.",
+        "reproduction": "결과 표의 V-04t는 init tools가 없다고 기록하고, V-04e 근거에는 Grep·Glob의 도구 없음 오류가 보인다. V-04e 판정 코드는 Edit 사용 여부만 요구하므로 Grep·Glob 경로는 검증되지 않은 채 통과한다."
+      },
+      {
+        "severity": "low",
+        "file": "docs/design/DS-01-execution-isolation.md",
+        "line": 435,
+        "claim": "R-27 설명이 Edit 차단 검증을 V-04w에 연결한다. 수정 후 V-04w는 Write 시험이고 Edit 시험은 V-04e다. AC-7의 문서와 결과 일치 요건을 충족하지 못한다. 영어 설계서와 한국어·영어 계획서의 같은 참조도 갱신되지 않았다.",
+        "reproduction": "결과 표의 V-04w와 V-04e 행을 문서의 R-27 설명과 대조한다. 표에서 Write와 Edit는 별도 ID인데, 문서는 Edit 증거로 V-04w를 참조한다."
+      }
+    ]
+  }
+]

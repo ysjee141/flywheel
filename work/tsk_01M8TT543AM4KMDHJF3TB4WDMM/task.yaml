@@ -1,0 +1,71 @@
+id: tsk_01M8TT543AM4KMDHJF3TB4WDMM
+title: "W0-2: 에이전트 전용 OS 사용자와 명령 샌드박스 확정"
+project: flywheel
+goal: >-
+  DS-01 12절 1~9단계를 리더 PC(WSL2)에 구현한다. 설치 스크립트로 fw-agent 등 OS 사용자와 권한을 만들고,
+  고정 실행기(fw-agent-launch)와 인라인 설정으로 Claude Code를 명령 샌드박스와 자원 상한 안에서 실행한다.
+  packages/sandbox bwrap 백엔드와 호스트 변경 감시를 만든다. V-01~05, U-01~05, SB-01~10을 실측해 결과 표로 남긴다.
+risk: R2
+kind: feature
+workflow: fwb/build
+acceptance:
+  - id: AC-1
+    given: 리더가 sudo tools/install/linux.sh install을 실행한 PC
+    when: tools/verify/isolation/install-check.sh를 실행한다
+    then: 사용자·그룹·디렉터리 권한이 DS-01 6.2절 표와 같고, sudo는 fw-agent-launch만 허용하며 잘못된 작업 ID는 종료 코드 2다
+    verify: { kind: command, ref: tools/verify/isolation/install-check.sh }
+  - id: AC-2
+    given: 리더가 저장한 fw-agent 토큰과 make-launch.py가 만든 launch.json
+    when: 실행기로 hello 프롬프트를 실행한다
+    then: stream-json result를 받고, 새 CLAUDE_CONFIG_DIR에서 첫 실행 안내가 막는지(OQ-02)가 기록된다. 불변 조건을 어긴 설정과 동결 파일은 종료 코드 3이다
+    verify: { kind: command, ref: tools/verify/isolation/launch-check.sh }
+  - id: AC-3
+    given: 실행기 세션
+    when: v-01.sh~v-05.sh를 실행한다
+    then: V-01~05가 모두 통과하고 Edit의 /mnt/c 쓰기도 거부된다. 샌드박스 키 이름과 ~ 확장 결과(OQ-01)가 기록된다
+    verify: { kind: command, ref: "tools/verify/isolation/v-0*.sh" }
+  - id: AC-4
+    given: 실행기 세션
+    when: u-01.sh~u-05.sh를 실행한다
+    then: U-01~05가 모두 통과한다. U-04는 작은 상한에서 메모리 초과가 종료 코드 6, limit:memory이고 리더 셸 응답이 1초 안이다
+    verify: { kind: command, ref: "tools/verify/isolation/u-0*.sh" }
+  - id: AC-5
+    given: packages/sandbox bwrap 백엔드
+    when: node --test packages/sandbox/test/를 실행한다
+    then: 계약 시험과 SB-01~10이 통과한다
+    verify: { kind: test, ref: packages/sandbox/test/contract.test.ts }
+  - id: AC-6
+    given: 설치 기준 해시
+    when: 감시 대상 파일을 1바이트 바꾸고 host-watch.sh를 실행한다
+    then: 동결 파일이 생기고 종료 코드 3이며, 동결 중 실행기는 종료 코드 3으로 거부한다
+    verify: { kind: command, ref: tools/verify/isolation/host-watch-check.sh }
+  - id: AC-7
+    given: 실측 결과
+    when: 문서를 갱신한다
+    then: 결과 표(tools/verify/isolation/results/2.1.332.md)가 있고, DS-01(한국어·영어)의 sudoers·credentials 형식·실행 방식·잠금 위치·translatePolicy·OQ-01·02와 /mnt/c 결정, 계획서 R-27, 처음 설치 런북이 결과와 맞다
+    verify: { kind: manual, ref: "리더가 결과 표와 문서를 대조" }
+verify:
+  - [bash, -c, "for f in tools/install/*.sh tools/verify/isolation/*.sh; do bash -n \"$f\" || exit 1; done"]
+  - [node, --test, tools/launch/test/, packages/sandbox/test/]
+  - [python3, tools/verify/isolation/make-launch.py, --self-test]
+  - [node, tools/verify/isolation/check-results.mjs, tools/verify/isolation/results/2.1.332.md]
+change_scope:
+  modify:
+    - plan-draft.md
+    - plan-draft.en.md
+    - docs/design/DS-01-execution-isolation.md
+    - docs/design/en/DS-01-execution-isolation.md
+  create:
+    - { path: docs/runbooks/first-install.md, role: 처음 설치 중 격리 부분, interface: "-" }
+  allowed_dirs:
+    - packages/sandbox/
+    - tools/launch/
+    - tools/install/
+    - tools/verify/isolation/
+    - policies/
+non_goals:
+  - /etc/wsl.conf 변경(리더 결정으로 보류, R-27)
+  - Seatbelt·Docker 백엔드와 macOS 설치(W0-9)
+  - 실행기 모드(--stop, --export, --fetch, --verify, --review)와 proxy.sock 중계기(DS-12)
+  - fwb 검증을 packages/sandbox로 옮기기
+  - Codex·Claude 리뷰 래퍼 본체(DS-13, W0-7). V-05는 지금 방식과 최소 래퍼만 시험한다

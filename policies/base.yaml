@@ -1,0 +1,37 @@
+# Base policy (plan §5.4.5, DS-01 5.3). fw-core (or tools/verify/isolation/make-launch.py until it exists)
+# turns it into Claude Code inline settings. fw-agent-launch enforces the sandbox invariants on top.
+# Permission rule paths: "//x" is absolute, "~/x" is the home, "/x" is relative to the project (measured on 2.1.332).
+schema: 1
+limits:
+  wall_seconds: 3600
+  processes: 1024
+  memory_percent: 50
+permissions:
+  allow: [Read, Grep, Glob, Edit, Write, Bash]
+  deny:
+    - Read(~/.config/fw/**)
+    - Read(~/.ssh/**)
+    - Read(~/.aws/**)
+    - Read(~/.config/gh/**)
+    - Read(**/.env*)
+    - Read(//mnt/**)
+    - Read(//run/fw/**)
+    - Read(//proc/**)
+    - Read(~/Library/Keychains/**)
+    - Edit(//mnt/**)
+    - Edit(**/.git/**)
+    - Edit(**/.claude/**)
+    - Edit(**/.codex/**)
+    - Edit(**/.mcp.json)
+    - Edit(**/.github/workflows/**)
+    - Edit(~/.bashrc)
+    - Edit(~/.profile)
+    - Edit(~/.zshrc)
+    - Edit(~/.config/systemd/**)
+    - Edit(~/.local/share/systemd/**)
+    - Edit(~/Library/LaunchAgents/**)
+sandbox:
+  filesystem:
+    denyRead: ["~/", "/mnt"]
+    allowRead: ["."]
+  network_profile: default

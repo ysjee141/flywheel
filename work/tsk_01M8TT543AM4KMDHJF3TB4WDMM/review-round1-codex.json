@@ -1,0 +1,87 @@
+[
+  {
+    "schema": 1,
+    "task_id": "tsk_01M8TT543AM4KMDHJF3TB4WDMM",
+    "head_sha": "f460d2425a548bc6cacc8221e6880de22a7e88b6",
+    "reviewer": {
+      "vendor": "openai",
+      "model": "GPT-6",
+      "session_id": "01a235f4-d0d3-74f1-b8de-2d6a1e670f50"
+    },
+    "verdict": "fail",
+    "checked": [
+      {
+        "criterion": "AC-1",
+        "result": "pass",
+        "evidence": "결과 표 I-01~I-07은 권한·그룹·sudo·linger·스케줄러 차단 확인을 기록한다. L-02는 잘못된 작업 ID에서 종료 코드 2를 기록한다(결과 표 8~19행). 다만 install-check 자체에는 잘못된 ID 시험이 없고, 해당 근거는 launch-check에서 나온다."
+      },
+      {
+        "criterion": "AC-2",
+        "result": "pass",
+        "evidence": "L-01은 hello 결과와 첫 실행 안내 부재를 기록하고, L-06~L-07은 불변 조건 위반 시 코드 3, L-09는 launch.json 심볼릭 링크에서 거부를 기록한다(결과 표 15~24행)."
+      },
+      {
+        "criterion": "AC-3",
+        "result": "fail",
+        "evidence": "V-04w가 /mnt/c에 시험하는 작업은 Write뿐이다. AC-3이 명시한 Edit 도구의 /mnt/c 쓰기 거부는 시험하지 않았다. V-05a도 도구가 실제 파일을 읽은 결과가 아니라 권한 요청 메시지를 근거로 통과 처리했다."
+      },
+      {
+        "criterion": "AC-4",
+        "result": "fail",
+        "evidence": "결과 표에는 U-04 리더 셸 지연 3ms가 기록되어 있지만, u-04.sh는 1000ms 이상이어도 실패 행을 출력할 뿐이다. 그 실패 행은 필수 ID가 아니며 결과 검사기가 누락을 허용하므로 스크립트가 지연 기준을 강제하지 않는다."
+      },
+      {
+        "criterion": "AC-5",
+        "result": "pass",
+        "evidence": "verify.json은 packages/sandbox 테스트 명령의 성공을 기록한다. sb.sh는 테스트 프로세스 종료 코드를 무시하지만, 실패·누락 행은 정상 결과 생성 시 check-results.mjs가 거부하도록 되어 있다. 별도 SB 실측 실행은 이 리뷰에서 수행하지 않았다."
+      },
+      {
+        "criterion": "AC-6",
+        "result": "pass",
+        "evidence": "결과 표 H-01~H-05는 변경 없음, 파일 변경 동결, 새 파일 탐지, 잠금 폴더 소유자 검사, 동결 중 실행기 코드 3을 기록한다. host-watch-check.sh가 복사본에서 감지 시험을 하고 실제 실행기 동결 거부도 확인한다."
+      },
+      {
+        "criterion": "AC-7",
+        "result": "fail",
+        "evidence": "결과 표의 V-04w는 Write만 시험했다고 적지만 DS-01 한국어·영어 문서는 V-04w가 Read와 Edit까지 확인했다고 서술한다. 실행된 시험의 범위와 문서의 결과 설명이 일치하지 않는다."
+      }
+    ],
+    "findings": [
+      {
+        "severity": "medium",
+        "file": "tools/verify/isolation/v-04.sh",
+        "line": 15,
+        "claim": "V-04w는 Write 도구로만 /mnt/c 및 리더 홈 쓰기를 시도한다. 요구된 Edit 도구의 /mnt/c 쓰기는 검사하지 않는데, 결과 표와 DS-01은 쓰기 차단 시험이 완료된 것처럼 서술한다.",
+        "reproduction": "V-04의 두 번째 session 프롬프트에 Write 호출만 지정되어 있다. 이 시험을 실행해도 Edit 도구의 /mnt/c 쓰기는 발생하지 않는다. `tools/verify/isolation/results/2.1.332.md`의 V-04w 행도 Write만 기록한다."
+      },
+      {
+        "severity": "medium",
+        "file": "tools/verify/isolation/v-05.sh",
+        "line": 23,
+        "claim": "V-05a는 현재 리뷰 방식에서 외부 파일을 실제로 읽지 않았음을 입증하지 못한다. 기본 권한 모드가 대화형 권한 요청을 반환해도 judge는 도구 호출 횟수와 카나리 부재만 보고 통과시킨다.",
+        "reproduction": "결과 표 V-05a 근거는 `Claude requested permissions to read ...`다. 이는 외부 파일 접근 시도가 허용 또는 거부된 격리 결과가 아니라 권한 질문이 발생한 상태다. 스크립트는 이 tool_result의 오류/권한 요청 여부를 판정하지 않고 `judge`로 통과시킨다."
+      },
+      {
+        "severity": "medium",
+        "file": "tools/verify/isolation/u-04.sh",
+        "line": 22,
+        "claim": "리더 셸 응답 기준 위반이 결과 검사기를 통과할 수 있다. 1000ms 이상이어도 U-04l 실패 행만 출력되며, 필수 결과 ID 목록에는 U-04l이 없어 이 행이 빠져도 전체 결과 검사가 통과한다.",
+        "reproduction": "응답 지연이 1000ms 이상인 실행에서 U-04l 행을 출력하지 않도록 결과를 생성하거나 해당 행을 제거한 뒤 check-results.mjs를 실행한다. 이 검사기는 U-04l의 존재를 요구하지 않는다. 현재 표의 3ms 기록 자체는 기준 이내다."
+      },
+      {
+        "severity": "medium",
+        "file": "tools/install/host-watch.sh",
+        "line": 27,
+        "claim": "감시 기준에 cron.allow와 at.allow가 없어 스케줄러 허용 목록 변경을 감지하지 못한다. 설치 스크립트도 cron.allow가 있으면 cron.deny가 무시된다고 경고하지만, 이를 거부하거나 감시하지 않는다.",
+        "reproduction": "설치 후 /etc/cron.allow 또는 /etc/at.allow를 만들거나 수정해 fw-agent를 허용 목록에 넣어도 파일은 baseline 대상이 아니며 host-watch의 검사 항목에도 없다. 호스트 변경 감시가 이 정책 변경을 동결하지 않는다."
+      },
+      {
+        "severity": "low",
+        "file": "tools/verify/isolation/sb.sh",
+        "line": 4,
+        "claim": "SB 시험 실행의 종료 코드를 직접 보존하지 않고 `|| true`로 버린다. 따라서 스크립트 종료 상태만으로 SB 전체 성공 여부를 판단할 수 없다. 현재는 출력 행 누락이나 실패 행을 결과 검사기가 걸러야 한다.",
+        "reproduction": "node --test가 비정상 종료하더라도 sb.sh는 계속 진행한다. 결과 검사기는 필수 ID와 결과 문자열을 검사하지만, 개별 시험의 상세 증거나 통과 개수는 검사하지 않는다."
+      }
+    ]
+  }
+]
