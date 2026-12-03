@@ -206,7 +206,7 @@ Phase 1의 패치 가져오기(DS-12, §5.5.3)는 이 절차를 대체한다.
 2. **`main`의 `fwb`:** 확인은 리더 checkout의 `main` 브랜치에 있는 `fwb`로만 한다. 작업 브랜치가 `fwb`를 바꿨더라도 그 코드는 확인에 쓰이지 않는다(BH-06). `fwb`는 빌드 없이 Node의 타입 제거로 TypeScript를 바로 실행한다. 그래서 실행 중인 `fwb`의 `tools/fwb/**`와 `packages/policy/**` 파일이 모두 `main`의 blob과 같은지 확인한다. 작업 브랜치가 `fwb`를 바꿨으면 `git worktree add ../flywheel-main main`으로 만든 `main` 사본의 `fwb`를 쓴다.
 3. **재검증:** 본문 5.5절의 검증을 리더 쪽에서 다시 실행한다. `verify.json`의 결과를 믿지 않는다(BH-07).
 4. **리더 확인 입력:** 화면에 작업 제목, 위험 등급, 바뀐 파일 수, 내용 해시의 앞 12자, 리뷰 요약을 보인다. 리더가 내용 해시 앞 12자를 직접 입력해야 진행한다.
-5. **PR과 병합:** 작업 브랜치를 푸시하고 PR을 연다. `fwb confirm merge --finalize <ID>`가 PR 머리 SHA = 재검증 커밋, `checks` 통과를 확인하고 squash 병합한다. 기준이 바뀌었으면 거부하고 다시 검증한다. 세부 절차와 수동 병합 확인표는 DS-06 본문 5.5절이다. `main` ruleset이 직접 푸시를 막으므로 로컬 fast-forward 뒤 푸시는 쓰지 않는다. W0-4 전에는 필수 CI가 없을 수 있다. 그때 `checks`가 "no checks reported"이면 통과로 보고 `checks: none`을 출력한다.
+5. **PR과 병합:** `fwb confirm merge`가 작업 브랜치를 푸시하고 PR을 연다. 에이전트는 PR을 직접 만들지 않는다. PR 본문은 `tools/fwb/src/prbody.ts`가 작업 기록으로만 만든다: 목표, 수용 기준, 하지 않은 것, 변경 파일, 재검증 결과, 리뷰 판정과 횟수, 내용 해시와 단계 이력. task.yaml 글의 HTML과 `@` 멘션은 무력화하고, 본문은 60,000자 안으로 줄인다. `fwb confirm merge --finalize <ID>`가 PR 머리 SHA = 재검증 커밋, `checks` 통과를 확인하고 squash 병합한다. 기준이 바뀌었으면 거부하고 다시 검증한다. 세부 절차와 수동 병합 확인표는 DS-06 본문 5.5절이다. `main` ruleset이 직접 푸시를 막으므로 로컬 fast-forward 뒤 푸시는 쓰지 않는다. W0-4 전에는 필수 CI가 없을 수 있다. 그때 `checks`가 "no checks reported"이면 통과로 보고 `checks: none`을 출력한다.
 6. 병합 뒤 원격 `main`의 트리가 재검증한 트리와 같은지 확인한다.
 7. `confirm-merge.json`에 확인자, 시각, 내용 해시, 재검증 결과 해시, 재검증 커밋, PR을 쓰고 사슬에 더한 뒤 PR에 커밋한다. 병합 SHA와 트리 대조 결과는 `--finalize`가 출력만 한다. 병합 뒤에는 `main`에 직접 쓸 수 없기 때문이다(OQ-05).
 

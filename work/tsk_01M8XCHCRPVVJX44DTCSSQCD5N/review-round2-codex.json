@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M8XCHCRPVVJX44DTCSSQCD5N",
+  "head_sha": "edecd4643613995bc882049f9000dbabcec5707e",
+  "reviewer": {
+    "vendor": "openai",
+    "model": "GPT-6",
+    "session_id": "unknown"
+  },
+  "verdict": "fail",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "prBody가 목표·수용 기준과 확인 방법·비목표·변경 파일과 줄 수·재검증 명령별 결과·리뷰 판정과 심각도별 지적 수·리뷰 횟수·작업 기록을 구성합니다. 빈 non_goals는 ‘없음’으로 처리합니다. R0에서 verdicts가 null이면 ‘없음(R0)’입니다. back 이력에서 리뷰 단계로 돌아간 경우도 review/advance 기록을 세므로 여러 번 되돌아가도 횟수가 유지됩니다. confirm.ts의 numstat 파서는 탭을 포함한 경로를 재조합하고, 이진 파일은 ‘이진’으로 표시합니다. 다만 탭 포함 경로의 본문 표시는 별도 finding입니다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "safe()가 줄바꿈·CR·U+2028·U+0085 등을 한 줄로 합치고 HTML 문자를 엔티티화하며 Markdown 구문, @멘션, #참조 및 URL 자동 링크를 무력화합니다. 비목표·목표가 비정상적으로 길어도 파일/chain 축소 후 전체 상한을 적용하고 열린 details 태그를 닫습니다. 본문은 stdin으로 gh에 전달되어 인자 크기 제한을 피합니다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "fail",
+      "evidence": "DS-02 한·영 6.1절 5단계에 PR 본문 설명이 반영되어 있고, 가짜 gh happy path 시험도 --body-file과 전달 본문을 확인합니다. 하지만 yaml 의존성이 없는 verify 복제본에서는 helpers.ts 의존 종단 시험 14개가 skip되며 명령은 exit 0으로 끝납니다. PR 본문 시험 2개는 실행되지만 ‘기존 fwb 시험 전체 통과’는 확인되지 않습니다. 호스트 17개 통과는 제공된 기록이며 verify.json 자체는 건너뛴 시험을 포함한 성공을 증명하지 않습니다."
+    },
+    {
+      "criterion": "Round 1 findings",
+      "result": "pass",
+      "evidence": "round1-fix.diff에서 일반 import 오류를 더는 모두 skip 처리하지 않고 yaml 패키지 파일이 없을 때만 skip하도록 좁혔습니다. 자유 글 줄바꿈 처리, 긴 한국어 본문의 argv 한도 회피(stdin 전달), Markdown 링크·이미지와 이슈 참조 무력화, 탭 경로 numstat 재조합, 이진 파일 표시, 리뷰 단계 advance 기준 횟수 계산, 긴 목표로 인한 필수 절 잘림 문제도 수정됐습니다. 확인된 나머지 관문 약화는 AC-3 finding으로 기록했습니다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "medium",
+      "file": "tools/fwb/test/fwb.test.ts",
+      "line": 16,
+      "claim": "깨끗한 verify 복제본에서는 yaml이 없다는 이유로 종단 시험 14개가 skip되고 node --test가 성공할 수 있어, 기존 fwb 보안·확인 규칙 시험을 실제 관문으로 실행하지 않습니다. 이번 수정은 다른 import 오류를 더 이상 숨기지 않지만, 알려진 yaml 부재 경로에서는 검증 범위가 여전히 줄어듭니다.",
+      "reproduction": "yaml 의존성이 없는 복제본에서 `node --test tools/fwb/test/`를 실행하면 skip 조건이 활성화되어 helpers.ts를 사용하는 종단 시험들이 실행되지 않습니다. 제공된 verify.json의 해당 명령은 exit 0, 0초이며 호스트 시험 결과와 별개입니다. W0-8에서 verify 상자에 잠긴 node_modules를 제공하기 전까지 이 재검증은 해당 시험들을 검증하지 못합니다."
+    },
+    {
+      "severity": "low",
+      "file": "tools/fwb/src/prbody.ts",
+      "line": 36,
+      "claim": "코드 표시는 탭과 다른 공백 문자를 하나의 공백으로 바꿉니다. 따라서 withLines가 탭 포함 경로를 정확히 매칭하더라도 PR 본문에는 원래 git 경로와 다른 경로가 표시됩니다.",
+      "reproduction": "변경 파일 경로가 `a<TAB>b.ts`이면 code()가 이를 `a b.ts`로 출력합니다. 줄 수는 매칭될 수 있지만 본문에 기록된 경로는 실제 경로와 다릅니다."
+    }
+  ]
+}

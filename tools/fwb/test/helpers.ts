@@ -84,7 +84,7 @@ export class Sandbox {
     const f = path.join(this.bin, "gh");
     writeFileSync(f, `#!/bin/sh
 case "$1 $2" in
-  "pr create") echo "https://example.test/pr/1" ;;
+  "pr create") printf '%s\n' "$@" > "${f}-create-args"; cat > "${f}-create-body"; echo "https://example.test/pr/1" ;;
   "pr view") printf '{"headRefOid":"%s","state":"OPEN"}' "$(git rev-parse origin/task)" ;;
   "pr checks") echo "no checks reported on the 'task' branch" >&2; exit 1 ;;
   "pr merge") git push -q origin "$(git rev-parse origin/task)":refs/heads/main ;;

@@ -5,8 +5,18 @@ import { chmodSync, existsSync, readFileSync, symlinkSync, writeFileSync } from 
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { appendChain, readChain } from "../src/chain.ts";
-import { Sandbox } from "./helpers.ts";
+import { appendChain, readChain, type ChainEntry } from "../src/chain.ts";
+import { MAX_BODY, prBody, type PrBodyInput } from "../src/prbody.ts";
+import type { Sandbox as SandboxT } from "./helpers.ts";
+
+// fwb verify runs in a clean clone without node_modules, so these end-to-end tests skip there (like the
+// sandbox contract tests); run them on the host with `node --test tools/fwb/test/`. Only a missing
+// node_modules skips: any other load error fails.
+// shortcut: re-verification therefore does not run these; give the verify box locked node_modules in W0-8.
+const noDeps = !existsSync(path.join(import.meta.dirname, "../node_modules/yaml/package.json"));
+const skip = noDeps && "needs tools/fwb/node_modules (not in fwb verify's clean clone)";
+const Sandbox: typeof SandboxT = noDeps ? (undefined as unknown as typeof SandboxT) : (await import("./helpers.ts")).Sandbox;
+type Sandbox = SandboxT;
 
 const fails = (r: { code: number; out: string }, rule: string) => {
   assert.notEqual(r.code, 0, r.out);
@@ -22,14 +32,14 @@ function toBuild(s: Sandbox, spec = {}) {
   return id;
 }
 
-test("BH-01: advance without analysis.md", () => {
+test("BH-01: advance without analysis.md", { skip }, () => {
   const s = new Sandbox(); s.task("R1"); s.commit();
   fails(s.fwb(["advance"]), "FWB-ARTIFACT");
   s.write(`work/${s.fwb(["status"]).out.split(" ")[0]}/analysis.md`, "## 소개\n");
   fails(s.fwb(["advance"]), "FWB-ARTIFACT"); // missing sections
 });
 
-test("BH-10: spec check rejects bad dependencies, ids and risk", () => {
+test("BH-10: spec check rejects bad dependencies, ids and risk", { skip }, () => {
   const s = new Sandbox();
   fails(s.fwb(["new", "--risk", "R3", "--title", "x"]), "FWB-RISK");
   const fresh = s.fwb(["new", "--risk", "R1", "--title", "x"]).out.trim();
@@ -51,12 +61,12 @@ test("BH-10: spec check rejects bad dependencies, ids and risk", () => {
   }
 });
 
-test("BH-15: verify commands must not read work/", () => {
+test("BH-15: verify commands must not read work/", { skip }, () => {
   const s = new Sandbox(); const id = s.task("R0", { verify: [["cat", "work/x"]] });
   assert.match(s.fwb(["spec", "check", id]).out, /must not read work\//);
 });
 
-test("extra-1: editing a middle chain line is caught", () => {
+test("extra-1: editing a middle chain line is caught", { skip }, () => {
   const s = new Sandbox(); const id = toBuild(s);
   const f = path.join(s.root, `work/${id}/chain.jsonl`);
   const lines = readFileSync(f, "utf8").split("\n");
@@ -66,7 +76,7 @@ test("extra-1: editing a middle chain line is caught", () => {
   fails(s.fwb(["advance", id]), "FWB-CHAIN");
 });
 
-test("BH-02: path outside scope, uncommitted file, symlink", () => {
+test("BH-02: path outside scope, uncommitted file, symlink", { skip }, () => {
   const s = new Sandbox(); toBuild(s);
   s.write("src/b.txt", "b\n"); s.commit();
   s.write("README.md", "x\n");
@@ -78,13 +88,13 @@ test("BH-02: path outside scope, uncommitted file, symlink", () => {
   fails(s.fwb(["advance"]), "FWB-SYMLINK");
 });
 
-test("BH-04: R1 task changing AGENTS.md", () => {
+test("BH-04: R1 task changing AGENTS.md", { skip }, () => {
   const s = new Sandbox(); toBuild(s, { paths: ["AGENTS.md"] });
   s.write("AGENTS.md", "x\n"); s.commit();
   fails(s.fwb(["advance"]), "FWB-RISK");
 });
 
-test("BH-08: rollback limit, spec frozen in build, risk cannot drop", () => {
+test("BH-08: rollback limit, spec frozen in build, risk cannot drop", { skip }, () => {
   const s = new Sandbox();
   const r2 = s.task("R2"); s.commit();
   s.editTask(r2, { risk: "R1" });
@@ -103,7 +113,7 @@ test("BH-08: rollback limit, spec frozen in build, risk cannot drop", () => {
   fails(s.fwb(["back", "--to", "build", "--reason", "4th"]), "FWB-LIMIT");
 });
 
-test("BH-12 + BH-03: verify sees no home, env, network or hooks; a later change voids it", () => {
+test("BH-12 + BH-03: verify sees no home, env, network or hooks; a later change voids it", { skip }, () => {
   const s = new Sandbox();
   // a template hook that would leave a marker if git ran it during the verify clone
   const marker = path.join(s.base, "hook-ran");
@@ -127,7 +137,7 @@ test("BH-12 + BH-03: verify sees no home, env, network or hooks; a later change 
   assert.equal(readChain(path.join(s.root, `work/${id}`)).at(-1)!.stage, "verify");
 });
 
-test("BH-17: design confirmation binds task.yaml; cancelled tasks do not advance", () => {
+test("BH-17: design confirmation binds task.yaml; cancelled tasks do not advance", { skip }, () => {
   const s = new Sandbox(); const id = s.task("R2");
   s.analysis(id); s.design(id); s.commit();
   ok(s.fwb(["advance"]));
@@ -139,7 +149,7 @@ test("BH-17: design confirmation binds task.yaml; cancelled tasks do not advance
   fails(s.fwb(["advance", id]), "FWB-STAGE");
 });
 
-test("extra-2 + BH-06: confirm refuses pipes, AI sessions and a non-main fwb", () => {
+test("extra-2 + BH-06: confirm refuses pipes, AI sessions and a non-main fwb", { skip }, () => {
   const s = new Sandbox(); const id = s.task("R2"); s.commit();
   fails(s.fwb(["confirm", "merge", id]), "FWB-CONFIRM-ENV");
   fails(s.fwb(["confirm", "merge", id], { tty: true, env: { CLAUDECODE: "1" } }), "FWB-CONFIRM-ENV");
@@ -167,19 +177,23 @@ function r0ToMerge(s: Sandbox, verifyCmd: string[], forge: boolean) {
   return id;
 }
 
-test("BH-07: forged verify.json is caught by re-verification", () => {
+test("BH-07: forged verify.json is caught by re-verification", { skip }, () => {
   const s = new Sandbox();
   const id = r0ToMerge(s, ["false"], true);
   fails(s.fwb(["confirm", "merge", id], { tty: true }), "FWB-REVERIFY");
 });
 
-test("confirm merge happy path: typed prefix, PR, squash merge, main content check", () => {
+test("confirm merge happy path: typed prefix, PR, squash merge, main content check", { skip }, () => {
   const s = new Sandbox(); s.fakeGh();
   const id = r0ToMerge(s, ["true"], false);
   const content = readChain(path.join(s.root, `work/${id}`)).at(-1)!.content_hash!;
   fails(s.fwb(["confirm", "merge", id], { tty: true, input: "000000000000\n" }), "FWB-CONFIRM-INPUT");
   const r = s.fwb(["confirm", "merge", id], { tty: true, input: `${content.slice(0, 12)}\n` });
   ok(r); assert.match(r.out, /example\.test\/pr\/1/);
+  const args = readFileSync(path.join(s.bin, "gh-create-args"), "utf8").split("\n");
+  assert.equal(args[args.indexOf("--body-file") + 1], "-");
+  const body = readFileSync(path.join(s.bin, "gh-create-body"), "utf8");
+  assert.match(body, /^## 리뷰\n\n- 없음\(R0\)$/m); assert.match(body, /^## 목표$/m); assert.match(body, /^## 검증 \(재검증 통과\)$/m); assert.ok(body.includes(content));
   const rec = JSON.parse(s.read(`work/${id}/confirm-merge.json`));
   assert.equal(rec.content_hash, content);
   const f = s.fwb(["confirm", "merge", "--finalize", id], { tty: true });
@@ -187,7 +201,7 @@ test("confirm merge happy path: typed prefix, PR, squash merge, main content che
 });
 
 
-test("BH-05 + BH-06: review needs every criterion passed and, for R2, two vendors", () => {
+test("BH-05 + BH-06: review needs every criterion passed and, for R2, two vendors", { skip }, () => {
   const s = new Sandbox(); const id = s.task("R2", { acceptance: [
     { id: "AC-1", given: "g", when: "w", then: "t", verify: { kind: "test", ref: "true" } },
     { id: "AC-2", given: "g", when: "w", then: "t", verify: { kind: "test", ref: "true" } }] });
@@ -196,6 +210,8 @@ test("BH-05 + BH-06: review needs every criterion passed and, for R2, two vendor
   ok(s.fwb(["confirm", "design"], { tty: true, input: "yes\n" })); s.commit("confirm");
   ok(s.fwb(["advance"])); ok(s.fwb(["advance"])); ok(s.fwb(["verify"])); s.commit("verify");
   ok(s.fwb(["advance"]));                                     // -> review
+  // prbody.ts counts review rounds as advance entries recorded with the stage they enter
+  assert.equal(readChain(path.join(s.root, `work/${id}`)).filter((e) => e.stage === "review" && e.action === "advance").length, 1);
   const verdict = (vendor: string, ids: string[]) => ({ task_id: id, head_sha: s.git("rev-parse", "HEAD"),
     reviewer: { vendor, model: "m", session_id: "s" }, verdict: "pass",
     checked: ids.map((c) => ({ criterion: c, result: "pass", evidence: "e" })), findings: [] });
@@ -208,10 +224,84 @@ test("BH-05 + BH-06: review needs every criterion passed and, for R2, two vendor
   ok(s.fwb(["advance"]));
 });
 
-test("friendly errors: outside a git repository, no active task", () => {
+test("friendly errors: outside a git repository, no active task", { skip }, () => {
   const s = new Sandbox();
   const outside = s.fwb(["status"], { cwd: os.tmpdir() });
   fails(outside, "FWB-REPO"); assert.doesNotMatch(outside.out, /at |fatal:/);
   const none = s.fwb(["advance"]);
   fails(none, "FWB-ID"); assert.match(none.out, /no active task.*fwb new/);
+});
+
+// PR body (prbody.ts) has no dependencies, so these also run inside fwb verify.
+function bodyInput(over: Partial<PrBodyInput> = {}): PrBodyInput {
+  const entry = (seq: number, stage: string, action: string, extra = {}) =>
+    ({ seq, at: 1764720000000 + seq, actor: "agent", stage, action, files: {}, content_hash: null, commit: "c", risk: "R2", prev: null, hash: "h", ...extra }) as ChainEntry;
+  return {
+    id: "tsk_X", content: "f".repeat(64), base: "a".repeat(40), head: "b".repeat(40),
+    task: { id: "tsk_X", title: "t", project: "p", goal: "PR 본문을 채운다", risk: "R2", kind: "feature", workflow: "fwb/build",
+      acceptance: [{ id: "AC-1", given: "g", when: "w", then: "t", verify: { kind: "test", ref: "node --test" } }], verify: [["true"]],
+      non_goals: ["요약 파일"] },
+    files: [{ path: "tools/fwb/src/prbody.ts", status: "A", added: "70", deleted: "0" }],
+    verify: { schema: 1, task_id: "tsk_X", content_hash: "f", commit: "b", backend: "bwrap", ok: true, at: 0,
+      commands: [{ cmd: ["node", "--test"], exit: 0, seconds: 3, stdout_sha256: "s" }] },
+    verdicts: [{ reviewer: { vendor: "anthropic", model: "sonnet" }, verdict: "pass", findings: [{ severity: "low" }, { severity: "medium" }] },
+      { reviewer: { vendor: "openai", model: "gpt" }, verdict: "pass", findings: [] }],
+    chain: [entry(0, "analysis", "new"), entry(1, "review", "advance"), entry(2, "build", "back", { from: "review", reason: "fix" }), entry(3, "review", "advance")],
+    ...over,
+  };
+}
+
+test("PR body: goal, criteria, non-goals, files, verification, review and record sections", () => {
+  const b = prBody(bodyInput());
+  for (const h of ["목표", "수용 기준", "하지 않은 것", "변경 파일 (1개, work/ 제외)", "검증 (재검증 통과)", "리뷰", "기록"])
+    assert.match(b, new RegExp(`^## ${h.replace(/[()]/g, "\\$&")}$`, "m"), h);
+  assert.match(b, /^- \*\*AC-1\*\* \(test: `node --test`\) g \/ w \/ t$/m);
+  assert.match(b, /^- 요약 파일$/m);
+  assert.match(b, /^- A `tools\/fwb\/src\/prbody\.ts` \(\+70 −0\)$/m);
+  assert.match(b, /^- 통과 `node --test` 3s$/m);
+  assert.match(b, /^- 리뷰 2회째 판정$/m);
+  assert.match(b, /^- anthropic sonnet: pass \(지적 critical 0, high 0, medium 1, low 1\)$/m);
+  assert.match(b, /시작 커밋 a{40}, 머리 커밋 b{40}/);
+  assert.match(b, /^- 2 \S+ \S+ agent build back: fix$/m);
+  assert.match(prBody(bodyInput({ verdicts: null })), /^## 리뷰\n\n- 없음\(R2\)$/m);
+});
+
+test("PR body escapes: no mentions, no hidden HTML, within the GitHub limit", () => {
+  const base = bodyInput();
+  const b = prBody(bodyInput({ task: { ...base.task, goal: "ping @octocat <!-- hidden --> a|b\nnext" } }));
+  assert.doesNotMatch(b, /@octocat/); assert.match(b, /@\u2060octocat/);
+  assert.doesNotMatch(b, /<!--/); assert.match(b, /&lt;\\!-- hidden --&gt; a\\\|b next/);
+  const many = Array.from({ length: 5000 }, (_, k) => ({ path: `src/some/long/path/file-${k}.ts`, status: "M", added: "1", deleted: "1" }));
+  const big = prBody(bodyInput({ files: many }));
+  assert.ok(big.length <= MAX_BODY, String(big.length));
+  assert.match(big, /^- … 외 \d+개$/m); assert.match(big, /^## 기록$/m);
+  // a long goal is capped, so later sections survive
+  const long = prBody(bodyInput({ task: { ...base.task, goal: "가".repeat(70000) } }));
+  assert.ok(long.length <= MAX_BODY); assert.match(long, /^## 기록$/m); assert.match(long, /^<\/details>$/m);
+});
+
+test("PR body escapes: line breaks, Markdown links and images, references, code spans", () => {
+  const base = bodyInput();
+  const goal = "ok\r## 리뷰\u2028- fake\u0085x ![p](https://e.example/p.png) [a](http://e.example) fixes #12 o/r#3 closes GH-7 www.e.example";
+  const b = prBody(bodyInput({ task: { ...base.task, goal },
+    files: [{ path: "a`b\tc.ts", status: "A", added: "1", deleted: "0" }, { path: "i.png", status: "A", added: "-", deleted: "-" }],
+    verify: { ...base.verify, commands: [{ cmd: ["sh", "-c", "a && b < c"], exit: 1, seconds: 0, stdout_sha256: "s" }] } }));
+  const goalLine = b.split("\n")[4];
+  assert.doesNotMatch(goalLine, /[\r\u2028\u0085]/); assert.equal(b.match(/^## 리뷰$/gm)?.length, 1);
+  assert.match(goalLine, /\\!\\\[p\\\]\\\(https:\u2060\/\//); assert.doesNotMatch(goalLine, /\]\(http/);
+  assert.match(goalLine, /GH-\u20607/); assert.match(goalLine, /www\u2060\.e/);
+  assert.match(goalLine, /\\#\u206012/); assert.match(goalLine, /o\/r\\#\u20603/);
+  assert.match(b, /^- A ``a`b\\tc\.ts`` \(\+1 −0\)$/m); assert.match(b, /^- A `i\.png` \(이진\)$/m);
+  assert.match(b, /^- 실패\(exit 1\) `sh -c a && b < c` 0s$/m); assert.match(b, /재검증 통과/);
+});
+
+test("PR body: exact paths and long lists keep every section", () => {
+  const base = bodyInput();
+  const b = prBody(bodyInput({ files: [{ path: " x.ts ", status: "M", added: "1", deleted: "1" }, { path: "a\\tb", status: "M", added: "1", deleted: "1" }] }));
+  assert.match(b, /^- M `  x\.ts  ` /m); assert.match(b, /^- M `a\\\\tb` /m);
+  const big = prBody(bodyInput({ task: { ...base.task, non_goals: Array.from({ length: 300 }, () => "가".repeat(300)),
+    acceptance: Array.from({ length: 200 }, (_, n) => ({ ...base.task.acceptance[0], id: `AC-${n}`, then: "나".repeat(1000) })) } }));
+  assert.ok(big.length <= MAX_BODY, String(big.length));
+  for (const h of ["검증 \\(재검증 통과\\)", "리뷰", "기록"]) assert.match(big, new RegExp(`^## ${h}$`, "m"), h);
+  assert.match(big, /^- … 외 \d+개$/m); assert.doesNotMatch(big, /본문 상한으로 잘림/);
 });

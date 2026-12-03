@@ -1,0 +1,43 @@
+id: tsk_01M8XCHCRPVVJX44DTCSSQCD5N
+title: "fwb: confirm merge PR 본문을 작업 기록으로 채움"
+project: flywheel
+goal: >-
+  fwb confirm merge가 만드는 PR 본문이 지금은 작업 ID와 내용 해시 두 줄뿐이다. 리더가 PR만 보고 무엇을 왜 바꿨고
+  어떻게 확인했는지 알 수 있도록, work/<ID>의 기록(task.yaml, 재검증 결과, review.json, chain.jsonl)과 git 변경
+  목록으로 본문을 기계적으로 만든다. 에이전트가 쓰는 요약 파일은 두지 않는다(리더 결정).
+risk: R2
+kind: feature
+workflow: fwb/build
+acceptance:
+  - id: AC-1
+    given: merge 단계의 작업
+    when: fwb confirm merge가 PR을 만든다
+    then: 본문에 목표, 수용 기준(확인 방법 포함), 하지 않은 것, 변경 파일(상태와 줄 수, work/ 제외), 재검증 명령별 결과, 리뷰 판정(회사·모델·판정·심각도별 지적 수, 리뷰 횟수, R0는 없음), 기록(작업 ID, 위험 등급, 내용 해시, 시작·머리 커밋, 단계 이력)이 있다
+    verify: { kind: test, ref: "tools/fwb/test/fwb.test.ts: PR body" }
+  - id: AC-2
+    given: task.yaml 글에 `@이름`, HTML 주석(`<!--`), 표를 깨는 문자가 있다
+    when: 본문을 만든다
+    then: 누구에게도 알림이 가지 않고, 숨겨지는 내용이 없고, GitHub 본문 상한(65,536자) 안이다
+    verify: { kind: test, ref: "tools/fwb/test/fwb.test.ts: PR body escapes" }
+  - id: AC-3
+    given: 기존 fwb 시험 전체
+    when: 시험을 돌린다
+    then: 모두 통과하고, confirm merge happy path가 가짜 gh로 받은 본문을 확인한다. DS-02(한·영) 6.1절 5단계에 본문 구성이 적혀 있다
+    verify: { kind: command, ref: "node --test tools/fwb/test/" }
+verify:
+  - [node, --test, tools/fwb/test/]
+change_scope:
+  modify:
+    - tools/fwb/src/confirm.ts
+    - tools/fwb/test/fwb.test.ts
+    - tools/fwb/test/helpers.ts
+    - docs/design/DS-02-build-harness-fwb.md
+    - docs/design/en/DS-02-build-harness-fwb.md
+  create:
+    - { path: tools/fwb/src/prbody.ts, role: PR 본문 생성(순수 함수), interface: "prBody(input): string" }
+  allowed_dirs: []
+non_goals:
+  - 에이전트가 쓰는 요약 파일(summary.md 등). 리더 결정으로 두지 않는다
+  - 모델로 본문을 쓰거나 다듬기
+  - 이미 열린 PR의 본문 갱신, PR 제목 변경
+  - confirm merge의 확인·병합 규칙 변경

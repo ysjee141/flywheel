@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M8XCHCRPVVJX44DTCSSQCD5N",
+  "head_sha": "eda0b3a9fb975a87bda566d67804d578ae22f86b",
+  "reviewer": {
+    "vendor": "openai",
+    "model": "GPT-6",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "Round 2 findings",
+      "result": "pass",
+      "evidence": "round2-fix.diff는 GH- 참조와 www 자동 링크를 무력화하고, 제어 문자를 이스케이프해 탭 포함 경로도 원문과 구분되게 표시합니다. 수용 기준·하지 않은 것·검증 명령 목록도 축소 대상으로 추가되어 앞서 제기된 긴 목록으로 필수 절이 잘리는 문제를 고쳤습니다. 리뷰 회차는 review 진입 기록을 세고, 실제 chain 진입 확인과 R0 happy path 단언도 추가했습니다. node_modules 없는 verify에서 종단 시험 14개가 skip되는 점은 사용자가 리더가 수용한 잔여 위험으로 지정했으므로 finding으로 다시 올리지 않았습니다."
+    },
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "prBody는 목표, 확인 방법이 포함된 수용 기준, 비목표(빈 목록은 ‘없음’), 변경 파일 상태·줄 수(work/ 제외, 이진 표시 포함), 재검증 명령별 결과, 리뷰 판정과 심각도별 지적 수·회차, 작업 ID·위험·해시·시작/머리 커밋·단계 이력을 구성합니다. confirm.ts는 chain 시작 커밋과 HEAD를 사용하고, --numstat -z 경로를 탭 기준 세 필드로 나눈 뒤 나머지를 경로에 다시 합칩니다. 파일 경로 300자 초과 시 생략 표식이 붙지만, 전체 경로가 본문에 남지 않는 한계는 finding입니다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "자유 글의 HTML 구분자는 엔티티화되고 Markdown 링크·이미지 및 표 구문은 이스케이프됩니다. @멘션, #참조, GH-숫자 참조와 URL 자동 링크를 끊고 줄바꿈을 한 줄로 정리합니다. 본문은 gh --body-file - stdin으로 전달되며 최대 60,000자입니다. task.yaml 본문 텍스트로 gh 인자 배열의 옵션 구성을 바꾸는 경로는 확인되지 않았습니다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "사용자가 호스트 실행에서 기존 fwb 시험 18개 전부 통과했다고 제공했으며, 이번 변경은 happy path 가짜 gh가 --body-file 전달과 본문 내용을 확인하도록 보강했습니다. verify.json의 깨끗한 복제본 실행은 yaml 부재로 종단 시험 14개를 skip하므로 그 자체로 전체 시험 실행을 입증하지는 않지만, 사용자가 이를 이미 수용된 위험으로 명시했습니다. 확인한 문서 수정 자료에는 AC가 요구한 DS-02 본문 구성 반영이 포함됩니다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "low",
+      "file": "tools/fwb/src/prbody.ts",
+      "line": 41,
+      "claim": "300자를 넘는 변경 파일 경로는 생략되므로 본문에서 실제 경로를 온전히 식별할 수 없습니다. 생략 표식은 길이 차이를 알려주지만 경로 전문을 기록하지는 않습니다.",
+      "reproduction": "경로가 300자보다 긴 파일을 변경 목록에 넣고 prBody를 호출하면 code()가 경로의 앞부분만 출력하고 ‘…N자 생략’을 덧붙입니다. 해당 파일의 완전한 경로가 PR 본문에 나타나지 않습니다."
+    }
+  ]
+}

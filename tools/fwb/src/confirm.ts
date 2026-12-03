@@ -7,6 +7,7 @@ import path from "node:path";
 import { checkClean, fileHash, readVerify, record, type Ctx } from "./stages.ts";
 import { FwbError, sha256 } from "./repo.ts";
 import { loadTask } from "./task.ts";
+import { prBody, type ChangedFile, type Verdict } from "./prbody.ts";
 import { runVerify } from "./verify.ts";
 
 const FWB_REPO = path.resolve(import.meta.dirname, "../../..");
@@ -57,7 +58,7 @@ export function confirmDesign(c: Ctx) {
   record(c, { actor: "leader", stage: "design", action: "confirm-design", files: { "confirm-design.json": fileHash(c.dir, "confirm-design.json") }, content_hash: null });
 }
 
-const gh = (args: string[], cwd: string) => execFileSync("gh", args, { cwd, encoding: "utf8" }).trim();
+const gh = (args: string[], cwd: string, input?: string) => execFileSync("gh", args, { cwd, encoding: "utf8", input }).trim();
 
 /** Re-verifies, takes the typed hash prefix, records, pushes and opens the PR. */
 export function confirmMerge(c: Ctx) {
@@ -71,11 +72,11 @@ export function confirmMerge(c: Ctx) {
   console.log("re-verifying (verify.json is not trusted)...");
   const re = runVerify(c.repo, task, head);
   if (!re.ok) throw new FwbError("FWB-REVERIFY", "re-verification failed. verify.json does not match reality; do not merge");
-  const files = c.repo.changes(c.chain[0].commit, head).filter((f) => !f.path.startsWith("work/"));
-  const review = existsSync(path.join(c.dir, "review.json"))
-    ? JSON.parse(readFileSync(path.join(c.dir, "review.json"), "utf8")).map((v: { reviewer: { vendor: string }; verdict: string; findings: unknown[] }) =>
-      `${v.reviewer.vendor}: ${v.verdict}, ${v.findings?.length ?? 0} findings`).join("; ")
-    : "none (R0)";
+  const base = c.chain[0].commit;
+  const files = c.repo.changes(base, head).filter((f) => !f.path.startsWith("work/"));
+  const verdicts: Verdict[] | null = existsSync(path.join(c.dir, "review.json"))
+    ? JSON.parse(readFileSync(path.join(c.dir, "review.json"), "utf8")) : null;
+  const review = verdicts ? verdicts.map((v) => `${v.reviewer?.vendor}: ${v.verdict}, ${v.findings?.length ?? 0} findings`).join("; ") : "none (R0)";
   console.log(`\n${task.title}\nrisk ${task.risk}, ${files.length} files changed, content ${content.slice(0, 12)}\nreview: ${review}\n`);
   const typed = ask("Type the first 12 characters of the content hash to merge: ");
   if (typed !== content.slice(0, 12)) throw new FwbError("FWB-CONFIRM-INPUT", "hash prefix does not match; nothing was merged");
@@ -83,8 +84,9 @@ export function confirmMerge(c: Ctx) {
   const branch = c.repo.git(["symbolic-ref", "--short", "HEAD"]).trim();
   if (branch === "main") throw new FwbError("FWB-STAGE", "run confirm merge on the task branch, not main", 4);
   c.repo.git(["push", "--quiet", "-u", "origin", `HEAD:refs/heads/${branch}`]);
-  const prUrl = gh(["pr", "create", "--base", "main", "--head", branch, "--title", task.title,
-    "--body", `fwb task ${c.id} (${task.risk})\n\ncontent ${content}`], c.repo.root);
+  // body on stdin: a Korean body can pass Linux's 128 KiB per-argument limit
+  const prUrl = gh(["pr", "create", "--base", "main", "--head", branch, "--title", task.title, "--body-file", "-"], c.repo.root,
+    prBody({ id: c.id, task, content, base, head, files: withLines(c, base, head, files), verify: re, verdicts, chain: c.chain }));
   const rec = { content_hash: content, reverify_sha256: sha256(JSON.stringify(re)), typed_prefix: typed,
     confirmed_by: os.userInfo().username, at: Date.now(), fwb_blob: fwbBlob, commit: head, pr: prUrl };
   writeFileSync(path.join(c.dir, "confirm-merge.json"), JSON.stringify(rec, null, 2) + "\n");
@@ -93,6 +95,16 @@ export function confirmMerge(c: Ctx) {
   c.repo.git(["commit", "--quiet", "-m", `fwb: confirm merge ${c.id}`, "--", `work/${c.id}`]);
   c.repo.git(["push", "--quiet", "origin", `HEAD:refs/heads/${branch}`]);
   console.log(`PR: ${prUrl}\nWhen CI passes: fwb confirm merge --finalize ${c.id}`);
+}
+
+/** Adds numstat line counts to changes(); binary files show "-". */
+function withLines(c: Ctx, base: string, head: string, files: { path: string; status: string }[]): ChangedFile[] {
+  const n = new Map<string, [string, string]>();
+  for (const rec of c.repo.git(["diff", "--numstat", "-z", "--no-renames", "--no-ext-diff", "--no-textconv", base, head]).split("\0")) {
+    const [added, deleted, ...p] = rec.split("\t"); // a path may itself contain tabs
+    if (p.length) n.set(p.join("\t"), [added, deleted]);
+  }
+  return files.map((f) => ({ path: f.path, status: f.status, added: n.get(f.path)?.[0] ?? "?", deleted: n.get(f.path)?.[1] ?? "?" }));
 }
 
 /** Checks PR head and CI, squash-merges, then compares main's content with the confirmed content. */
