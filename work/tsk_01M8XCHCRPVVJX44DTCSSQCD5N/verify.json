@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "task_id": "tsk_01M8XCHCRPVVJX44DTCSSQCD5N",
-  "content_hash": "21f1331bf4f1083dacb79d43246067367b9f7e3e4099f708a45577080cd9dcae",
-  "commit": "7ad1d2eb1743a50de5e3965e583287d6685aa542",
+  "content_hash": "8bdf6e5988af0a69146495d50dc1dc123a2a26b9fae40a85a1cdbd37f632128b",
+  "commit": "564f2af7b219e66b16d6088554020e002788247c",
   "backend": "bwrap",
   "commands": [
     {
@@ -19,11 +19,11 @@
         "--test",
         "tools/fwb/test/"
       ],
-      "exit": 1,
+      "exit": 0,
       "seconds": 0,
-      "stdout_sha256": "cfe2c02b12591f982ec54327b936c7358285fa71047460d74cdb975edcfc7a05"
+      "stdout_sha256": "d6f24cf9f580f8072a78a4cef24d476d7b3ac9cfaf7e2b7f93131042eaab1adb"
     }
   ],
-  "ok": false,
-  "at": 1796283019452
+  "ok": true,
+  "at": 1796283097884
 }
