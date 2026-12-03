@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M8XAN4GJVZ73EW71BVRR0NPQ",
+  "content_hash": "c6b5d4087491da7733092ec5e18218b822b9b85e905e582bec763bb661a545ae",
+  "commit": "818e07509579e216d0c87696362dce3752c9b041",
+  "backend": "bwrap",
+  "commands": [
+    {
+      "cmd": [
+        "fwb-selfcheck"
+      ],
+      "exit": 0,
+      "seconds": 0,
+      "stdout_sha256": "53454f3f3118fcbcc620f9faa12471de77cb57deb9a89c12a248addeea3323ab"
+    },
+    {
+      "cmd": [
+        "node",
+        "tools/verify/external/check-eval.mjs",
+        "docs/evaluations/W0-3-external-tools.md"
+      ],
+      "exit": 0,
+      "seconds": 0,
+      "stdout_sha256": "7a74c9c5fb88405ee770d267a04d9676c9ef15b72228a6aada567e3c18593ba4"
+    },
+    {
+      "cmd": [
+        "bash",
+        "-n",
+        "tools/verify/external/agentshield-scan.sh"
+      ],
+      "exit": 0,
+      "seconds": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "ok": true,
+  "at": 1796281249818
+}
