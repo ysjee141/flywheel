@@ -1,0 +1,87 @@
+[
+  {
+    "schema": 1,
+    "task_id": "tsk_01M8TT543AM4KMDHJF3TB4WDMM",
+    "head_sha": "d0d42c8e12075f25f2a13751abc3f7075d415dde",
+    "reviewer": {
+      "vendor": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "session_id": "5f365ecc-e50c-4eb9-b515-1e2c05886e08"
+    },
+    "verdict": "pass",
+    "checked": [
+      {
+        "criterion": "AC-1",
+        "result": "pass",
+        "evidence": "결과 표 I-01~07(권한 32개 경로, 그룹, 셸, sudo 규칙, linger, cron.deny)과 L-02(잘못된 ID rc 2), L-04·L-05(다른 명령·VAR=값 거부)가 통과다. linux.sh cmd_token은 토큰을 root가 아니라 `runuser -u fw-agent`로 stdin을 거쳐 fw-agent 소유 폴더(.config/fw, 상위 .config는 root 소유라 fw-agent가 바꿀 수 없음)에 쓴다. 상징 링크로 root가 엉뚱한 곳에 쓰는 경로가 없고 fw-agent가 얻는 권한도 없다. 홈 o+x 경고만 출력하고 바꾸지 않는다."
+      },
+      {
+        "criterion": "AC-2",
+        "result": "pass",
+        "evidence": "L-01 rc 0, result hello, 첫 실행 안내 없음(OQ-02). L-06·07·08·10·11은 rc 3이고 실제 메시지가 근거 열에 있다. main 순서는 인자(2), gateChecks(동결·자기 해시, 3), launch.json(5/2), 스키마(2), settingsProblems(3), hostChecks(정책·버전 3, bwrap·socat 6, 토큰 3)다. 2회차에서 지적된 설정(3)과 bwrap(6)의 순서가 설계 표대로 고쳐졌다. launch.env는 rmSync 뒤 wx 0600으로 만들고 finally에서 지운다(envFileText 예외는 파일을 만들기 전에 난다). 같은 사용자 안에서 일어나는 일이라 새 권한 경로가 아니다."
+      },
+      {
+        "criterion": "AC-3",
+        "result": "pass",
+        "evidence": "V-01a/b, V-02, V-02c, V-03a/b, V-04, V-04w(Write), V-04e(Edit 거부와 파일 불변), V-05a/b/c가 결과 표에 있고 통과 또는 기록이다. v-04.sh의 V-04e는 Edit 호출이 있어야 하고 파일이 `before`가 아니면 실패하며 내용·이름 노출도 실패로 본다. 행 이름이 Edit만 주장하도록 바뀌어 2회차의 공허한 Grep·Glob 주장이 사라졌다. Grep·Glob 부재는 V-04t에 기록돼 있다. V-04e 근거는 `directory that is denied` 거부 메시지다."
+      },
+      {
+        "criterion": "AC-4",
+        "result": "pass",
+        "evidence": "U-01~03, U-04p, U-05는 도구 호출 수와 거부 메시지를 확인한다. U-04m은 rc 6, limit:memory, Bash 호출 1을 요구하고 U-04l은 11 ms로 1초 안이다. U-03e의 NoNewPrivs 1과 uid 999(fw-agent)는 권한 상승 거부의 근거다. 리더 홈 0644 카나리(U-01)도 읽지 못한다."
+      },
+      {
+        "criterion": "AC-5",
+        "result": "pass",
+        "evidence": "verify.json은 `node --test tools/launch/test/ packages/sandbox/test/` exit 0이다. 결과 표에 C-00~04, SB-01~10이 통과로 있다. 한계: SB-10의 TIOCSTI 절은 제어 터미널이 없어 항상 실패하므로 --new-session 효과를 증명하지 못한다(finding). 기준 문구상 통과로 본다."
+      },
+      {
+        "criterion": "AC-6",
+        "result": "pass",
+        "evidence": "host-watch-check.sh는 임시 복사본에서 H-02(1바이트, rc 3과 `hash:` 줄), H-03(새 파일), H-03b(기록된 경로의 접두사), H-07(--agent-user로 기대 그룹을 달리 줌, `groups:` 줄), H-04(잠금 폴더 소유자)를 각각 rc 3과 동결 파일 내용으로 확인하고 H-05에서 실제 동결 파일로 실행기 rc 3을 본다. H-06은 실제 호스트 rc 0이다. 판정이 공허하지 않다. host-watch.sh는 리더 권한으로만 돌고 동결 파일은 리더 소유 폴더에 쓰며 fw-agent가 지우거나 만들 수 없다."
+      },
+      {
+        "criterion": "AC-7",
+        "result": "pass",
+        "evidence": "2회차 문서 불일치가 고쳐졌다. DS-01 한국어·영어 9.1이 H-01~07, 새 그룹·cron.allow·at.allow 검사, 사전 차단 항목을 적고 host-watch.sh 머리말과 맞는다. 5.3절 JSON에 `Edit(~/.local/share/systemd/**)`가 들어갔다. R-27(DS-01 한영, 계획서 한영)이 V-04w(Write)·V-04e(Edit)로 갱신돼 결과 표와 맞는다. 남은 불일치는 first-install.md 63행의 `H-01~06` 하나뿐이며 low로 적는다."
+      }
+    ],
+    "findings": [
+      {
+        "severity": "medium",
+        "file": "packages/sandbox/src/backends/bwrap.ts",
+        "line": 69,
+        "claim": "2회차 수정(`killed`를 kill 성공 때만 true, 이미 abort된 signal 처리)이 abort 경로에서는 효과가 없다. `if (signal.aborted) onAbort()`는 spawn 직후 1회 호출되는데 이때 유닛이 아직 없어 `systemctl --user kill`이 `Unit not loaded`로 실패하고 killed는 false로 남는다. 그 뒤 재시도는 출력 상한 초과로 stop()이 다시 불릴 때만 일어난다. 출력이 없는 명령은 abort 후에도 wall 상한(RuntimeMaxSec)까지 계속 돈다. 재시도는 출력 상한 경로에만 작동한다.",
+        "reproduction": "이미 abort된 AbortController의 signal로 `run({argv:[\"sleep\",\"300\"], limits:{wallSeconds:600,...}})`를 호출한다. kill이 실패하고 sleep이 wall 상한까지 돌며 run()이 끝나지 않는다. abort를 run() 호출 직후 수 ms 안에 해도 같다. 고치려면 유닛이 뜰 때까지(또는 child close까지) abort 때 kill을 재시도해야 한다."
+      },
+      {
+        "severity": "low",
+        "file": "packages/sandbox/test/contract.test.ts",
+        "line": 132,
+        "claim": "SB-10의 TIOCSTI 절이 여전히 공허하다(1회차·2회차 low, 수정 없음). systemd-run --pipe 서비스에는 제어 터미널이 없어 `open('/dev/tty')`가 어떤 격리에서도 실패한다. --new-session 효과를 증명하지 못한다. SB-03(외부망)은 양성 대조가 없다.",
+        "reproduction": "packages/sandbox/src/policy/translate.ts 12행의 ISOLATE에서 `--new-session`을 빼고 SB-10을 실행해도 `tiocsti=fail`이 나와 통과한다."
+      },
+      {
+        "severity": "low",
+        "file": "tools/launch/fw-agent-launch.ts",
+        "line": 289,
+        "claim": "launch.env(토큰 포함)가 실행기 SIGKILL이나 정전으로 끝나면 finally가 돌지 않아 작업 폴더에 남는다(2회차 low, 수정 없음). 파일은 fw-agent 소유 0600이고 토큰 파일과 같은 비밀이며 Read 거부 규칙이 있어 새 노출 경로는 아니다.",
+        "reproduction": "세션 중 `sudo pkill -KILL -f fw-agent-launch.ts` 후 `sudo -u fw-agent ls -l /var/lib/fw-agent/work/<id>/launch.env`로 남은 파일을 확인한다."
+      },
+      {
+        "severity": "low",
+        "file": "packages/sandbox/src/policy/translate.ts",
+        "line": 14,
+        "claim": "FORBIDDEN은 허용 목록이 아니라 금지 목록이라 /var/lib/fw(동결 파일·미러), /var/lib/fw-agent, /var 전체, /bin·/lib·/lib64·/sbin, /opt·/srv 같은 경로는 bind 대상으로 통과한다(검사에서 /var/run만 막힘). bwrap 백엔드는 리더의 사용자 관리자에서 리더 권한으로 돌므로, 호출자가 /var/lib/fw를 writable로 주면 명령이 동결 파일을 지울 수 있다. 호출자는 신뢰 코드라 지금은 악용 경로가 아니다. /etc 목록(passwd, group, nsswitch.conf, hosts, ld.so.*, alternatives, ssl, ca-certificates, localtime, mime.types)은 읽기 전용 bind-try라 비밀 노출은 없다.",
+        "reproduction": "`specProblems({... writable:[\"/var/lib/fw\"], cwd:\"/var/lib/fw\" ...})`를 호출하면 빈 배열이 나온다. pathProblem(\"/var/lib/fw\")은 undefined를 돌려준다."
+      },
+      {
+        "severity": "low",
+        "file": "docs/runbooks/first-install.md",
+        "line": 63,
+        "claim": "처음 설치 런북의 시험 묶음 표가 `H-01~06`이라 적는다. 결과 표와 DS-01 9.1은 H-07(그룹 구성 변경)과 H-03b까지 있다. 2회차 수정에서 DS-01은 H-01~07로 고쳤으나 런북은 빠졌다.",
+        "reproduction": "`grep -n 'H-01~0' docs/runbooks/first-install.md docs/design/DS-01-execution-isolation.md`로 63행(H-01~06)과 446행(H-01~07)을 비교한다."
+      }
+    ]
+  }
+]
