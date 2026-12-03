@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M8XCHCRPVVJX44DTCSSQCD5N",
+  "head_sha": "edecd4643613995bc882049f9000dbabcec5707e",
+  "reviewer": {
+    "vendor": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "session_id": "unknown"
+  },
+  "verdict": "fail",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "prbody.ts:45-79가 목표, 수용 기준(ID·확인 방법), 하지 않은 것(빈 목록이면 '없음'), 변경 파일(상태·줄 수, 이진은 '이진'), 명령별 결과, 리뷰(회사·모델·판정·심각도별 수, 회차, 판정 없으면 '없음(위험등급)'), 기록(작업 ID·위험·해시·시작/머리 커밋·details 안의 단계 이력)을 만든다. fwb.test.ts:252-265가 이를 단언한다. confirm.ts:101-108의 numstat -z 파싱은 탭 경로를 고쳤다. 코드를 읽어서만 확인했고 시험은 실행하지 못했다(실행 도구 없음). 약점: 시험 chain이 손으로 만든 값이고 happy path는 회차를 단언하지 않는다. R0 경우도 R2 입력으로 시험한다(finding 참고)."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "1회차의 단독 CR·U+2028·U+0085 줄 주입, 마크다운 링크·이미지, #참조, 코드 스팬 엔티티, 잘림 시 열린 <details>는 safe()/code()/BREAKS와 fwb.test.ts:281-293으로 고쳐진 것을 코드로 확인했다. @이름은 U+2060으로, HTML은 엔티티로 막히고 상한은 MAX_BODY 60,000자다. 다만 'GH-12' 형식의 닫기 키워드 참조는 막히지 않는다(finding). 이는 AC 문구(알림·숨김·상한) 밖의 보강 사항으로 보아 pass로 둔다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "not_checked",
+      "evidence": "실행 도구가 없어 'node --test tools/fwb/test/'를 돌리지 못했다. 호스트 17개 통과는 작성자 주장이다. verify.json은 exit 0, 0초를 기록한다. 이는 깨끗한 복제본에서 종단 시험 14개가 건너뛰어진 상태와 맞다. 따라서 verify와 재검증은 이 기준의 '기존 시험 전체 통과'와 happy path 본문 확인(fwb.test.ts:186-201)을 확인하지 못한다. DS-02 한·영 6.1절 5단계에는 본문 구성 문장이 들어 있다(영문 209행 확인)."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "high",
+      "file": "tools/fwb/test/fwb.test.ts",
+      "line": 16,
+      "claim": "1회차 high는 절반만 고쳐졌다. 건너뛰는 조건은 node_modules/yaml 부재로 좁혀졌지만, verify와 재검증은 여전히 항상 그 조건에 걸려 종단 시험 14개(BH-01~17, 위조 verify.json, 확인·병합 규칙, happy path)를 한 번도 돌리지 않고 exit 0을 낸다. 하네스 규칙을 깨는 R2 변경이 verify와 재검증을 통과할 수 있어 관문이 약해진다. 1회차가 권한 안은 '종단 시험이 실제로 돌았는지 확인하는 검사'나 '의존성 없는 형태'였는데 둘 다 없고 주석(shortcut)과 후속 작업(W0-8)만 있다. 리더에게 보고되는 잔여 위험이라는 점은 인정한다. 그래도 이 변경이 도입한 약화이며, 시험 건너뜀 개수를 실패로 바꾸는 장치가 없다.",
+      "reproduction": "깨끗한 복제본(tools/fwb/node_modules 없음)에서 confirm.ts:74의 재검증 실패 거부(FWB-REVERIFY) 줄을 지우거나 checkSource를 항상 통과시키도록 바꾼다. 'node --test tools/fwb/test/'를 돌리면 BH-07과 BH-06 시험이 건너뛰어져 exit 0이 나오고 fwb verify는 ok다. verify.json의 두 번째 명령이 seconds 0, exit 0인 것이 같은 상태다. 수정안: 건너뛴 시험이 있으면 verify 환경에서는 실패로 처리하거나, verify 상자에 잠긴 node_modules를 먼저 주거나, 종단 시험 개수 하한을 확인하는 검사를 둔다."
+    },
+    {
+      "severity": "medium",
+      "file": "tools/fwb/src/prbody.ts",
+      "line": 30,
+      "claim": "safe()는 '#숫자'와 'owner/repo#숫자'만 막고 'GH-12' 형식을 막지 않는다. GitHub는 'closes GH-12'도 닫기 키워드 참조로 처리한다고 알고 있다(GitHub 문서에 근거, 직접 실행해 확인하지는 못했다). 에이전트가 goal이나 수용 기준 글에 'fixes GH-12'를 쓰면, 병합 때 리더가 모르는 저장소 이슈가 닫히고 교차 참조 알림이 생길 수 있다. 같은 이유로 'www.example.com' 같은 스킴 없는 자동 링크도 남는다(보이는 글이 주소와 같아 숨김은 아니다). 확인·병합 규칙 우회는 아니다.",
+      "reproduction": "task.goal = \"fixes GH-12\"로 prBody를 호출한다. 본문에 'fixes GH-12'가 그대로 나온다. PR이 병합되면 같은 저장소 12번 이슈가 닫힌다. 수정안: /\\b(GH)-(?=\\d)/i 뒤에 U+2060을 넣거나, 자유 글에서 '-' 앞뒤 영숫자 조합을 깨뜨린다."
+    },
+    {
+      "severity": "low",
+      "file": "tools/fwb/src/prbody.ts",
+      "line": 36,
+      "claim": "code()는 BREAKS로 모든 공백(탭, 연속 공백, 줄바꿈)을 한 칸으로 줄이고 300자에서 '…'로 자른다. 코드 스팬이 '정확히 보인다'는 주석과 달리 표시된 경로가 실제 경로가 아닐 수 있다. 에이전트가 만든 'a\\tb.ts'나 'a\\nb.ts'가 실제로 있는 'a b.ts'와 같게 보인다. 앞뒤 공백이 있는 경로는 CommonMark가 공백을 한 칸씩 벗겨서 달라진다(pad는 백틱이 있을 때만 붙는다). 긴 경로는 잘린 경로가 완전한 경로처럼 보인다.",
+      "reproduction": "files에 path 'src/a\\tb.ts'와 'src/a b.ts'를 넣고 prBody를 호출한다. 두 줄이 모두 `src/a b.ts`로 나온다. path ' x.ts '(앞뒤 공백)는 렌더링에서 'x.ts'로 보인다."
+    },
+    {
+      "severity": "low",
+      "file": "tools/fwb/src/prbody.ts",
+      "line": 83,
+      "claim": "줄이는 대상은 변경 파일과 단계 이력뿐이다. 수용 기준, 하지 않은 것, 검증 명령은 개수 제한이 없어, 이들만으로 60,000자를 넘으면 마지막 수단인 끝 자르기가 검증·리뷰·기록 절을 통째로 지운다. 1회차 codex medium(긴 입력이 필수 절을 지움)의 원인이 goal에서 목록으로 옮겨졌을 뿐이다. '잘림' 문구는 붙지만 리더는 리뷰 판정과 해시를 PR에서 볼 수 없다.",
+      "reproduction": "non_goals에 300자짜리 항목 300개(약 90,000자)를 넣고 prBody를 호출한다. 길이는 60,000 이하이지만 '## 리뷰'와 '## 기록' 절이 없다. 수정안: 각 목록의 개수와 총량을 제한하거나, 앞부분과 뒷부분을 보존하는 절 단위 자르기를 쓴다."
+    },
+    {
+      "severity": "low",
+      "file": "tools/fwb/test/fwb.test.ts",
+      "line": 264,
+      "claim": "시험이 일부 공허하다. 리뷰 횟수는 손으로 만든 chain(236-247행, advance의 stage가 'review')으로만 확인하고, 실제 fwb chain에서 advance 항목의 stage가 출발 단계인지 도착 단계인지는 happy path에서 확인하지 않는다. prbody.ts:47의 계산이 실제 기록과 맞는다는 증거가 없다. 'R0는 없음' 시험도 R2 입력에 verdicts: null을 넣어 '없음(R2)'를 확인할 뿐 R0 입력이 아니다. happy path(196행)는 목표와 검증 절, 해시만 본다.",
+      "reproduction": "stages.ts에서 advance 기록의 stage를 도착 단계로 바꿔 보고 happy path를 돌린다. 시험이 그대로 통과하고, 실제 PR 본문은 '리뷰 0회째 판정'이 될 수 있다. happy path에 /리뷰 1회째 판정/ 단언을 더해 확인한다."
+    }
+  ]
+}
