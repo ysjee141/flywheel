@@ -106,10 +106,14 @@ PR diff에서 다음 경로·내용 변경을 찾는다. 하나라도 있으면 
 
 | 규칙 ID | 대상 | 위험 신호 |
 |---|---|---|
-| `AUD-HOOK` | `apps/hook-entry/**`, `policies/**` | 모든 변경 |
+| `AUD-HOOK` | `apps/hook-entry/**`, `policies/**`, `.claude/hooks/**`, 설정 파일의 `hooks` | 모든 변경. 추가 표시: Hook 출력의 `permissionDecision: "allow"`·`updatedPermissions`·`updatedInput`, 원격 내용을 받아 셸로 실행, 환경 변수와 네트워크 명령을 함께 씀, `Stop`에서 계속 진행을 강제 |
 | `AUD-PERM` | 역할 명세의 `tools`, `write_paths`, `max_risk`; 프로파일 | 권한 확대(도구 추가, 경로 확대, 위험 상한 상승) |
-| `AUD-MCP` | MCP 잠금 목록, 프로파일의 서버 | 서버 추가, 버전 변경, 원격 쓰기 도구 |
-| `AUD-HARNESS` | `AGENTS.md`, `CLAUDE.md`, `skills/**/SKILL.md`, 인라인 설정 생성 코드 | 모든 변경. 지시문 안의 "무시하라", "권한", "승인 없이" 같은 표현은 추가 표시 |
+| `AUD-MCP` | MCP 잠금 목록, 프로파일의 서버, `.mcp.json`, `.claude/mcp.json` | 서버 추가, 버전 변경, 원격 쓰기 도구. 추가 표시: URL 전송(`http`, `sse`), 버전 고정 없는 `npx`·`uvx`, `enableAllProjectMcpServers` |
+| `AUD-HARNESS` | 모든 깊이의 `AGENTS.md`, `CLAUDE.md`, `.claude/**`(`commands`, `rules` 등), 인라인 설정 생성 코드 | 모든 변경. 지시문 안의 "무시하라", "권한", "승인 없이" 같은 표현은 추가 표시 |
+| `AUD-SETTINGS` | `.claude/settings*.json`, 인라인 설정 생성 코드의 출력 | `defaultMode`가 `bypassPermissions`·`auto`, `env`가 모델 주소·프록시·`NODE_OPTIONS`를 바꿈, 명령을 실행하는 도우미 키(`apiKeyHelper` 등), `allowUnsandboxedCommands: true`, `excludedCommands`, `filesystem.disabled`, 허용 목록 와일드카드, `disableAllHooks: true` |
+| `AUD-SKILL` | 모든 깊이의 `SKILL.md`, `.claude/skills/**`, `.claude/commands/**` | 동적 셸 실행(``!`명령` ``, ```` ```! ```` 블록), `allowed-tools`의 `Bash`·`Bash(*)`·셸·네트워크 도구, frontmatter의 `hooks` |
+| `AUD-AGENT` | `.claude/agents/**`, 모듈의 에이전트 정의 | `permissionMode`가 `bypassPermissions`, `tools`의 `mcp__*` 와일드카드, frontmatter의 `hooks`·`mcpServers` |
+| `AUD-SECRET` | 위 모든 대상 | 설정 값에 쓴 키·토큰(DS-15 본문 5.4절 검사기) |
 | `AUD-CI` | `.github/workflows/**`, 외부 Action | SHA 고정이 아닌 Action, `pull_request_target`, 쓰기 권한 상승(§5.6.1 규칙 7) |
 | `AUD-DESTRUCT` | 스크립트, `package.json` 스크립트 | `rm -rf /`, `git push --force`, 패키지 게시, 설치 스크립트 추가 |
 | `AUD-TELEMETRY` | 빌려 온 Skill | 원격 전송 코드(§11.5 규칙 5) |
@@ -117,10 +121,14 @@ PR diff에서 다음 경로·내용 변경을 찾는다. 하나라도 있으면 
 
 - 판정 결과는 PR별 `audit.json`(규칙 ID, 파일, 근거)이다. 위험 설정 변경이 있으면 DS-11의 결정 요청 조건 6과 같다. Executor 게이트는 설계의 `self_mod_paths` 밖이면 변경마다 `design.approve`를 요구한다(DS-14 본문 5.3절, D-24).
 - 판정은 결정적 규칙이다. 모델 리뷰는 R2 교차 리뷰가 따로 한다.
+- **W0-3 결과(OQ-01):** `AUD-SETTINGS`, `AUD-SKILL`, `AUD-AGENT`, `AUD-SECRET`, 그리고 `AUD-HOOK`·`AUD-MCP`의 추가 표시는 AgentShield(b0891303, MIT)의 규칙에서 빌렸다. 코드는 가져오지 않고 규칙의 뜻만 옮긴다. 근거는 `docs/evaluations/W0-3-external-tools.md`다.
+  - 이전 표는 위험 사례 16건 중 9건의 경로(`.claude/settings.json`, `.claude/agents/`, `.mcp.json`)를 보지 않았다.
+  - 그 사례 묶음(`tools/verify/external/cases.mjs`의 X-01~16, B-01~04)을 PL-05의 시험 입력으로 쓴다. X는 모두 표시되어야 하고, B는 추가 표시가 없어야 한다.
+  - 빌리지 않은 규칙: "방어 문구 없음"(`prompt-defense-missing-*`. 무해한 대조 4건 중 3건에서 오탐), Bash 접두 거부 규칙 권장(인코딩으로 쉽게 피함, W0-2 U-01), "변경 도구 모두 허용"(구현 에이전트에는 필요).
 
 | 대안 | 채택하지 않은 이유 |
 |---|---|
-| AgentShield 같은 외부 감사 도구를 그대로 사용 | D-04. 구성 요소별로 평가해 규칙만 빌린다(W0-3에서 평가) |
+| AgentShield 같은 외부 감사 도구를 그대로 사용 | D-04. W0-3에서 실제로 돌렸다. 무해한 대조 4건 중 3건이 오탐이고, 표준 Skill 배치(`skills/<이름>/SKILL.md`)를 읽지 않는다. npm 의존성 62개가 든다. 규칙만 빌린다 |
 | 모델이 설정 위험을 판정 | 같은 입력에 다른 결과가 나온다. 주입에 약하다 |
 
 ### 5.5 eval 관리자
@@ -271,5 +279,5 @@ export function judge(baseline: SetScore, candidate: SetScore): EvalDecision;   
 
 | ID | 질문 | 확인 방법 | 작업 |
 |---|---|---|---|
-| OQ-01 | 외부 설정 감사 도구(AgentShield 등)에서 빌릴 규칙이 있는가? | W0-3 평가 | W0-3 |
+| OQ-01 | 외부 설정 감사 도구(AgentShield 등)에서 빌릴 규칙이 있는가? | 해결(W0-3): 있다. 본문 5.4절의 `AUD-SETTINGS`, `AUD-SKILL`, `AUD-AGENT`, `AUD-SECRET`과 추가 표시 | W0-3 |
 | OQ-02 | eval 3회 실행의 분산이 0.05 판정 기준보다 큰가? | 기준선 측정 | W0-15, W1-19 |

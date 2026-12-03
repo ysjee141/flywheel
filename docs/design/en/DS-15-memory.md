@@ -102,13 +102,18 @@ export function score(evidence: Evidence[], now: number): number; // (S + 0.5) /
 
 | Target | Method |
 |---|---|
-| Known key formats | Provider prefix patterns (e.g. `ghp_`, `github_pat_`, `sk-ant-`, `AKIA`, `xox[bp]-`), PEM headers |
+| Known key formats | Provider prefix patterns (e.g. `gh[pousr]_`, `github_pat_`, `sk-ant-`, `sk-proj-`, `sk-svcacct-`, `sk-admin-`, `sk-or-`, `AKIA` and `ASIA`, `xox[bp]-`), JWTs (`eyJ….….`), PEM private key blocks (to the end when there is no `END`) |
+| Labeled values | The value after `api_key`, `token`, `secret`, `password`, `authorization`, or `credential` (including `Bearer` and `Basic`). The whole value counts as one |
+| Connection string passwords | The password in `scheme://user:password@host` |
+| Cut ends | When a body cut at the length limit ends in a piece that starts with `sk-` or `eyJ`, it counts as a hit |
 | High-entropy strings | 20+ characters, Shannon entropy 4.0+, mixed alphanumerics and symbols |
 | Phone numbers, emails | Korean and international formats |
 | Resident registration number format | `\d{6}-[1-4]\d{6}` + check digit |
 
 - On a hit, the original is not stored. Only the kind, location, and HMAC are kept, and the record is `quarantined` (§10.11 rule 2).
 - The scanner is not complete. The first defense is never putting secrets in the sandbox (§10.11 rule 7).
+- PEM blocks are checked first. If the labeled value rule eats `-----BEGIN` first, the block is missed.
+- The key format, labeled value, connection string, and cut end rules borrow the meaning of the regexes in ECC (4adeee67, MIT) `skills/continuous-learning-v2/hooks/observe.sh` (W0-3). No code is copied.
 - Raw customer inquiries are never stored in Memory (§10.11 rule 6). The CS module is Phase 3, so Phase 1 has no such path.
 
 ### 5.5 Search
