@@ -3,6 +3,17 @@
 # Run from a shell opened after the install, so this shell has the fw-sock group.
 source "$(dirname "$0")/lib.sh"
 L=$(id -un)
+# I-08 needs no install: check_allow_files refuses an allow file that lists fw-agent, before anything is made
+W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
+printf 'root\nfw-agent\n' > "$W/cron.allow"
+set +e
+( source "$ROOT/tools/install/linux.sh"; check_allow_files "$W" ) 2> "$W/err"; a1=$?
+echo root > "$W/cron.allow"; ( source "$ROOT/tools/install/linux.sh"; check_allow_files "$W" ) 2>/dev/null; a2=$?
+set -e
+order=$(sed -n '/^cmd_install()/,/^}/p' "$ROOT/tools/install/linux.sh" | grep -oE '^\s*(check_allow_files|users_and_groups)\b' | xargs)
+if [ $a1 = 1 ] && grep -q 'lists fw-agent' "$W/err" && [ $a2 = 0 ] && [ "$order" = "check_allow_files users_and_groups" ]; then
+  row I-08 "cron.allow에 fw-agent: 만들기 전에 거부" "통과" "rc $a1, $(short 80 < "$W/err")"
+else row I-08 "cron.allow에 fw-agent: 만들기 전에 거부" "실패" "rc $a1/$a2, 순서: $order"; fi
 if ! id -nG | tr ' ' '\n' | grep -qx fw-sock; then
   row I-00 "이 셸의 fw-sock 그룹" "판정 불가: 설치 뒤 새 셸에서 실행" "$(id -nG)"; exit 0
 fi

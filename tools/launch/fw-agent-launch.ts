@@ -2,7 +2,7 @@
 // for one task. Single file, node: modules only. Checks fail closed with the DS-01 7.2 exit codes.
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, chownSync, closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, chownSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -268,6 +268,31 @@ async function run(args: string[], promptFile: string): Promise<number> {
   return out.code;
 }
 
+const SIGNALS = { SIGHUP: 1, SIGINT: 2, SIGTERM: 15 } as const;
+
+/** Removes a secret file on SIGINT, SIGTERM or SIGHUP, then exits 128+n (Node skips finally on these).
+ *  Returns the function that takes the handlers off again. */
+export function guardSecret(file: string): () => void {
+  const handlers = Object.entries(SIGNALS).map(([sig, n]) => {
+    const h = () => { rmSync(file, { force: true }); process.exit(128 + n); };
+    process.on(sig, h);
+    return () => process.off(sig, h);
+  });
+  return () => handlers.forEach((off) => off());
+}
+
+// systemd reads EnvironmentFile when it starts the unit, seconds after the launcher writes it
+export const STALE_MS = 5 * 60 * 1000;
+
+/** launch.env files (or links of that name) older than STALE_MS under workDir/<task>/, left by a killed launcher. */
+export function staleEnvFiles(workDir: string, now = Date.now()): string[] {
+  let tasks: string[];
+  try { tasks = readdirSync(workDir); } catch { return []; }
+  return tasks.map((t) => path.join(workDir, t, "launch.env")).filter((f) => {
+    try { const s = lstatSync(f); return (s.isFile() || s.isSymbolicLink()) && s.mtimeMs < now - STALE_MS; } catch { return false; }
+  });
+}
+
 export async function main(argv: string[], self: string): Promise<number> {
   const id = checkArgs(argv);
   gateChecks(self);
@@ -282,16 +307,18 @@ export async function main(argv: string[], self: string): Promise<number> {
   const mem = memoryMiB(l);
   readNoFollow(`${runDir}/${l.prompt_file}`); readNoFollow(`${runDir}/${l.agents_md_file}`);
   const taskToken = existsSync(`${runDir}/token`) ? readNoFollow(`${runDir}/token`).trim() : undefined;
+  for (const f of staleEnvFiles(`${AGENT_HOME}/work`)) rmSync(f, { force: true }); // rm does not follow a link
   const { taskDir, repoDir } = prepare(l);
   const envFile = `${taskDir}/launch.env`;
   const env = claudeEnv(l, taskDir, readFileSync(TOKEN_FILE, "utf8").trim(), taskToken);
   rmSync(envFile, { force: true }); // a new file, so the mode below applies
-  writeFileSync(envFile, envFileText(env), { mode: 0o600, flag: "wx" });
-  // the file holds the token: it lives only while the session runs
+  // the file holds the token: it lives only while the session runs, signals included
+  const unguard = guardSecret(envFile);
   try {
+    writeFileSync(envFile, envFileText(env), { mode: 0o600, flag: "wx" });
     const settings = finalSettings(l.settings, id, taskToken !== undefined);
     return await run(systemdArgs(l, mem, repoDir, envFile, settings, unsetNames(env)), `${runDir}/${l.prompt_file}`);
-  } finally { rmSync(envFile, { force: true }); }
+  } finally { rmSync(envFile, { force: true }); unguard(); }
 }
 
 if (import.meta.main) {

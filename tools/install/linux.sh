@@ -133,9 +133,14 @@ deny_schedulers() {
   for f in /etc/cron.deny /etc/at.deny; do
     touch "$f"; grep -qx fw-agent "$f" || echo fw-agent >> "$f"
   done
-  # an allow file makes the deny file ignored: only the users it lists may schedule. fw-agent must not be one.
-  # Its hash goes into the baseline, so a later change freezes (host-watch).
-  for f in /etc/cron.allow /etc/at.allow; do
+}
+
+# check_allow_files [etc dir]: an allow file makes the deny file ignored, so only the users it lists may
+# schedule. fw-agent must not be one. Runs before anything is created; the files' hashes go into the
+# baseline, so a later change freezes (host-watch).
+check_allow_files() {
+  local f
+  for f in "${1:-/etc}/cron.allow" "${1:-/etc}/at.allow"; do
     [ ! -e "$f" ] || ! grep -qx fw-agent "$f" || die "$f lists fw-agent; remove that line and install again"
   done
 }
@@ -162,6 +167,7 @@ cmd_install() {
   local L
   L=$(leader)
   [ $# = 2 ] || die "usage: install <claude binary> <node binary>"
+  check_allow_files
   users_and_groups "$L"
   directories "$L"
   copy_binaries "$1" "$2"
@@ -203,6 +209,9 @@ cmd_uninstall() {
   for f in /etc/cron.deny /etc/at.deny; do [ -f "$f" ] && sed -i '/^fw-agent$/d' "$f"; done
   echo "uninstalled"
 }
+
+# sourced (install-check.sh I-08 calls check_allow_files): define the functions only
+[[ ${BASH_SOURCE[0]} == "$0" ]] || return 0
 
 case ${1:-} in
   install) shift; cmd_install "$@" ;;

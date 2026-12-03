@@ -1,11 +1,13 @@
 // Unit tests for fw-agent-launch's pure checks (W0-2 AC-2). Host checks run on the leader PC (launch-check.sh).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import {
   checkArgs, claudeEnv, envFileText, finalSettings, launchProblems, LaunchError, managerVarNames, memoryMiB,
-  missingTools, resultExit, settingsProblems, systemdArgs, type Launch,
+  missingTools, resultExit, settingsProblems, STALE_MS, staleEnvFiles, systemdArgs, type Launch,
 } from "../fw-agent-launch.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "../../..");
@@ -107,4 +109,49 @@ test("manager variables are unset by name, including the per-service ones", () =
   assert.ok(!names.includes("bad line"));
   const argv = systemdArgs(launch(), 256, "/r", "/e", {}, ["SSH_AUTH_SOCK", "XDG_DATA_DIRS"]);
   assert.ok(argv.includes("--property=UnsetEnvironment=SSH_AUTH_SOCK XDG_DATA_DIRS"));
+});
+
+test("launch.env signals: SIGINT, SIGTERM and SIGHUP remove the file and exit 128+n", async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "fw-launch-sig-"));
+  const mod = path.join(ROOT, "tools/launch/fw-agent-launch.ts");
+  try {
+    for (const [sig, code] of [["SIGINT", 130], ["SIGTERM", 143], ["SIGHUP", 129]] as const) {
+      const f = path.join(dir, `launch-${sig}.env`);
+      const child = spawn(process.execPath, ["--input-type=module", "-e", `
+        import { writeFileSync } from "node:fs";
+        import { guardSecret } from ${JSON.stringify(mod)};
+        const off = guardSecret(process.argv[1]); writeFileSync(process.argv[1], "TOKEN=x");
+        // taking the guard off must leave no handler behind
+        guardSecret("/nonexistent")(); if (process.listenerCount("SIGTERM") !== 1) process.exit(9);
+        console.log("ready"); setInterval(() => {}, 1000);`, f], { stdio: ["ignore", "pipe", "inherit"] });
+      await new Promise<void>((res) => child.stdout.once("data", () => res()));
+      assert.ok(existsSync(f), `${sig}: file written`);
+      const exit = new Promise<number | null>((res) => child.on("exit", (c) => res(c)));
+      child.kill(sig);
+      assert.equal(await exit, code, sig);
+      assert.ok(!existsSync(f), `${sig}: file removed`);
+    }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("stale launch.env: only launch.env files and links older than 5 minutes are picked", () => {
+  const work = mkdtempSync(path.join(os.tmpdir(), "fw-launch-stale-"));
+  try {
+    const now = Date.now(), old = (now - STALE_MS - 60000) / 1000, fresh = (now - 60000) / 1000;
+    const put = (task: string, name: string, at: number) => {
+      mkdirSync(path.join(work, task), { recursive: true });
+      const f = path.join(work, task, name); writeFileSync(f, "x"); utimesSync(f, at, at); return f;
+    };
+    const oldFile = put("tsk_a", "launch.env", old);
+    put("tsk_b", "launch.env", fresh);
+    put("tsk_c", "other.env", old);
+    const target = put("tsk_d", "keep.txt", old);
+    const link = path.join(work, "tsk_d", "launch.env");
+    symlinkSync(target, link);
+    execFileSync("touch", ["-h", "-d", `@${Math.floor(old)}`, link]);
+    assert.deepEqual(staleEnvFiles(work, now).sort(), [oldFile, link].sort());
+    for (const f of staleEnvFiles(work, now)) rmSync(f, { force: true });
+    assert.ok(existsSync(target), "a link's target stays");
+    assert.deepEqual(staleEnvFiles(path.join(work, "missing"), now), []);
+  } finally { rmSync(work, { recursive: true, force: true }); }
 });

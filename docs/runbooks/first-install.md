@@ -24,6 +24,7 @@ sudo tools/install/linux.sh install ~/.local/share/claude/versions/2.1.332 "$(re
   - 폴더: `/usr/local/lib/fw`(실행기, node, Claude Code 복사본, 정책 배포본), `/var/lib/fw*`, `/run/fw`
   - `/etc/sudoers.d/fw`(1줄), `/etc/tmpfiles.d/fw.conf`
   - 그 밖: `fw-agent` linger, `cron.deny`·`at.deny`, 기준 해시
+- `/etc/cron.allow`나 `/etc/at.allow`가 `fw-agent`를 담고 있으면 아무것도 만들기 전에 멈춘다. 그 줄을 지우고 다시 실행한다.
 - 여러 번 실행해도 결과가 같다. **실행기나 정책을 바꾸면 다시 실행한다.** 실행기는 설치 때 기록한 해시와 다르면 실행을 거부한다.
 - `/etc/wsl.conf`는 바꾸지 않는다. `/mnt/c`가 777이라는 경고가 나오면 정상이다(R-27).
 - 끝나면 **새 터미널을 연다.** 그룹 가입은 새 셸부터 적용된다.
@@ -55,12 +56,12 @@ sudo tools/install/linux.sh token
 
 | 묶음 | 확인하는 것 |
 |---|---|
-| I-01~07 | 권한 표, 그룹, sudo 규칙, linger, cron 차단 |
-| L-01~11 | 실행기의 hello 실행과 거부(잘못된 ID, 설정 위반, 정책 해시, 상징 링크, 동결) |
+| I-01~08 | 권한 표, 그룹, sudo 규칙, linger, cron 차단, cron.allow 사전 거부 |
+| L-01~12 | 실행기의 hello 실행과 거부(잘못된 ID, 설정 위반, 정책 해시, 상징 링크, 동결), 토큰 파일(`launch.env`) 삭제 |
 | V-01~05 | 샌드박스 없으면 시작 안 함, 홈·`/mnt`·소켓·외부망 차단, 환경 변수, 파일 도구, 리뷰 도구 |
 | U-01~05 | 다른 사용자 파일, 정책·실행기 변경, 권한 상승, 자원 상한, 시작 파일 |
-| C-00~04, SB-01~10 | `packages/sandbox` bwrap 백엔드 |
-| H-01~07 | 호스트 변경 감시와 동결(새 파일, 그룹 변경 포함) |
+| C-00~05, SB-01~10 | `packages/sandbox` bwrap 백엔드 |
+| H-01~09 | 호스트 변경 감시와 동결(새 파일, 그룹 변경, 새 cron.allow, 다른 sudoers 파일 포함) |
 
 ## 4. 호스트 변경 감시
 
@@ -73,7 +74,7 @@ tools/install/host-watch.sh
 | 종료 코드 | 뜻 | 할 일 |
 |---|---|---|
 | 0 | 변경 없음 | 없음 |
-| 2 | 확인 불가 | 설치 뒤 새 셸에서 다시 실행 |
+| 2 | 확인 불가 | 설치 뒤 새 셸에서 다시 실행. `/etc/sudoers.d`를 읽을 수 없다고 나오면 그 폴더 권한을 확인한다 |
 | 3 | 동결됨 | 아래 "동결 풀기" |
 
 - 리더 셸 시작 파일의 변경은 보고만 한다. 동결하지 않는다.

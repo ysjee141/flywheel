@@ -3,18 +3,18 @@
 # fw-core takes it over. A difference in a freeze-class item writes the freeze file, which makes
 # fw-agent-launch refuse every task (exit 3). Lift a freeze by deleting the file after investigating.
 #   host-watch.sh [--lib DIR] [--baseline FILE] [--freeze FILE] [--agent-home DIR] [--report FILE] [--owner NAME]
-#                 [--agent-user NAME "GROUPS"]
+#                 [--agent-user NAME "GROUPS"] [--etc DIR]
 # Not checked (blocked in advance instead, DS-01 9.1): fw-agent's crontab (the spool is root-only; cron.deny and
 # at.deny are hashed) and running transient user units (listing them needs root; the sandbox refuses the user bus).
 # The options exist for tools/verify/isolation/host-watch-check.sh, which runs it on a copy.
 # Exit: 0 no change, 3 frozen, 2 cannot check (run from a shell that has the fw-sock group).
 set -euo pipefail
-LIB=/usr/local/lib/fw BASE= FREEZE=/var/lib/fw/freeze AGENT_HOME=/var/lib/fw-agent OWNER=root
+LIB=/usr/local/lib/fw BASE= FREEZE=/var/lib/fw/freeze AGENT_HOME=/var/lib/fw-agent OWNER=root ETC=/etc
 AGENT_USER=fw-agent AGENT_GROUPS="fw-agent fw-mirror fw-sock"
 REPORT=${XDG_DATA_HOME:-$HOME/.local/share}/fw/host-report.sha256
 while [ $# -gt 0 ]; do
   case $1 in
-    --lib) LIB=$2 ;; --baseline) BASE=$2 ;; --freeze) FREEZE=$2 ;; --agent-home) AGENT_HOME=$2 ;; --report) REPORT=$2 ;; --owner) OWNER=$2 ;; --agent-user) AGENT_USER=$2 AGENT_GROUPS=$3; shift ;;
+    --lib) LIB=$2 ;; --baseline) BASE=$2 ;; --freeze) FREEZE=$2 ;; --agent-home) AGENT_HOME=$2 ;; --report) REPORT=$2 ;; --owner) OWNER=$2 ;; --etc) ETC=$2 ;; --agent-user) AGENT_USER=$2 AGENT_GROUPS=$3; shift ;;
     *) echo "host-watch: unknown argument $1" >&2; exit 2 ;;
   esac
   shift 2
@@ -26,6 +26,8 @@ problems=()
 
 [ -r "$BASE" ] || { echo "host-watch: cannot read $BASE" >&2; exit 2; }
 [ -x "$AGENT_HOME" ] || { echo "host-watch: cannot enter $AGENT_HOME (open a new shell so you are in fw-sock)" >&2; exit 2; }
+# check 6 lists this folder; an unreadable one would make that check pass without looking
+[ -r "$ETC/sudoers.d" ] && [ -x "$ETC/sudoers.d" ] || { echo "host-watch: cannot list $ETC/sudoers.d" >&2; exit 2; }
 
 # 1. hashes of everything recorded at install
 while IFS= read -r line; do problems+=("hash: $line"); done < <(sha256sum -c --quiet "$BASE" 2>&1 | grep -v '^sha256sum: WARNING' || true)
@@ -41,11 +43,11 @@ done
 g=$(id -nG "$AGENT_USER" 2>/dev/null | tr ' ' '\n' | sort | xargs)
 [ "$g" = "$AGENT_GROUPS" ] || problems+=("groups: $AGENT_USER is in: $g")
 # 5. a cron.allow or at.allow that appeared after the install (it makes the deny file ignored)
-for a in /etc/cron.allow /etc/at.allow; do
+for a in "$ETC/cron.allow" "$ETC/at.allow"; do
   [ ! -e "$a" ] || grep -qF "  $a" "$BASE" || problems+=("new file: $a")
 done
 # 6. no extra sudo rule files
-extra=$(find /etc/sudoers.d -maxdepth 1 -type f ! -name README ! -name fw -printf '%f ' 2>/dev/null || true)
+extra=$(find "$ETC/sudoers.d" -maxdepth 1 ! -type d ! -name README ! -name fw -printf '%f ')
 [ -z "$extra" ] || problems+=("sudoers.d has other files: $extra")
 
 # leader's own start-up files: report only (the leader may change them)
