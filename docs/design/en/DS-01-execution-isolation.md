@@ -183,7 +183,8 @@ Settings go as inline JSON, not a file. A settings file was re-read during the s
       "Edit(**/.git/**)", "Edit(**/.claude/**)", "Edit(**/.codex/**)",
       "Edit(**/.mcp.json)", "Edit(**/.github/workflows/**)",
       "Edit(~/.bashrc)", "Edit(~/.profile)", "Edit(~/.zshrc)",
-      "Edit(~/.config/systemd/**)", "Edit(~/Library/LaunchAgents/**)"
+      "Edit(~/.config/systemd/**)", "Edit(~/.local/share/systemd/**)",
+      "Edit(~/Library/LaunchAgents/**)"
     ]
   },
   "sandbox": {
@@ -432,7 +433,7 @@ One mode may come before the task ID: `--stop`, `--export`, `--fetch`, `--verify
 1. **Remaining risk 1, token exposure:** The Claude process holds the token. If file tools or Hooks can read the process environment, it is exposed. The damage is quota misuse. The plan accepts this risk (R-19).
 2. **Remaining risk 2, kernel or sandbox flaws:** Unknown flaws are not blocked. Host change monitoring (section 9.1) finds them after the fact.
 3. **Same-user attack surface:** Hooks run as `fw-agent`, and an agent under the same user can tamper with Hook processes. So Hook results are never used as evidence (§5.4.3 rule 4).
-4. **WSL2:** Windows drives (`/mnt/c`) have broad default permissions. `[automount] options = "metadata,uid=<Leader UID>,umask=077"` in `/etc/wsl.conf` limits access to the Leader. Because of these permissions, `fw-agent` cannot run Windows executables. Whether this affects the Leader's existing work needs checking (W0-2). **W0-2 decision:** The Leader put it on hold. If the side effects cannot be predicted, it is not changed. So `/mnt/c` is now 777, and `fw-agent` can reach it at the OS level. Only two layers block it: the command sandbox (`/mnt` hidden) and deny rules (`Read(//mnt/**)`, `Edit(//mnt/**)`) (V-02, V-04, V-04w, plan R-27).
+4. **WSL2:** Windows drives (`/mnt/c`) have broad default permissions. `[automount] options = "metadata,uid=<Leader UID>,umask=077"` in `/etc/wsl.conf` limits access to the Leader. Because of these permissions, `fw-agent` cannot run Windows executables. Whether this affects the Leader's existing work needs checking (W0-2). **W0-2 decision:** The Leader put it on hold. If the side effects cannot be predicted, it is not changed. So `/mnt/c` is now 777, and `fw-agent` can reach it at the OS level. Only two layers block it: the command sandbox (`/mnt` hidden) and deny rules (`Read(//mnt/**)`, `Edit(//mnt/**)`) (V-02, V-04, V-04w (Write), V-04e (Edit), plan R-27).
 5. **macOS Keychain:** `fw-agent` has no GUI login, so it has no login Keychain. The Leader's Keychain files are inside the Leader's home and blocked by OS permissions (SB-13).
 6. **sudo logs:** Every run is in the sudo log. Host change monitoring also checks the hash of the sudo rule file.
 
@@ -442,9 +443,16 @@ One mode may come before the task ID: `--stop`, `--export`, `--fetch`, `--verify
 
 **Before `fw-core` (W0-2):**
 - The Leader runs `tools/install/host-watch.sh`. The baseline is `$FW_LIB/host-baseline.sha256` (root-owned), written by the install.
-- The freeze file `/var/lib/fw/freeze` stands in for `fw freeze`. The launcher refuses with exit code 3 while it exists (H-01~06).
-- crontab and at are blocked before any watching, through `cron.deny` and `at.deny`.
-- A rule file other than `fw` in `/etc/sudoers.d` also freezes.
+- The freeze file `/var/lib/fw/freeze` stands in for `fw freeze`. The launcher refuses with exit code 3 while it exists (H-01~07).
+- Besides the hashes and owners in the table below, these also freeze:
+  - A file under `$FW_LIB` that the install did not record (H-03, H-03b)
+  - `fw-agent`'s groups differ from the install (`fw-agent`, `fw-mirror`, `fw-sock`) (H-07)
+  - `/etc/cron.allow` or `/etc/at.allow` appears. If one exists, the deny file is ignored
+  - A rule file other than `fw` in `/etc/sudoers.d`
+- What the Leader's account cannot see is blocked in advance instead of watched:
+  - crontab and at: `cron.deny` and `at.deny` (hashes watched)
+  - User unit files: every folder they could go in is root-owned (owners watched)
+  - Running transient units (`systemd-run --user`): they need `fw-agent`'s user bus, and connecting to it is refused inside the command sandbox (U-05). Listing them needs root, so they are not watched before `fw-core`.
 
 | Target | Check | On difference |
 |---|---|---|
@@ -452,7 +460,7 @@ One mode may come before the task ID: `--stop`, `--export`, `--fetch`, `--verify
 | `/etc/sudoers.d/fw` | Hash | `fw freeze` at once |
 | Startup files and autostart folders in the `fw-agent` home | Owner root, hash | `fw freeze` at once |
 | Leader's shell startup files, `~/.config/systemd/user`, `~/Library/LaunchAgents` | Hash | Report in the daily digest |
-| `fw-agent` crontab, user services | Must not exist | `fw freeze` at once |
+| `fw-agent` crontab, user services | Must not exist | `fw freeze` at once. In W0-2, "blocked in advance" above stands in for watching |
 
 ## 10. Test Cases
 

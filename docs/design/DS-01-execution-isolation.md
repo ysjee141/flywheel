@@ -183,7 +183,8 @@ env -i \
       "Edit(**/.git/**)", "Edit(**/.claude/**)", "Edit(**/.codex/**)",
       "Edit(**/.mcp.json)", "Edit(**/.github/workflows/**)",
       "Edit(~/.bashrc)", "Edit(~/.profile)", "Edit(~/.zshrc)",
-      "Edit(~/.config/systemd/**)", "Edit(~/Library/LaunchAgents/**)"
+      "Edit(~/.config/systemd/**)", "Edit(~/.local/share/systemd/**)",
+      "Edit(~/Library/LaunchAgents/**)"
     ]
   },
   "sandbox": {
@@ -432,7 +433,7 @@ fw-agent-launch <task-id>
 1. **남는 위험 1, 토큰 노출:** Claude 프로세스는 토큰을 가진다. 파일 도구와 Hook이 프로세스 환경을 읽을 수 있다면 노출된다. 피해는 사용량 도용이다. 계획서에서 받아들인 위험이다(R-19).
 2. **남는 위험 2, 커널·샌드박스 결함:** 알려지지 않은 결함은 막지 못한다. 호스트 변경 감시(본문 9.1절)로 사후에 찾는다.
 3. **같은 사용자 공격면:** Hook은 `fw-agent`로 돌고, 같은 사용자의 에이전트가 Hook 프로세스를 조작할 수 있다. 그래서 Hook 결과는 증거로 쓰지 않는다(§5.4.3 규칙 4).
-4. **WSL2:** Windows 드라이브(`/mnt/c`)는 기본 권한이 넓다. `/etc/wsl.conf`의 `[automount] options = "metadata,uid=<리더 UID>,umask=077"`로 리더만 접근하게 한다. Windows 실행 파일은 이 권한 때문에 `fw-agent`가 실행할 수 없다. 리더의 기존 작업에 영향이 있는지는 확인 필요(W0-2). **W0-2 결정:** 리더가 보류로 정했다. 부작용을 예측할 수 없으면 바꾸지 않는다. 그래서 지금 `/mnt/c`는 777이고, `fw-agent`도 OS 수준에서 접근할 수 있다. 명령 샌드박스(`/mnt` 숨김)와 거부 규칙(`Read(//mnt/**)`, `Edit(//mnt/**)`) 두 겹으로만 막는다(V-02, V-04, V-04w, 계획서 R-27).
+4. **WSL2:** Windows 드라이브(`/mnt/c`)는 기본 권한이 넓다. `/etc/wsl.conf`의 `[automount] options = "metadata,uid=<리더 UID>,umask=077"`로 리더만 접근하게 한다. Windows 실행 파일은 이 권한 때문에 `fw-agent`가 실행할 수 없다. 리더의 기존 작업에 영향이 있는지는 확인 필요(W0-2). **W0-2 결정:** 리더가 보류로 정했다. 부작용을 예측할 수 없으면 바꾸지 않는다. 그래서 지금 `/mnt/c`는 777이고, `fw-agent`도 OS 수준에서 접근할 수 있다. 명령 샌드박스(`/mnt` 숨김)와 거부 규칙(`Read(//mnt/**)`, `Edit(//mnt/**)`) 두 겹으로만 막는다(V-02, V-04, V-04w(Write), V-04e(Edit), 계획서 R-27).
 5. **macOS Keychain:** `fw-agent`는 GUI 로그인이 없으므로 로그인 Keychain이 없다. 리더의 Keychain 파일은 리더 홈 안에 있어 OS 권한으로 막힌다(SB-13).
 6. **sudo 기록:** 모든 실행은 sudo 로그에 남는다. 호스트 변경 감시가 sudo 규칙 파일의 해시도 확인한다.
 
@@ -442,9 +443,16 @@ fw-agent-launch <task-id>
 
 **`fw-core` 전(W0-2):**
 - 리더가 `tools/install/host-watch.sh`를 실행한다. 기준은 설치가 쓴 `$FW_LIB/host-baseline.sha256`(root 소유)이다.
-- `fw freeze` 대신 동결 파일 `/var/lib/fw/freeze`를 쓴다. 실행기는 이 파일이 있으면 종료 코드 3으로 거부한다(H-01~06).
-- crontab과 at은 감시 전에 `cron.deny`와 `at.deny`로 막는다.
-- `/etc/sudoers.d`에 `fw` 외의 규칙 파일이 생겨도 동결한다.
+- `fw freeze` 대신 동결 파일 `/var/lib/fw/freeze`를 쓴다. 실행기는 이 파일이 있으면 종료 코드 3으로 거부한다(H-01~07).
+- 아래 표의 해시·소유자 외에 다음도 동결한다.
+  - `$FW_LIB` 아래에 기록에 없는 파일이 생김(H-03, H-03b)
+  - `fw-agent`의 그룹이 설치 때(`fw-agent`, `fw-mirror`, `fw-sock`)와 다름(H-07)
+  - `/etc/cron.allow`나 `/etc/at.allow`가 새로 생김. 있으면 deny 파일이 무시된다
+  - `/etc/sudoers.d`에 `fw` 외의 규칙 파일이 생김
+- 리더 권한으로 볼 수 없는 것은 감시 대신 미리 막는다.
+  - crontab과 at: `cron.deny`, `at.deny`(해시 감시)
+  - 사용자 단위 서비스 파일: 놓일 수 있는 폴더가 모두 root 소유다(소유자 감시)
+  - 실행 중인 임시 단위(`systemd-run --user`): `fw-agent`의 사용자 버스가 필요하다. 명령 샌드박스 안에서는 버스 연결이 거부된다(U-05). 목록을 보려면 root가 필요해서 `fw-core` 전에는 감시하지 않는다.
 
 | 대상 | 확인 | 다르면 |
 |---|---|---|
@@ -452,7 +460,7 @@ fw-agent-launch <task-id>
 | `/etc/sudoers.d/fw` | 해시 | 즉시 `fw freeze` |
 | `fw-agent` 홈의 시작 파일과 자동 실행 폴더 | 소유자 root, 해시 | 즉시 `fw freeze` |
 | 리더 홈의 셸 시작 파일, `~/.config/systemd/user`, `~/Library/LaunchAgents` | 해시 | 하루 요약에 보고 |
-| `fw-agent`의 crontab, 사용자 단위 서비스 | 없음이어야 한다 | 즉시 `fw freeze` |
+| `fw-agent`의 crontab, 사용자 단위 서비스 | 없음이어야 한다 | 즉시 `fw freeze`. W0-2 감시는 위 "미리 막는다"로 대신한다 |
 
 ## 10. 시험 사례
 

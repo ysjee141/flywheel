@@ -58,13 +58,15 @@ export class BwrapBackend implements SandboxBackend {
     let killed = false;
     const stop = (why?: RunOutcome["limitHit"]) => {
       state.limitHit ??= why;
-      if (!killed) { killed = true; spawnSync(SYSTEMCTL, ["--user", "kill", "--signal=KILL", unit], { env }); }
+      // retried until it works: before the unit exists, kill fails with "Unit not loaded"
+      if (!killed) killed = spawnSync(SYSTEMCTL, ["--user", "kill", "--signal=KILL", unit], { env }).status === 0;
     };
     // the caller owns the output folder (dirname of stdoutPath) and removes it after reading
     const written = [collect(child.stdout, out.stdoutPath, spec.limits.outputMiB, state, stop),
       collectErr(child.stderr, out.stderrPath, spec.limits.outputMiB, state, stop)];
     const onAbort = () => stop();
     signal.addEventListener("abort", onAbort);
+    if (signal.aborted) onAbort();
     const code: number = await new Promise((r) => child.on("close", (c) => r(c ?? 1)));
     signal.removeEventListener("abort", onAbort);
     await Promise.all(written); // files are complete before the caller reads them

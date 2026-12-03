@@ -276,9 +276,9 @@ export async function main(argv: string[], self: string): Promise<number> {
   try { l = JSON.parse(readNoFollow(`${runDir}/launch.json`)); } catch (e) { if (e instanceof LaunchError) throw e; return fail(2, "launch.json is not valid JSON"); }
   const lp = launchProblems(l, id);
   if (lp.length) fail(2, lp.join("; "));
-  hostChecks(l);
   const sp = settingsProblems(l.settings);
   if (sp.length) fail(3, sp.join("; "));
+  hostChecks(l);
   const mem = memoryMiB(l);
   readNoFollow(`${runDir}/${l.prompt_file}`); readNoFollow(`${runDir}/${l.agents_md_file}`);
   const taskToken = existsSync(`${runDir}/token`) ? readNoFollow(`${runDir}/token`).trim() : undefined;

@@ -4,7 +4,8 @@
 # fw-agent-launch refuse every task (exit 3). Lift a freeze by deleting the file after investigating.
 #   host-watch.sh [--lib DIR] [--baseline FILE] [--freeze FILE] [--agent-home DIR] [--report FILE] [--owner NAME]
 #                 [--agent-user NAME "GROUPS"]
-# Not checked: fw-agent's crontab (the spool is root-only; cron.deny and at.deny block it, and are hashed).
+# Not checked (blocked in advance instead, DS-01 9.1): fw-agent's crontab (the spool is root-only; cron.deny and
+# at.deny are hashed) and running transient user units (listing them needs root; the sandbox refuses the user bus).
 # The options exist for tools/verify/isolation/host-watch-check.sh, which runs it on a copy.
 # Exit: 0 no change, 3 frozen, 2 cannot check (run from a shell that has the fw-sock group).
 set -euo pipefail
