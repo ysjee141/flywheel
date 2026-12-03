@@ -58,7 +58,7 @@ export function confirmDesign(c: Ctx) {
   record(c, { actor: "leader", stage: "design", action: "confirm-design", files: { "confirm-design.json": fileHash(c.dir, "confirm-design.json") }, content_hash: null });
 }
 
-const gh = (args: string[], cwd: string) => execFileSync("gh", args, { cwd, encoding: "utf8" }).trim();
+const gh = (args: string[], cwd: string, input?: string) => execFileSync("gh", args, { cwd, encoding: "utf8", input }).trim();
 
 /** Re-verifies, takes the typed hash prefix, records, pushes and opens the PR. */
 export function confirmMerge(c: Ctx) {
@@ -84,8 +84,9 @@ export function confirmMerge(c: Ctx) {
   const branch = c.repo.git(["symbolic-ref", "--short", "HEAD"]).trim();
   if (branch === "main") throw new FwbError("FWB-STAGE", "run confirm merge on the task branch, not main", 4);
   c.repo.git(["push", "--quiet", "-u", "origin", `HEAD:refs/heads/${branch}`]);
-  const prUrl = gh(["pr", "create", "--base", "main", "--head", branch, "--title", task.title, "--body",
-    prBody({ id: c.id, task, content, base, head, files: withLines(c, base, head, files), verify: re, verdicts, chain: c.chain })], c.repo.root);
+  // body on stdin: a Korean body can pass Linux's 128 KiB per-argument limit
+  const prUrl = gh(["pr", "create", "--base", "main", "--head", branch, "--title", task.title, "--body-file", "-"], c.repo.root,
+    prBody({ id: c.id, task, content, base, head, files: withLines(c, base, head, files), verify: re, verdicts, chain: c.chain }));
   const rec = { content_hash: content, reverify_sha256: sha256(JSON.stringify(re)), typed_prefix: typed,
     confirmed_by: os.userInfo().username, at: Date.now(), fwb_blob: fwbBlob, commit: head, pr: prUrl };
   writeFileSync(path.join(c.dir, "confirm-merge.json"), JSON.stringify(rec, null, 2) + "\n");
@@ -100,8 +101,8 @@ export function confirmMerge(c: Ctx) {
 function withLines(c: Ctx, base: string, head: string, files: { path: string; status: string }[]): ChangedFile[] {
   const n = new Map<string, [string, string]>();
   for (const rec of c.repo.git(["diff", "--numstat", "-z", "--no-renames", "--no-ext-diff", "--no-textconv", base, head]).split("\0")) {
-    const [added, deleted, p] = rec.split("\t");
-    if (p !== undefined) n.set(p, [added, deleted]);
+    const [added, deleted, ...p] = rec.split("\t"); // a path may itself contain tabs
+    if (p.length) n.set(p.join("\t"), [added, deleted]);
   }
   return files.map((f) => ({ path: f.path, status: f.status, added: n.get(f.path)?.[0] ?? "?", deleted: n.get(f.path)?.[1] ?? "?" }));
 }

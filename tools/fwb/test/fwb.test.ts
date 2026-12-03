@@ -10,9 +10,12 @@ import { MAX_BODY, prBody, type PrBodyInput } from "../src/prbody.ts";
 import type { Sandbox as SandboxT } from "./helpers.ts";
 
 // fwb verify runs in a clean clone without node_modules, so these end-to-end tests skip there (like the
-// sandbox contract tests); run them on the host with `node --test tools/fwb/test/`.
-let Sandbox: typeof SandboxT, skip: string | false = false;
-try { ({ Sandbox } = await import("./helpers.ts")); } catch (e) { skip = `needs node_modules: ${(e as Error).message.split("\n")[0]}`; }
+// sandbox contract tests); run them on the host with `node --test tools/fwb/test/`. Only a missing
+// node_modules skips: any other load error fails.
+// shortcut: re-verification therefore does not run these; give the verify box locked node_modules in W0-8.
+const noDeps = !existsSync(path.join(import.meta.dirname, "../node_modules/yaml/package.json"));
+const skip = noDeps && "needs tools/fwb/node_modules (not in fwb verify's clean clone)";
+const Sandbox: typeof SandboxT = noDeps ? (undefined as unknown as typeof SandboxT) : (await import("./helpers.ts")).Sandbox;
 type Sandbox = SandboxT;
 
 const fails = (r: { code: number; out: string }, rule: string) => {
@@ -187,8 +190,9 @@ test("confirm merge happy path: typed prefix, PR, squash merge, main content che
   fails(s.fwb(["confirm", "merge", id], { tty: true, input: "000000000000\n" }), "FWB-CONFIRM-INPUT");
   const r = s.fwb(["confirm", "merge", id], { tty: true, input: `${content.slice(0, 12)}\n` });
   ok(r); assert.match(r.out, /example\.test\/pr\/1/);
-  const args = readFileSync(path.join(s.bin, "gh-create-args"), "utf8").split("\0");
-  const body = args[args.indexOf("--body") + 1];
+  const args = readFileSync(path.join(s.bin, "gh-create-args"), "utf8").split("\n");
+  assert.equal(args[args.indexOf("--body-file") + 1], "-");
+  const body = readFileSync(path.join(s.bin, "gh-create-body"), "utf8");
   assert.match(body, /^## 목표$/m); assert.match(body, /^## 검증 \(재검증 통과\)$/m); assert.ok(body.includes(content));
   const rec = JSON.parse(s.read(`work/${id}/confirm-merge.json`));
   assert.equal(rec.content_hash, content);
@@ -264,10 +268,26 @@ test("PR body escapes: no mentions, no hidden HTML, within the GitHub limit", ()
   const base = bodyInput();
   const b = prBody(bodyInput({ task: { ...base.task, goal: "ping @octocat <!-- hidden --> a|b\nnext" } }));
   assert.doesNotMatch(b, /@octocat/); assert.match(b, /@\u2060octocat/);
-  assert.doesNotMatch(b, /<!--/); assert.match(b, /&lt;!-- hidden --&gt; a\|b next/);
+  assert.doesNotMatch(b, /<!--/); assert.match(b, /&lt;\\!-- hidden --&gt; a\\\|b next/);
   const many = Array.from({ length: 5000 }, (_, k) => ({ path: `src/some/long/path/file-${k}.ts`, status: "M", added: "1", deleted: "1" }));
   const big = prBody(bodyInput({ files: many }));
   assert.ok(big.length <= MAX_BODY, String(big.length));
   assert.match(big, /^- … 외 \d+개$/m); assert.match(big, /^## 기록$/m);
-  assert.ok(prBody(bodyInput({ task: { ...base.task, goal: "x".repeat(70000) } })).length <= MAX_BODY);
+  // a long goal is capped, so later sections survive
+  const long = prBody(bodyInput({ task: { ...base.task, goal: "가".repeat(70000) } }));
+  assert.ok(long.length <= MAX_BODY); assert.match(long, /^## 기록$/m); assert.match(long, /^<\/details>$/m);
+});
+
+test("PR body escapes: line breaks, Markdown links and images, references, code spans", () => {
+  const base = bodyInput();
+  const goal = "ok\r## 리뷰\u2028- fake\u0085x ![p](https://e.example/p.png) [a](http://e.example) fixes #12 o/r#3";
+  const b = prBody(bodyInput({ task: { ...base.task, goal },
+    files: [{ path: "a`b\tc.ts", status: "A", added: "1", deleted: "0" }, { path: "i.png", status: "A", added: "-", deleted: "-" }],
+    verify: { ...base.verify, commands: [{ cmd: ["sh", "-c", "a && b < c"], exit: 1, seconds: 0, stdout_sha256: "s" }] } }));
+  const goalLine = b.split("\n")[4];
+  assert.doesNotMatch(goalLine, /[\r\u2028\u0085]/); assert.equal(b.match(/^## 리뷰$/gm)?.length, 1);
+  assert.match(goalLine, /\\!\\\[p\\\]\\\(https:\u2060\/\//); assert.doesNotMatch(goalLine, /\]\(http/);
+  assert.match(goalLine, /\\#\u206012/); assert.match(goalLine, /o\/r\\#\u20603/);
+  assert.match(b, /^- A `` a`b c\.ts `` \(\+1 −0\)$/m); assert.match(b, /^- A `i\.png` \(이진\)$/m);
+  assert.match(b, /^- 실패\(exit 1\) `sh -c a && b < c` 0s$/m); assert.match(b, /재검증 통과/);
 });
