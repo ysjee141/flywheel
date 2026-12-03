@@ -55,12 +55,11 @@ export class BwrapBackend implements SandboxBackend {
     const unit = `fw-sbx-${spec.taskId.replace(/[^A-Za-z0-9_-]/g, "")}-${process.pid}-${Date.now()}`;
     const child = spawn(SYSTEMD_RUN, unitArgs(spec, unit, box.value), { env, stdio: ["ignore", "pipe", "pipe"] });
     const state = { bytes: 0, limitHit: undefined as RunOutcome["limitHit"], result: undefined as string | undefined };
-    let killed = false;
-    const stop = (why?: RunOutcome["limitHit"]) => {
-      state.limitHit ??= why;
-      // retried until it works: before the unit exists, kill fails with "Unit not loaded"
-      if (!killed) killed = spawnSync(SYSTEMCTL, ["--user", "kill", "--signal=KILL", unit], { env }).status === 0;
-    };
+    let wanted = false, killed = false;
+    const kill = () => { if (wanted && !killed) killed = spawnSync(SYSTEMCTL, ["--user", "kill", "--signal=KILL", unit], { env }).status === 0; };
+    const stop = (why?: RunOutcome["limitHit"]) => { state.limitHit ??= why; wanted = true; kill(); };
+    // before the unit exists, kill fails with "Unit not loaded": retried until it works or the command ends
+    const retry = setInterval(kill, 200);
     // the caller owns the output folder (dirname of stdoutPath) and removes it after reading
     const written = [collect(child.stdout, out.stdoutPath, spec.limits.outputMiB, state, stop),
       collectErr(child.stderr, out.stderrPath, spec.limits.outputMiB, state, stop)];
@@ -68,6 +67,7 @@ export class BwrapBackend implements SandboxBackend {
     signal.addEventListener("abort", onAbort);
     if (signal.aborted) onAbort();
     const code: number = await new Promise((r) => child.on("close", (c) => r(c ?? 1)));
+    clearInterval(retry);
     signal.removeEventListener("abort", onAbort);
     await Promise.all(written); // files are complete before the caller reads them
     const limitHit = state.limitHit ?? limitFrom(state.result);

@@ -133,7 +133,11 @@ deny_schedulers() {
   for f in /etc/cron.deny /etc/at.deny; do
     touch "$f"; grep -qx fw-agent "$f" || echo fw-agent >> "$f"
   done
-  [ ! -e /etc/cron.allow ] || echo "warning: /etc/cron.allow exists; cron.deny is ignored. Check that fw-agent is not in it" >&2
+  # an allow file makes the deny file ignored: only the users it lists may schedule. fw-agent must not be one.
+  # Its hash goes into the baseline, so a later change freezes (host-watch).
+  for f in /etc/cron.allow /etc/at.allow; do
+    [ ! -e "$f" ] || ! grep -qx fw-agent "$f" || die "$f lists fw-agent; remove that line and install again"
+  done
 }
 
 baseline() {

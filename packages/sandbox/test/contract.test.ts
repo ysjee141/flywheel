@@ -72,6 +72,17 @@ test("C-04: output limit", { skip }, async () => {
 });
 
 // --- SB-01~10 (Linux, WSL2) ---
+// The kill retry in bwrap.ts covers an abort that lands before systemd creates the unit. That window is
+// shorter than one systemctl call here, so this test cannot force it; it checks the already-aborted path.
+test("C-05: an already-aborted signal stops a silent command", { skip }, async () => {
+  const s = spec(["/usr/bin/sleep", "300"], { limits: { wallSeconds: 120 } });
+  const ac = new AbortController(); ac.abort();
+  const t0 = Date.now();
+  const r = await backend.run(s, ac.signal);
+  assert.ok(r.ok, r.ok ? "" : r.message);
+  rmSync(path.dirname(r.value.stdoutPath), { recursive: true, force: true });
+  assert.ok(Date.now() - t0 < 10000, `took ${Date.now() - t0} ms`);
+});
 test("SB-01: a home canary is not visible", { skip }, async () => {
   const c = canary(), f = path.join(os.homedir(), `.fw-sb01-${process.pid}`);
   writeFileSync(f, c, { mode: 0o644 });

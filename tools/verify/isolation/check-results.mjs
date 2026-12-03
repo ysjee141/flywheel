@@ -23,7 +23,7 @@ for (const r of rows) {
 const range = (p, a, b) => Array.from({ length: b - a + 1 }, (_, i) => `${p}-${String(a + i).padStart(2, "0")}`);
 const REQUIRED = [
   ...range("I", 1, 7), ...range("L", 1, 11), "V-01a", "V-01b", "V-02", "V-02c", "V-03a", "V-03b", "V-04", "V-04w",
-  "V-04e", "V-04t", "V-05a", "V-05b", "V-05c", "U-01", "U-02", "U-02h", "U-03", "U-04m", "U-04l", "U-04p", "U-05", ...range("C", 0, 4),
+  "V-04e", "V-04t", "V-05a", "V-05b", "V-05c", "U-01", "U-02", "U-02h", "U-03", "U-04m", "U-04l", "U-04p", "U-05", ...range("C", 0, 5),
   "SB-01", "SB-02", "SB-03", "SB-04~05", "SB-06", "SB-07", "SB-08~09", "SB-10", ...range("H", 1, 7), "H-03b",
 ];
 for (const id of REQUIRED) if (!seen.has(id)) problems.push(`missing test: ${id}`);
