@@ -106,10 +106,14 @@ Looks for changes to these paths and contents in a PR diff. Any hit is a "risky 
 
 | Rule ID | Target | Risk signal |
 |---|---|---|
-| `AUD-HOOK` | `apps/hook-entry/**`, `policies/**` | Any change |
+| `AUD-HOOK` | `apps/hook-entry/**`, `policies/**`, `.claude/hooks/**`, `hooks` in settings files | Any change. Flagged extra: Hook output with `permissionDecision: "allow"`, `updatedPermissions`, or `updatedInput`; remote content run by a shell; environment variables used with a network command; `Stop` forcing the session to continue |
 | `AUD-PERM` | Role spec `tools`, `write_paths`, `max_risk`; profiles | Wider rights (added tools, wider paths, higher risk cap) |
-| `AUD-MCP` | MCP lock list, profile servers | Added servers, version changes, remote-write tools |
-| `AUD-HARNESS` | `AGENTS.md`, `CLAUDE.md`, `skills/**/SKILL.md`, inline settings generation code | Any change. Phrases in instructions like "ignore," "permission," or "without approval" are flagged extra |
+| `AUD-MCP` | MCP lock list, profile servers, `.mcp.json`, `.claude/mcp.json` | Added servers, version changes, remote-write tools. Flagged extra: URL transport (`http`, `sse`), `npx` or `uvx` without a pinned version, `enableAllProjectMcpServers` |
+| `AUD-HARNESS` | `AGENTS.md` and `CLAUDE.md` at any depth, `.claude/**` (`commands`, `rules`, and others), inline settings generation code | Any change. Phrases in instructions like "ignore," "permission," or "without approval" are flagged extra |
+| `AUD-SETTINGS` | `.claude/settings*.json`, output of the inline settings generation code | `defaultMode` set to `bypassPermissions` or `auto`; `env` changing the model address, a proxy, or `NODE_OPTIONS`; helper keys that run commands (`apiKeyHelper` and others); `allowUnsandboxedCommands: true`; `excludedCommands`; `filesystem.disabled`; an allowlist wildcard; `disableAllHooks: true` |
+| `AUD-SKILL` | `SKILL.md` at any depth, `.claude/skills/**`, `.claude/commands/**` | Dynamic shell runs (``!`command` ``, ```` ```! ```` blocks); `Bash`, `Bash(*)`, shell, or network tools in `allowed-tools`; `hooks` in frontmatter |
+| `AUD-AGENT` | `.claude/agents/**`, module agent definitions | `permissionMode` set to `bypassPermissions`; an `mcp__*` wildcard in `tools`; `hooks` or `mcpServers` in frontmatter |
+| `AUD-SECRET` | All targets above | Keys or tokens written in setting values (the scanner in DS-15 section 5.4) |
 | `AUD-CI` | `.github/workflows/**`, external Actions | Actions not pinned to a SHA, `pull_request_target`, raised write permissions (§5.6.1 rule 7) |
 | `AUD-DESTRUCT` | Scripts, `package.json` scripts | `rm -rf /`, `git push --force`, package publishing, added install scripts |
 | `AUD-TELEMETRY` | Borrowed Skills | Remote sending code (§11.5 rule 5) |
@@ -117,10 +121,14 @@ Looks for changes to these paths and contents in a PR diff. Any hit is a "risky 
 
 - The result is a per-PR `audit.json` (rule ID, file, evidence). A risky settings change is the same as DS-11's decision request condition 6. Outside the design's `self_mod_paths`, the Executor gate requires `design.approve` for each change (DS-14 section 5.3, D-24).
 - Judgment uses deterministic rules. Model review is done separately by R2 cross review.
+- **W0-3 result (OQ-01):** `AUD-SETTINGS`, `AUD-SKILL`, `AUD-AGENT`, `AUD-SECRET`, and the extra flags of `AUD-HOOK` and `AUD-MCP` are borrowed from AgentShield's rules (b0891303, MIT). Only the meaning of the rules is carried over, not code. The evidence is `docs/evaluations/W0-3-external-tools.md`.
+  - The previous table did not look at the paths of 9 of 16 risky cases (`.claude/settings.json`, `.claude/agents/`, `.mcp.json`).
+  - That case set (X-01–16 and B-01–04 in `tools/verify/external/cases.mjs`) is the test input for PL-05. Every X must be flagged; no B may get an extra flag.
+  - Not borrowed: "no defensive wording" (`prompt-defense-missing-*`; false positives on 3 of 4 harmless controls), advice to add Bash prefix deny rules (easily bypassed by encoding, W0-2 U-01), and "all mutable tools allowed" (implementation agents need them).
 
 | Alternative | Why not |
 |---|---|
-| Use an external audit tool such as AgentShield as-is | D-04. Evaluate per component and borrow only rules (evaluated in W0-3) |
+| Use an external audit tool such as AgentShield as-is | D-04. Run for real in W0-3: false positives on 3 of 4 harmless controls, and it does not read the standard Skill layout (`skills/<name>/SKILL.md`). It needs 62 npm dependencies. Only rules are borrowed |
 | Let a model judge settings risk | The same input gives different results. Weak against injection |
 
 ### 5.5 Eval Manager
@@ -271,5 +279,5 @@ export function judge(baseline: SetScore, candidate: SetScore): EvalDecision;   
 
 | ID | Question | How to check | Work |
 |---|---|---|---|
-| OQ-01 | Are there rules to borrow from external config audit tools (AgentShield etc.)? | W0-3 evaluation | W0-3 |
+| OQ-01 | Are there rules to borrow from external config audit tools (AgentShield etc.)? | Resolved (W0-3): yes. `AUD-SETTINGS`, `AUD-SKILL`, `AUD-AGENT`, `AUD-SECRET`, and the extra flags in section 5.4 | W0-3 |
 | OQ-02 | Is the variance of 3 eval runs larger than the 0.05 threshold? | Baseline measurement | W0-15, W1-19 |

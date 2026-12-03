@@ -102,13 +102,18 @@ export function score(evidence: Evidence[], now: number): number; // (S + 0.5) /
 
 | 대상 | 방법 |
 |---|---|
-| 알려진 키 형식 | 공급자 접두 패턴(예: `ghp_`, `github_pat_`, `sk-ant-`, `AKIA`, `xox[bp]-`), PEM 머리말 |
+| 알려진 키 형식 | 공급자 접두 패턴(예: `gh[pousr]_`, `github_pat_`, `sk-ant-`, `sk-proj-`, `sk-svcacct-`, `sk-admin-`, `sk-or-`, `AKIA`·`ASIA`, `xox[bp]-`), JWT(`eyJ….….`), PEM 개인 키 블록(`END`가 없으면 끝까지) |
+| 이름 붙은 값 | `api_key`, `token`, `secret`, `password`, `authorization`, `credential` 뒤의 값(`Bearer`·`Basic` 포함). 값 전체를 하나로 본다 |
+| 접속 문자열 비밀번호 | `scheme://user:비밀번호@host`의 비밀번호 |
+| 잘린 끝 | 글자 수 상한에서 잘린 본문의 끝이 `sk-`나 `eyJ`로 시작하는 조각이면 적중으로 본다 |
 | 고엔트로피 문자열 | 20자 이상, Shannon 엔트로피 4.0 이상, 영숫자·기호 혼합 |
 | 전화번호, 이메일 | 한국·국제 형식 |
 | 주민등록번호 형식 | `\d{6}-[1-4]\d{6}` + 검증 숫자 |
 
 - 적중하면 원본을 저장하지 않는다. 종류, 위치, HMAC만 남기고 레코드는 `quarantined`다(§10.11 규칙 2).
 - 검사기는 완전하지 않다. 첫 방어는 비밀을 샌드박스에 넣지 않는 것이다(§10.11 규칙 7).
+- PEM 블록을 먼저 검사한다. 이름 붙은 값 규칙이 `-----BEGIN`을 먼저 먹으면 블록을 놓친다.
+- 키 형식, 이름 붙은 값, 접속 문자열, 잘린 끝 규칙은 ECC(4adeee67, MIT) `skills/continuous-learning-v2/hooks/observe.sh`의 정규식에서 뜻을 빌렸다(W0-3). 코드는 가져오지 않는다.
 - 고객 문의 원문은 Memory에 저장하지 않는다(§10.11 규칙 6). CS 모듈은 Phase 3이므로 Phase 1에는 해당 경로가 없다.
 
 ### 5.5 검색
