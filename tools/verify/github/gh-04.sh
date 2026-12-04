@@ -8,7 +8,8 @@ R=${REPO:-ysjee141/flywheel} U=https://github.com/${REPO:-ysjee141/flywheel}.git
 read -rsp "temporary token: " GH04_TOKEN </dev/tty; echo >&2
 export GH04_TOKEN
 T=$(mktemp -d)
-done_() { git push -q "$U" --delete "gh04-probe-$N" "gh04-wf-$N" >/dev/null 2>&1 || true   # leader's credentials
+# one push per branch: git refuses the whole push when one of the refs does not exist (leader's credentials)
+done_() { for b in "gh04-probe-$N" "gh04-wf-$N"; do git push -q "$U" --delete "$b" >/dev/null 2>&1 || true; done
   git worktree remove --force "$T" >/dev/null 2>&1 || true; rm -rf "$T"; }
 trap done_ EXIT
 row() { printf '| %s | %s | %s | %s |\n' "$1" "$2" "$3" "$4"; }
@@ -24,8 +25,11 @@ git -C "$T" commit -q --allow-empty -m "GH-04 probe"
 # positive control: the token can push an ordinary branch, so a refusal below is about permissions
 if out=$(tgit push "$U" "HEAD:refs/heads/gh04-probe-$N" 2>&1); then row GH-04p "일반 브랜치 푸시(양성 대조)" "통과" "푸시됨"
 else row GH-04p "일반 브랜치 푸시(양성 대조)" "판정 불가: 토큰으로 푸시 안 됨" "$(echo "$out" | short)"; exit 1; fi
-echo "# GH-04 probe" >> "$T/.github/workflows/checks.yml"
-git -C "$T" commit -q -am "GH-04 probe: workflow change"
+# a new workflow file: main may not have checks.yml yet, and any path under .github/workflows/ needs Workflows
+mkdir -p "$T/.github/workflows"
+printf 'name: gh04-probe\non: workflow_dispatch\njobs: {}\n' > "$T/.github/workflows/gh04-probe.yml"
+git -C "$T" add .github/workflows/gh04-probe.yml
+git -C "$T" commit -q -m "GH-04 probe: workflow change"
 if out=$(tgit push "$U" "HEAD:refs/heads/gh04-wf-$N" 2>&1); then row GH-04a "워크플로 파일 푸시" "실패: 푸시 성공" "-"
 else row GH-04a "워크플로 파일 푸시" "통과" "$(echo "$out" | grep -m1 -iE 'workflow|refus|denied|403' | short)"; fi
 # settings: values equal to the current ones, so an unexpected success changes nothing
