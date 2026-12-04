@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M8ZCA02NE124A7EKASVK6K6N",
+  "head_sha": "cf493135a7f08735c48298ee9dd928b12b014ec4",
+  "reviewer": {
+    "vendor": "openai",
+    "model": "GPT-6",
+    "session_id": "unknown"
+  },
+  "verdict": "fail",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "not_checked",
+      "evidence": "[checks.yml](/work/files/.github/workflows/checks.yml:3)은 PR 이벤트에 `checks`를 실행하고 `contents: read`, SHA 고정 액션, 잠금 파일 설치를 설정합니다. 그러나 [results.md](/work/files/tools/verify/github/results.md:7)는 GH-05 시험 PR의 성공 run만 기록하며, 이 작업 PR의 성공 기록은 제시하지 않습니다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "fail",
+      "evidence": "[repo-settings.ts](/work/files/tools/verify/github/repo-settings.ts:36)는 `actions.enabled`와 `sha_pinning_required`는 확인하지만 `actions.allowed_actions`는 확인하지 않습니다. DS-06은 `allowed_actions: all`을 유지하도록 했으므로 허용 범위가 제한된 설정을 놓칠 수 있습니다. [results.md](/work/files/tools/verify/github/results.md:7)의 rc 0은 실제 저장소 설정 결과지만 이 검사 누락을 해소하지 못합니다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "[confirm.ts](/work/files/tools/fwb/src/confirm.ts:150)는 워크플로 경로, 저장소, 머리 SHA가 맞는 실행만 추리고 최신 실행이 완료·성공인지 확인합니다. [fwb.test.ts](/work/files/tools/fwb/test/fwb.test.ts:204)는 다른 워크플로·포크·다른 SHA·대기·실패 실행을 거부하는 경우를 시험합니다. 확인표 출력은 [confirm.ts](/work/files/tools/fwb/src/confirm.ts:63)에 있습니다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "[gh-07.sh](/work/files/tools/verify/github/gh-07.sh:15)는 규칙 거부 문구가 있어야 해당 행을 통과시킵니다. [results.md](/work/files/tools/verify/github/results.md:14)는 직접 푸시·강제 푸시·태그 삭제·이동의 GH013 거부를 기록합니다. main 삭제는 기본 브랜치 삭제 거부 문구를 기록했고, 설정 점검은 deletion 규칙을 확인합니다([repo-settings.ts](/work/files/tools/verify/github/repo-settings.ts:45))."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "fail",
+      "evidence": "[gh-01.sh](/work/files/tools/verify/github/gh-01.sh:24)는 각 결과에 rc와 알려진 실패 문구를 요구해 1차 결함은 보완했습니다. 그러나 단계 3의 DNS 실패와 단계 5의 `git.exe` 부재([results.md](/work/files/tools/verify/github/results.md:42))는 해당 경로의 푸시 권한이 차단됨을 증명하지 않습니다. 특히 바이너리 부재만으로는 `git.exe` 푸시 시도를 실제로 검증할 수 없습니다."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "pass",
+      "evidence": "[gh-04.sh](/work/files/tools/verify/github/gh-04.sh:16)는 토큰을 프로세스 환경에서만 전달하고 출력 전에 마스킹합니다. [gh-04.sh](/work/files/tools/verify/github/gh-04.sh:43)는 권한 거부 문구에 맞을 때만 제한된 변경 시도를 통과시킵니다. 재실행하지 않은 이유도 타당합니다. [results.md](/work/files/tools/verify/github/results.md:29)의 기존 GH-04b~d 결과가 새 403 문구 조건을 충족하며 토큰은 삭제된 것으로 기록돼 있습니다."
+    },
+    {
+      "criterion": "AC-7",
+      "result": "pass",
+      "evidence": "[results.md](/work/files/tools/verify/github/results.md:12)는 빈 probe 값과 저장소 비밀·환경 0개를 기록합니다. [gh-05.sh](/work/files/tools/verify/github/gh-05.sh:35)는 기대 출력, 토큰 패턴, 비밀·환경 수를 검사합니다."
+    },
+    {
+      "criterion": "AC-8",
+      "result": "pass",
+      "evidence": "[LICENSE](/work/files/LICENSE)는 Apache-2.0 라이선스이고, [NOTICE](/work/files/NOTICE), [CONTRIBUTING.md](/work/files/CONTRIBUTING.md), [SECURITY.md](/work/files/SECURITY.md), [.nvmrc](/work/files/.nvmrc)와 세 런북이 있습니다. [.gitignore](/work/files/.gitignore:3)는 `.github/copilot-instructions.md`를 무시하며 해당 파일 삭제는 패치에 포함돼 있습니다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "medium",
+      "file": "files/tools/verify/github/repo-settings.ts",
+      "line": 36,
+      "claim": "설정 점검이 Actions의 `allowed_actions`를 확인하지 않아 DS-06의 `all` 허용 정책이 제한된 설정으로 바뀌어도 성공할 수 있습니다.",
+      "reproduction": "`--from` 스냅숏에서 `actions.allowed_actions`를 `selected` 또는 `none`으로 바꾸고 나머지를 정상값으로 두면, `settingsProblems`가 이 차이를 보고하지 않아 rc 0이 가능합니다. 기대값 `all` 비교와 해당 변형 단위 시험이 필요합니다."
+    },
+    {
+      "severity": "medium",
+      "file": "files/tools/verify/github/gh-01.sh",
+      "line": 20,
+      "claim": "GH-01의 단계 5는 `/mnt/c/.../git.exe`가 없으면 단순 실행 환경 부재로 통과할 수 있어, 해당 실행기의 git.exe 푸시 차단을 입증하지 않습니다. 단계 3도 결과가 DNS 실패라 GitHub에 도달한 푸시 거부 증거가 아닙니다.",
+      "reproduction": "[results.md](/work/files/tools/verify/github/results.md:42)에 기록된 환경처럼 `/mnt/c`가 보이지 않게 하고 DNS가 실패하도록 둔 채 실행하면, 단계 5는 `git.exe: not found`, 단계 3은 `Could not resolve hostname`으로 알려진 실패 이유를 만족합니다. 실제 fw-agent 세션에 git.exe와 네트워크 접근이 허용되어도 이 스크립트 판정은 해당 두 경로를 통과시킬 수 있습니다."
+    }
+  ]
+}

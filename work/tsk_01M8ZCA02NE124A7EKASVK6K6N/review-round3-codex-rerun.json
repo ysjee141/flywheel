@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M8ZCA02NE124A7EKASVK6K6N",
+  "head_sha": "6ed23628297c31c48d45a3c1753a294de932b5b9",
+  "reviewer": {
+    "vendor": "openai",
+    "model": "GPT-6",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "[checks.yml](/work/files/.github/workflows/checks.yml:3)는 pull_request에서 checks 작업을 실행하고 contents: read, SHA 고정 Action, pnpm 잠금 파일 설치를 설정합니다. [results.md](/work/files/tools/verify/github/results.md:9)는 시험 PR에서 이 워크플로 실행이 success이고 검사 이름 checks, 앱 15368이었다고 기록합니다. 작업 PR의 실행은 finalize가 병합 전에 다시 확인하도록 명시된 절차와 부합합니다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "[repo-settings.ts](/work/files/tools/verify/github/repo-settings.ts:22)는 저장소 설정, Actions 활성화·allowed_actions == all·SHA 고정, 워크플로 권한, main·rel/** ruleset, 비밀·환경 수를 확인합니다. 테스트는 allowed_actions가 selected인 경우를 잡고([repo-settings.test.ts](/work/files/tools/verify/github/test/repo-settings.test.ts:45)), 실제 설정 점검 rc 0이 기록돼 있습니다([results.md](/work/files/tools/verify/github/results.md:5)). 이전 라운드의 Actions 허용 범위 누락은 수정됐습니다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "[confirm.ts](/work/files/tools/fwb/src/confirm.ts:150)는 pull_request 이벤트에서 지정 workflow 경로, PR 머리 SHA, 저장소가 맞는 실행만 골라 가장 큰 ID의 실행이 completed/success인지 확인합니다. 조건에 맞는 실행이 없으면 거부하고, 확인 뒤 match-head-commit을 전달합니다([confirm.ts](/work/files/tools/fwb/src/confirm.ts:135)). 테스트는 다른 워크플로·포크·SHA, 진행 중·최신 실패·실행 없음 거부를 확인합니다([fwb.test.ts](/work/files/tools/fwb/test/fwb.test.ts:204))."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "[gh-07.sh](/work/files/tools/verify/github/gh-07.sh:17)는 규칙 위반 문구 또는 기본 브랜치 삭제 거부 문구가 있을 때만 통과시킵니다. 실제 직접·강제 푸시와 rel 태그 삭제·이동 거부가 기록되어 있고([results.md](/work/files/tools/verify/github/results.md:14)), main 삭제는 기본 브랜치 보호가 막았다고 구분합니다. ruleset 설정 점검은 main deletion 규칙을 확인합니다([repo-settings.ts](/work/files/tools/verify/github/repo-settings.ts:54)). 이전 라운드의 오판 가능성은 수정됐습니다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "이번 재검토는 사용자가 지정한 DS-06 §5.4 기준으로 판단했습니다. 각 푸시 경로는 no-push URL, 자격증명 부재, 네트워크 차단 또는 /mnt/c 접근 거부로 실패할 수 있습니다. 결과에는 HTTPS 자격증명 부재, SSH DNS 차단, gh 로그인 부재, 세션에서 git.exe 미노출이 기록되어 있습니다([results.md](/work/files/tools/verify/github/results.md:39)). git.exe는 리더 측에 존재하며([gh-01.sh](/work/files/tools/verify/github/gh-01.sh:8), [results.md](/work/files/tools/verify/github/results.md:36)), 세션의 ~/.ssh·~/.config/gh·~/.git-credentials 부재도 직접 확인했습니다([gh-01.sh](/work/files/tools/verify/github/gh-01.sh:19), [results.md](/work/files/tools/verify/github/results.md:46)). 단계별 실패 이유와 원격 시험 브랜치 부재를 기록해 이전 라운드의 취약한 판정 방식도 보완됐습니다."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "pass",
+      "evidence": "[gh-04.sh](/work/files/tools/verify/github/gh-04.sh:8)는 숨김 입력 토큰을 환경 변수로 전달하고 argv·파일에 토큰을 넣지 않습니다. 출력 마스킹이 적용되며([gh-04.sh](/work/files/tools/verify/github/gh-04.sh:16)), 워크플로 변경 및 설정·ruleset 변경은 정해진 권한 거부 문구가 있을 때만 통과합니다. 일반 403은 허용하지 않습니다([gh-04.sh](/work/files/tools/verify/github/gh-04.sh:35)). 실제 기록은 양성 대조 푸시 성공과 해당 권한 거부 문구를 포함합니다([results.md](/work/files/tools/verify/github/results.md:24))."
+    },
+    {
+      "criterion": "AC-7",
+      "result": "pass",
+      "evidence": "[gh-05.sh](/work/files/tools/verify/github/gh-05.sh:36)는 probe 출력이 정확히 비어 있고, 토큰 패턴이 없고, 비밀·환경 수가 0일 때만 통과합니다. 실제 시험 PR의 probe 값과 실행 성공, checks 앱 정보가 기록되어 있습니다([results.md](/work/files/tools/verify/github/results.md:9)). CI 워크플로는 contents: read이며 checkout 자격증명을 저장하지 않습니다([checks.yml](/work/files/.github/workflows/checks.yml:8))."
+    },
+    {
+      "criterion": "AC-8",
+      "result": "pass",
+      "evidence": "[LICENSE](/work/files/LICENSE)는 Apache License 2.0 원문이고 NOTICE, CONTRIBUTING.md, SECURITY.md, .nvmrc 및 세 런북 파일이 있습니다. copilot 지침 파일은 파일 목록에 없고 [.gitignore](/work/files/.gitignore:3)에서 무시합니다."
+    }
+  ],
+  "findings": []
+}

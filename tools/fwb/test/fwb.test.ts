@@ -196,8 +196,32 @@ test("confirm merge happy path: typed prefix, PR, squash merge, main content che
   assert.match(body, /^## 리뷰\n\n- 없음\(R0\)$/m); assert.match(body, /^## 목표$/m); assert.match(body, /^## 검증 \(재검증 통과\)$/m); assert.ok(body.includes(content));
   const rec = JSON.parse(s.read(`work/${id}/confirm-merge.json`));
   assert.equal(rec.content_hash, content);
+  assert.match(r.out, /6\. Workflow, ruleset, policies\/ or AGENTS\.md changes are R2/);
   const f = s.fwb(["confirm", "merge", "--finalize", id], { tty: true });
-  ok(f); assert.match(f.out, /checks: none/);
+  ok(f); assert.match(f.out, /checks: https:\/\/example\.test\/run\/1/);
+});
+
+test("finalize checks: only a successful checks.yml run of this repository at the PR head merges", { skip }, () => {
+  const s = new Sandbox(); s.fakeGh();
+  const id = r0ToMerge(s, ["true"], false);
+  const content = readChain(path.join(s.root, `work/${id}`)).at(-1)!.content_hash!;
+  ok(s.fwb(["confirm", "merge", id], { tty: true, input: `${content.slice(0, 12)}\n` }));
+  const head = s.git("rev-parse", "origin/task").trim();
+  const run = (o: Record<string, unknown>) => ({ id: 5, path: ".github/workflows/checks.yml", head_sha: head,
+    head_repository: { full_name: "o/r" }, status: "completed", conclusion: "success", html_url: "https://example.test/run/5", ...o });
+  const finalizeWith = (runs: unknown[]) => {
+    writeFileSync(path.join(s.bin, "gh-runs"), JSON.stringify({ workflow_runs: runs }));
+    return s.fwb(["confirm", "merge", "--finalize", id], { tty: true });
+  };
+  fails(finalizeWith([]), "FWB-CHECKS");                                                       // no run yet
+  fails(finalizeWith([run({ path: ".github/workflows/other.yml" })]), "FWB-CHECKS");           // same job name, other workflow
+  fails(finalizeWith([run({ head_repository: { full_name: "fork/r" } })]), "FWB-CHECKS");      // a fork's run
+  fails(finalizeWith([run({ head_sha: "0".repeat(40) })]), "FWB-CHECKS");                      // another commit
+  fails(finalizeWith([run({ status: "in_progress", conclusion: null })]), "FWB-CHECKS");
+  fails(finalizeWith([run({ id: 4 }), run({ conclusion: "failure" })]), "FWB-CHECKS");          // the latest run decides
+  assert.equal(s.git("rev-parse", "origin/main").trim() === head, false, "nothing merged yet");
+  const f = finalizeWith([run({ id: 4, conclusion: "failure" }), run({})]);
+  ok(f); assert.match(f.out, /run\/5/);
 });
 
 

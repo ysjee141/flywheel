@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M8ZCA02NE124A7EKASVK6K6N",
+  "content_hash": "885cb41a734214536afa9d034f7a6ff8502579af88a5ae0d052b9234dd586f1a",
+  "commit": "951d153fd423a933a67f51074f60bbf7cc1fc945",
+  "backend": "bwrap",
+  "commands": [
+    {
+      "cmd": [
+        "fwb-selfcheck"
+      ],
+      "exit": 0,
+      "seconds": 0,
+      "stdout_sha256": "53454f3f3118fcbcc620f9faa12471de77cb57deb9a89c12a248addeea3323ab"
+    },
+    {
+      "cmd": [
+        "node",
+        "--test",
+        "tools/fwb/test/"
+      ],
+      "exit": 0,
+      "seconds": 0,
+      "stdout_sha256": "beaea3d54ce7ab6905d95986dd0e52731cbb43eec1041e543aac43ff78d538a9"
+    },
+    {
+      "cmd": [
+        "node",
+        "--test",
+        "tools/verify/github/test/"
+      ],
+      "exit": 0,
+      "seconds": 0,
+      "stdout_sha256": "407ded1f97a1e61df32c5de6a138b5f06f5bd828e17605e61d41fdd60b5811ad"
+    },
+    {
+      "cmd": [
+        "bash",
+        "-n",
+        "tools/verify/github/gh-01.sh"
+      ],
+      "exit": 0,
+      "seconds": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "cmd": [
+        "bash",
+        "-n",
+        "tools/verify/github/gh-04.sh"
+      ],
+      "exit": 0,
+      "seconds": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "cmd": [
+        "bash",
+        "-n",
+        "tools/verify/github/gh-05.sh"
+      ],
+      "exit": 0,
+      "seconds": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "cmd": [
+        "bash",
+        "-n",
+        "tools/verify/github/gh-07.sh"
+      ],
+      "exit": 0,
+      "seconds": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "ok": true,
+  "at": 1796368705812
+}
