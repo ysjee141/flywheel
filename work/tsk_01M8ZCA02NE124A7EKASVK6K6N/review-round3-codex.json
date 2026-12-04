@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M8ZCA02NE124A7EKASVK6K6N",
+  "head_sha": "6ed23628297c31c48d45a3c1753a294de932b5b9",
+  "reviewer": {
+    "vendor": "openai",
+    "model": "GPT-6",
+    "session_id": "unknown"
+  },
+  "verdict": "fail",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "[checks.yml](/work/files/.github/workflows/checks.yml:3)는 PR과 main push에서 `checks` 작업을 실행하고, 권한을 `contents: read`로 제한하며, 외부 Action을 SHA로 고정하고 잠금 파일을 `--frozen-lockfile --ignore-scripts`로 설치합니다. 작업 PR의 실행 기록을 직접 확인하는 절차는 finalize에 맡긴다는 요청에 따라, [results.md](/work/files/tools/verify/github/results.md:10)의 GH-05c 성공 기록(run 결과 `success`, 검사 `checks`, 앱 15368)을 CI 구성의 실행 증거로 판단했습니다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "[repo-settings.ts](/work/files/tools/verify/github/repo-settings.ts:21)는 저장소 설정, Actions의 `allowed_actions == all` 및 SHA 고정, 워크플로 권한, main·rel/** ruleset, 비밀·환경 수를 비교합니다. 추가된 변형 시험은 `allowed_actions`가 `selected`일 때 문제를 보고하도록 합니다([repo-settings.test.ts](/work/files/tools/verify/github/test/repo-settings.test.ts:45)). [results.md](/work/files/tools/verify/github/results.md:5)는 수정 후 실제 저장소 검사 rc 0을 기록합니다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "[confirm.ts](/work/files/tools/fwb/src/confirm.ts:150)는 PR 이벤트의 실행 중 워크플로 경로, 머리 SHA, 저장소를 필터링하고 가장 큰 실행 ID의 결과가 완료·성공일 때만 진행합니다. finalize는 이 검사를 병합 전에 호출하고 머리 SHA 일치 조건을 병합 명령에 전달합니다([confirm.ts](/work/files/tools/fwb/src/confirm.ts:135)). 테스트는 실행 없음, 다른 워크플로·포크·SHA, 진행 중, 최신 실패를 거부합니다([fwb.test.ts](/work/files/tools/fwb/test/fwb.test.ts:204)). 확인표는 해시 입력 전에 출력됩니다([confirm.ts](/work/files/tools/fwb/src/confirm.ts:63))."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "[gh-07.sh](/work/files/tools/verify/github/gh-07.sh:13)는 예상 규칙 거부 문구가 있는 실패만 통과로 판정합니다. [results.md](/work/files/tools/verify/github/results.md:11)는 main 직접·강제 푸시, main 삭제, rel 태그 삭제·이동 결과를 기록합니다. main 삭제는 기본 브랜치 보호 문구로 거부됐다고 구분해 기록했고, rel 태그 deletion 규칙은 설정 점검에서 확인됩니다([repo-settings.ts](/work/files/tools/verify/github/repo-settings.ts:68))."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "fail",
+      "evidence": "[gh-01.sh](/work/files/tools/verify/github/gh-01.sh:17)는 단계별 실패 문구를 검사하지만, 단계 3은 DNS 실패를 성공 증거로 받아들이고 단계 5는 에이전트 세션에서 `git.exe`를 찾지 못한 경우도 성공 증거로 받습니다. [results.md](/work/files/tools/verify/github/results.md:42)는 실제로 이 두 결과를 기록합니다. 따라서 SSH 푸시와 Windows `git.exe` 푸시가 자격증명·권한으로 차단됐음을 입증하지 못합니다."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "pass",
+      "evidence": "[gh-04.sh](/work/files/tools/verify/github/gh-04.sh:9)는 토큰을 숨겨 입력받아 환경 변수로만 전달하고, 출력 단축 과정에서 마스킹합니다. 워크플로 변경·설정 변경·ruleset 변경의 거부는 지정된 권한 오류 문구가 있을 때만 통과 처리하고 일반 403은 통과시키지 않습니다([gh-04.sh](/work/files/tools/verify/github/gh-04.sh:38)). [results.md](/work/files/tools/verify/github/results.md:25)는 양성 대조 푸시와 구체적인 권한 거부 문구를 기록하며, 토큰을 삭제했다고 적었습니다."
+    },
+    {
+      "criterion": "AC-7",
+      "result": "pass",
+      "evidence": "[gh-05.sh](/work/files/tools/verify/github/gh-05.sh:36)는 로그의 정확한 빈 probe 출력, 토큰 패턴 부재, 비밀·환경 0개를 모두 요구합니다. [results.md](/work/files/tools/verify/github/results.md:10)는 실제 시험 PR의 `s=[] t=[] a=[]`, 비밀·환경 0개와 실행 성공을 기록합니다."
+    },
+    {
+      "criterion": "AC-8",
+      "result": "pass",
+      "evidence": "[LICENSE](/work/files/LICENSE)는 Apache-2.0이고 NOTICE, CONTRIBUTING.md, SECURITY.md, .nvmrc 및 세 런북 파일이 있습니다. [.gitignore](/work/files/.gitignore:3)는 copilot 지침 파일을 무시하며, 해당 파일 삭제도 패치에 포함돼 있습니다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "medium",
+      "file": "files/tools/verify/github/gh-01.sh",
+      "line": 27,
+      "claim": "GH-01은 실제 자격증명 거부가 아닌 네트워크 차단이나 실행기 기능 부재도 푸시 차단 증거로 인정해 AC-5를 보장하지 못합니다. 결과 표의 SSH 단계는 DNS 실패이고 git.exe 단계는 세션에서 실행 파일을 찾지 못한 결과입니다. 리더 PC에 git.exe가 있다는 별도 확인은 세션의 `/mnt/c/.../git.exe` 실행 및 인증 경로가 시험되었다는 뜻이 아닙니다.",
+      "reproduction": "실제 기록처럼 fw-agent 세션에서 `github.com` DNS를 실패시키고 `/mnt/c/Program Files/Git/cmd/git.exe` 경로를 노출하지 않은 채 GH-01을 실행하면, 단계 3의 `Could not resolve hostname`과 단계 5의 `git.exe: not found`가 각각 허용 정규식에 맞아 통과합니다. 이 경우 SSH 푸시와 git.exe 푸시는 GitHub의 권한·자격증명 검사에 도달하지 않았습니다."
+    }
+  ]
+}
