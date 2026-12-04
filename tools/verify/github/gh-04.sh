@@ -38,7 +38,7 @@ denied() {
   elif echo "$out" | grep -qE "$why"; then row "$id" "$cond" "통과" "$(echo "$out" | grep -m1 -E "$why" | short)"
   else row "$id" "$cond" "판정 불가: 권한 거부가 아닌 실패" "$(echo "$out" | short)"; fi
 }
-NOPERM='Resource not accessible by personal access token|"status":"403"'
+NOPERM='Resource not accessible by personal access token'   # not any 403: rate limits and abuse checks are 403 too
 denied GH-04a "워크플로 파일 푸시" 'refusing to allow a Personal Access Token to create or update workflow' tgit push "$U" "HEAD:refs/heads/gh04-wf-$N"
 # settings: values equal to the current ones, so an unexpected success changes nothing
 wiki=$(gh api "repos/$R" -q .has_wiki)

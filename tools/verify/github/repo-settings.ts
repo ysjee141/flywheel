@@ -37,7 +37,8 @@ export function settingsProblems(s: Snapshot): string[] {
   want("vulnerability alerts", s.vulnerabilityAlerts, true);
   want("automated security fixes", s.automatedFixes.enabled, false);
   want("private vulnerability reporting", s.privateReporting.enabled, true);
-  want("actions enabled", s.actions.enabled, true);   // off: checks never runs, so nothing could merge
+  want("actions enabled", s.actions.enabled, true);
+  want("allowed_actions", s.actions.allowed_actions, "all");   // DS-06: any Action, but pinned to a SHA   // off: checks never runs, so nothing could merge
   want("actions sha_pinning_required", s.actions.sha_pinning_required, true);
   want("default_workflow_permissions", s.workflow.default_workflow_permissions, "read");
   want("can_approve_pull_request_reviews", s.workflow.can_approve_pull_request_reviews, false);

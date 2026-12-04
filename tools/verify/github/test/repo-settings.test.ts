@@ -42,6 +42,7 @@ test("each drift is reported (DS-06 test 추가-3)", () => {
     ["main excluded", (s) => { s.rulesets[0].conditions.ref_name.exclude = ["refs/heads/main"]; }, /main ruleset: has exclude/],
     ["tag excluded", (s) => { s.rulesets[1].conditions.ref_name.exclude = ["refs/tags/rel/x"]; }, /tag ruleset: has exclude/],
     ["checks skipped on create", (s) => { s.rulesets[0].rules[4].parameters.do_not_enforce_on_create = true; }, /do_not_enforce_on_create/],
+    ["actions policy changed", (s) => { s.actions.allowed_actions = "selected"; }, /allowed_actions/],
     ["actions off", (s) => { s.actions.enabled = false; }, /actions enabled/],
     ["push protection off", (s) => { s.repo.security_and_analysis.secret_scanning_push_protection.status = "disabled"; }, /push_protection/],
   ];
