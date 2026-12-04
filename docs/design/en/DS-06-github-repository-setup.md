@@ -269,4 +269,4 @@ Running `repo-settings.ts` on a schedule and reporting in the daily digest come 
 | ID | Question | How to check | Work |
 |---|---|---|---|
 | OQ-01 | Can a public repository on the Free plan use tag rulesets and the "allowed merge methods" rule? | **Resolved (W0-4):** both work. Created through the API and confirmed by GH-07 | W0-4 |
-| OQ-02 | Can check-runs be read with a fine-grained token that has only Checks and Actions read and no Workflows? | Measure | W1-11 |
+| OQ-02 | Can check-runs be read with a fine-grained token that has only Checks and Actions read and no Workflows? | Measure. **Partial answer from W0-4:** the temporary token read it without a 403. `main` had no runs, so the list was empty; a non-empty read is checked in W1-11 | W1-11 |

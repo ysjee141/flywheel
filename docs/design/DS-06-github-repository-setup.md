@@ -269,4 +269,4 @@ W0-4는 `github.ts`를 따로 만들지 않았다. 바뀐 것이 finalize의 검
 | ID | 질문 | 확인 방법 | 작업 |
 |---|---|---|---|
 | OQ-01 | 공개 저장소 Free 요금제에서 태그 ruleset과 "허용 병합 방식" 규칙을 쓸 수 있는가? | **해결(W0-4):** 둘 다 된다. API로 만들었고 GH-07이 확인했다 | W0-4 |
-| OQ-02 | fine-grained 토큰에 Checks·Actions 읽기만 주고 Workflows를 빼도 check-run 조회가 되는가? | 실측 | W1-11 |
+| OQ-02 | fine-grained 토큰에 Checks·Actions 읽기만 주고 Workflows를 빼도 check-run 조회가 되는가? | 실측. **W0-4 부분 답:** 임시 토큰으로 403 없이 읽혔다. main에 실행이 없어 빈 목록이었으므로 값이 있는 상태는 W1-11에서 확인 | W1-11 |
