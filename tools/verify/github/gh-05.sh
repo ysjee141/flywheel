@@ -32,7 +32,8 @@ done
 gh run watch "$id" --repo "$R" --interval 10 >/dev/null 2>&1 || true
 concl=$(gh run view "$id" --repo "$R" --json conclusion -q .conclusion)
 gh run view "$id" --repo "$R" --log > "$L"
-line=$(grep -m1 -o 'probe s=\[.*' "$L" | grep -v '\${{' || true)
+# the printed line, not the echoed command (which still holds the ${...} text)
+line=$(grep -o 'probe s=\[[^]]*\] t=\[[^]]*\] a=\[[^]]*\]' "$L" | grep -v '\$' | head -1 || true)
 nsec=$(gh api "repos/$R/actions/secrets" -q .total_count) nenv=$(gh api "repos/$R/environments" -q .total_count)
 if [ -z "$line" ]; then row GH-05 "PR 코드에서 env·secrets 출력" "판정 불가: 출력 줄 없음" "run $id $concl"
 elif [ "$line" = "probe s=[] t=[] a=[]" ] && ! grep -qE 'ghs_[A-Za-z0-9]{20}|github_pat_|gh[pousr]_[A-Za-z0-9]{30}' "$L" && [ "$nsec$nenv" = 00 ]; then
