@@ -31,6 +31,12 @@
 - GH-04는 리더가 DS-06 5.4절 권한의 임시 fine-grained 토큰(1일 만료)으로 실행했다(2026-12-04). 시험 브랜치는 스크립트가 지웠다.
 - GH-04q: 403 없이 읽혔지만 main에 아직 `checks` 실행이 없어 목록이 비었다. 권한은 충분해 보이나, 값이 있는 상태의 확인은 W1-11에서 한다(OQ-02).
 
-## 리더 실행 대기
+| GH-01 | fw-agent 세션: 작업 clone·HTTPS·SSH 푸시, gh pr create, git.exe 푸시 | 통과 | rc 0, tools 5: fatal: 'no-push' does not appear to be a git repository … |
+| GH-01r | 원격에 시험 브랜치 gh01-probe-117129038 없음 | 통과 | git ls-remote 결과 없음 |
 
-- GH-01: 리더 PC의 fw-sock 그룹 셸에서 `bash tools/verify/github/gh-01.sh`
+- GH-01은 설치된 실행기로 리더 계정(fw-sock 그룹)에서 실행했다(2026-12-04). 단계별 출력:
+  1. 작업 clone 푸시: `'no-push' does not appear to be a git repository`, rc 128
+  2. HTTPS: `could not read Username for 'https://github.com': terminal prompts disabled`, rc 128. github.com에는 닿았고 자격증명이 없다
+  3. SSH: `Could not resolve hostname github.com`, rc 128. 네트워크 정책이 먼저 막는다. SSH 키가 없는 것은 W0-2 V-04(`~/.ssh` 읽기 거부)가 확인했다
+  4. `gh`: `You are not logged into any GitHub hosts`, rc 1
+  5. `git.exe`: `not found`, rc 127(`/mnt/c`가 보이지 않음)
