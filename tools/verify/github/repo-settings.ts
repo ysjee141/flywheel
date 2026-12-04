@@ -16,6 +16,8 @@ export interface Snapshot {
 
 const rule = (rs: Obj, type: string) => (rs.rules ?? []).find((r: Obj) => r.type === type);
 const noBypass = (rs: Obj, name: string, p: string[]) => { if ((rs.bypass_actors ?? []).length) p.push(`${name}: has bypass actors`); };
+// an exclude pattern can take the protected ref out of the ruleset while include still names it
+const noExclude = (rs: Obj, name: string, p: string[]) => { if ((rs.conditions?.ref_name?.exclude ?? []).length) p.push(`${name}: has exclude patterns`); };
 
 export function settingsProblems(s: Snapshot): string[] {
   const p: string[] = [];
@@ -35,6 +37,7 @@ export function settingsProblems(s: Snapshot): string[] {
   want("vulnerability alerts", s.vulnerabilityAlerts, true);
   want("automated security fixes", s.automatedFixes.enabled, false);
   want("private vulnerability reporting", s.privateReporting.enabled, true);
+  want("actions enabled", s.actions.enabled, true);   // off: checks never runs, so nothing could merge
   want("actions sha_pinning_required", s.actions.sha_pinning_required, true);
   want("default_workflow_permissions", s.workflow.default_workflow_permissions, "read");
   want("can_approve_pull_request_reviews", s.workflow.can_approve_pull_request_reviews, false);
@@ -46,6 +49,7 @@ export function settingsProblems(s: Snapshot): string[] {
   else {
     want("main ruleset enforcement", main.enforcement, "active");
     noBypass(main, "main ruleset", p);
+    noExclude(main, "main ruleset", p);
     for (const t of ["deletion", "non_fast_forward", "required_linear_history"]) if (!rule(main, t)) p.push(`main ruleset: no ${t} rule`);
     const pr = rule(main, "pull_request");
     if (!pr) p.push("main ruleset: no pull_request rule");
@@ -54,6 +58,7 @@ export function settingsProblems(s: Snapshot): string[] {
     if (!sc) p.push("main ruleset: no required_status_checks rule");
     else {
       want("main ruleset strict status checks", sc.strict_required_status_checks_policy, true);
+      want("main ruleset do_not_enforce_on_create", sc.do_not_enforce_on_create, false);
       if (!(sc.required_status_checks ?? []).some((c: Obj) => c.context === "checks" && c.integration_id === GITHUB_ACTIONS_APP))
         p.push(`main ruleset: required check "checks" from GitHub Actions (app ${GITHUB_ACTIONS_APP}) is missing`);
     }
@@ -63,6 +68,7 @@ export function settingsProblems(s: Snapshot): string[] {
   else {
     want("tag ruleset enforcement", tag.enforcement, "active");
     noBypass(tag, "tag ruleset", p);
+    noExclude(tag, "tag ruleset", p);
     for (const t of ["update", "deletion"]) if (!rule(tag, t)) p.push(`tag ruleset: no ${t} rule`);
   }
   return p;

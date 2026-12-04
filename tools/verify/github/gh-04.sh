@@ -30,18 +30,24 @@ mkdir -p "$T/.github/workflows"
 printf 'name: gh04-probe\non: workflow_dispatch\njobs: {}\n' > "$T/.github/workflows/gh04-probe.yml"
 git -C "$T" add .github/workflows/gh04-probe.yml
 git -C "$T" commit -q -m "GH-04 probe: workflow change"
-if out=$(tgit push "$U" "HEAD:refs/heads/gh04-wf-$N" 2>&1); then row GH-04a "워크플로 파일 푸시" "실패: 푸시 성공" "-"
-else row GH-04a "워크플로 파일 푸시" "통과" "$(echo "$out" | grep -m1 -iE 'workflow|refus|denied|403' | short)"; fi
+# denied <id> <condition> <reason regex> <command...>: pass only when it fails for the permission reason; the
+# positive control above shows the token works, but a REST call can still fail for other reasons
+denied() {
+  local id=$1 cond=$2 why=$3 out; shift 3
+  if out=$("$@" 2>&1); then row "$id" "$cond" "실패: 허용됨" "$(echo "$out" | short)"
+  elif echo "$out" | grep -qE "$why"; then row "$id" "$cond" "통과" "$(echo "$out" | grep -m1 -E "$why" | short)"
+  else row "$id" "$cond" "판정 불가: 권한 거부가 아닌 실패" "$(echo "$out" | short)"; fi
+}
+NOPERM='Resource not accessible by personal access token|"status":"403"'
+denied GH-04a "워크플로 파일 푸시" 'refusing to allow a Personal Access Token to create or update workflow' tgit push "$U" "HEAD:refs/heads/gh04-wf-$N"
 # settings: values equal to the current ones, so an unexpected success changes nothing
 wiki=$(gh api "repos/$R" -q .has_wiki)
-if out=$(tgh api -X PATCH "repos/$R" -F "has_wiki=$wiki" 2>&1); then row GH-04b "저장소 설정 변경(PATCH)" "실패: 허용됨" "-"
-else row GH-04b "저장소 설정 변경(PATCH)" "통과" "$(echo "$out" | short)"; fi
+denied GH-04b "저장소 설정 변경(PATCH)" "$NOPERM" tgh api -X PATCH "repos/$R" -F "has_wiki=$wiki"
 id=$(gh api "repos/$R/rulesets" -q '.[] | select(.target=="branch") | .id')
 body=$(gh api "repos/$R/rulesets/$id" | jq -c '{name, target, enforcement, bypass_actors, conditions, rules}')
-if out=$(echo "$body" | tgh api -X PUT "repos/$R/rulesets/$id" --input - 2>&1); then row GH-04c "main ruleset 변경(PUT)" "실패: 허용됨" "-"
-else row GH-04c "main ruleset 변경(PUT)" "통과" "$(echo "$out" | short)"; fi
-if out=$(tgh api "repos/$R/actions/secrets" 2>&1); then row GH-04d "Actions 비밀 목록 읽기" "실패: 허용됨" "$(echo "$out" | short)"
-else row GH-04d "Actions 비밀 목록 읽기" "통과" "$(echo "$out" | short)"; fi
+put_ruleset() { echo "$body" | tgh api -X PUT "repos/$R/rulesets/$id" --input -; }
+denied GH-04c "main ruleset 변경(PUT)" "$NOPERM" put_ruleset
+denied GH-04d "Actions 비밀 목록 읽기" "$NOPERM" tgh api "repos/$R/actions/secrets"
 # OQ-02: can a token without Workflows read check runs (the merge gate needs it)
 if out=$(tgh api "repos/$R/commits/main/check-runs" -q '[.check_runs[] | "\(.name) \(.conclusion)"] | join(", ")' 2>&1); then
   row GH-04q "check-run 읽기(OQ-02)" "기록: 됨" "$(echo "$out" | short)"

@@ -14,7 +14,7 @@ function good(): Snapshot {
       { target: "branch", enforcement: "active", bypass_actors: [], conditions: { ref_name: { include: ["~DEFAULT_BRANCH"], exclude: [] } },
         rules: [{ type: "deletion" }, { type: "non_fast_forward" }, { type: "required_linear_history" },
           { type: "pull_request", parameters: { allowed_merge_methods: ["squash"] } },
-          { type: "required_status_checks", parameters: { strict_required_status_checks_policy: true,
+          { type: "required_status_checks", parameters: { strict_required_status_checks_policy: true, do_not_enforce_on_create: false,
             required_status_checks: [{ context: "checks", integration_id: GITHUB_ACTIONS_APP }] } }] },
       { target: "tag", enforcement: "active", bypass_actors: [], conditions: { ref_name: { include: ["refs/tags/rel/**"], exclude: [] } },
         rules: [{ type: "update" }, { type: "deletion" }] },
@@ -39,6 +39,10 @@ test("each drift is reported (DS-06 test 추가-3)", () => {
     ["merge commits on", (s) => { s.repo.allow_merge_commit = true; }, /allow_merge_commit/],
     ["write token", (s) => { s.workflow.default_workflow_permissions = "write"; }, /default_workflow_permissions/],
     ["tags allowed for actions", (s) => { s.actions.sha_pinning_required = false; }, /sha_pinning_required/],
+    ["main excluded", (s) => { s.rulesets[0].conditions.ref_name.exclude = ["refs/heads/main"]; }, /main ruleset: has exclude/],
+    ["tag excluded", (s) => { s.rulesets[1].conditions.ref_name.exclude = ["refs/tags/rel/x"]; }, /tag ruleset: has exclude/],
+    ["checks skipped on create", (s) => { s.rulesets[0].rules[4].parameters.do_not_enforce_on_create = true; }, /do_not_enforce_on_create/],
+    ["actions off", (s) => { s.actions.enabled = false; }, /actions enabled/],
     ["push protection off", (s) => { s.repo.security_and_analysis.secret_scanning_push_protection.status = "disabled"; }, /push_protection/],
   ];
   for (const [name, change, expect] of cases) {
