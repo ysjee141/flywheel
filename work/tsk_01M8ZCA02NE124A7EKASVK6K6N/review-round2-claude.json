@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M8ZCA02NE124A7EKASVK6K6N",
+  "head_sha": "cf493135a7f08735c48298ee9dd928b12b014ec4",
+  "reviewer": {
+    "vendor": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "checks.yml:4-9는 pull_request와 main push에서 돌고 permissions는 contents: read다. 외부 Action 3개는 40자 커밋 SHA로 고정됐다(15, 18, 21행). checkout은 persist-credentials: false다(17행). 설치는 `pnpm install --frozen-lockfile --ignore-scripts --dir tools/fwb`다(24행). pull_request_target, workflow_run, secrets 사용은 없다. results.md:12-13에 시험 PR의 checks run 47276312589가 success, 앱 15368로 기록돼 있다. 이 작업 PR 자체의 실행 기록은 패치 밖이라 직접 확인하지 못했다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "repo-settings.ts:22-75 settingsProblems가 병합 방식, Wiki·Projects, 비밀 검사, 경보, Actions enabled(40행, 1차 수정), sha_pinning, 토큰 권한, main ruleset(우회·exclude·do_not_enforce_on_create(61행)·strict·checks+앱 15368·squash), 태그 ruleset(우회·exclude·update·deletion), 비밀 0·환경 0을 비교한다. repo-settings.test.ts는 exclude 2건, do_not_enforce_on_create, actions off 어긋남 시험을 새로 넣었다(fix.diff:181-184). results.md:7에 수정 뒤 재실행한 rc 0이 있다. 1차 지적(exclude 미검사, Actions 활성 미검사)은 고쳐졌다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "confirm.ts:150-160 checksRun은 path가 checks.yml이고 head_sha가 같고 head_repository가 이 저장소인 실행만 보고, id가 가장 큰 것을 골라 completed/success가 아니면 FWB-CHECKS로 거부한다. 실행이 없어도 거부한다. finalize는 gh pr merge 앞에서 호출하고(135행) --match-head-commit을 쓴다(136행). 확인표 6항목은 confirm.ts:64-71이고 91행에서 해시 입력 전에 출력한다. fwb.test.ts:204-221이 없음, 다른 워크플로, 포크, 다른 SHA, 진행 중, 최신 실패를 거부하는 것을 시험한다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "gh-07.sh:16-22 refused()는 푸시가 실패하고 GH013 규칙 위반 메시지 또는 기본 브랜치 삭제 거부 메시지가 있을 때만 통과로 기록한다. 다른 실패는 '판정 불가'다. 1차 지적(어떤 실패든 통과)은 고쳐졌다. results.md:14-19에 GH-07a~e 모두 GH013 또는 refusing to delete 메시지가 있고, GH-07m은 main이 그대로임을 확인한다. main 삭제는 ruleset 앞의 기본 브랜치 보호가 막는다는 점을 results.md:21이 밝히고, deletion 규칙은 repo-settings.ts:53이 확인한다. 새 규칙으로 재실행했다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "gh-01.sh:17-30은 단계마다 rc가 1 이상이고 알려진 거부 이유(no-push, could not read Username, publickey 또는 DNS, gh 로그인 없음, git.exe 없음)가 있을 때만 통과로 기록한다. 순서가 어긋나거나 출력이 없으면 '판정 불가'가 되어 거짓 통과는 없다. 34행의 ls-remote 확인은 그대로다. results.md:36-41에 5단계 모두 이유와 rc가 있고 GH-01r이 통과했다. 3, 5단계는 네트워크 정책과 /mnt/c 부재로 실패하므로 증거가 환경에 기댄다. 다만 AC가 요구하는 것은 실패이고, 이 점은 1차 지적을 단계별 판정으로 처리한 범위 안이다."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "pass",
+      "evidence": "gh-04.sh:8-21 토큰은 read -s로 받아 환경 변수로만 쓴다. git은 credential.helper 함수가 변수를 읽으므로 argv에 값이 없다. gh는 GH_TOKEN 환경이고, 출력은 bash 치환 short()로 가린다(17행). 양성 대조가 실패하면 exit 1이다(26-27행). 35-50행 denied()는 권한 거부 문구(`refusing to allow a Personal Access Token…`, `Resource not accessible by personal access token`)가 있을 때만 통과로 기록한다. 재실행하지 않은 근거도 맞다. results.md:25-28의 기록 출력에 이 문구가 그대로 들어 있어 새 규칙을 이미 만족한다. 기록 출력은 160자로 잘리지만 문구는 앞부분에 있다. 시험 브랜치는 trap이 지운다."
+    },
+    {
+      "criterion": "AC-7",
+      "result": "pass",
+      "evidence": "gh-05.sh:36-41은 실행 로그에서 `probe s=[] t=[] a=[]` 줄이 정확히 맞고, 토큰 패턴이 없고, 저장소 비밀과 환경이 0일 때만 통과한다. 줄이 없으면 '판정 불가'다. 트랩이 PR을 닫고 브랜치를 지운다(10-11행). results.md:12에 run 47276312589 통과가 있다."
+    },
+    {
+      "criterion": "AC-8",
+      "result": "pass",
+      "evidence": "files에 LICENSE, NOTICE, CONTRIBUTING.md, SECURITY.md, .nvmrc와 docs/runbooks/{manual-merge,github-token,repo-settings}.md가 있다. .github/copilot-instructions.md는 패치에서 삭제됐고 .gitignore에 있다. `gh repo view --json licenseInfo`의 실행 기록은 없다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "low",
+      "file": "tools/verify/github/gh-04.sh",
+      "line": 41,
+      "claim": "NOPERM 정규식에 `\"status\":\"403\"`가 들어 있어, 권한과 무관한 403(2차 속도 제한, 남용 탐지, 조직 SSO 거부 등)도 GH-04b~d를 '통과'로 만든다. 문구 `Resource not accessible by personal access token`만으로도 충분하다. 이번 기록 출력에는 이 문구가 있어 결과는 유효하다.",
+      "reproduction": "gh api가 `{\"message\":\"You have exceeded a secondary rate limit\",\"status\":\"403\"}`를 돌려주는 상황에서 gh-04.sh를 실행한다. GH-04b~d가 권한 거부가 아닌데도 '통과'로 기록된다."
+    }
+  ]
+}
