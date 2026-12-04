@@ -94,3 +94,12 @@
 - 승인 페이지가 효력 있는 키 목록(Executor 파일)을 쓰기. 시제품의 `credentials.json`은 미리 검증용 사본이다
 - ES256 외 알고리즘, 임의 난수 도전값
 - 리더 실측 전에 PC 인증기(Windows Hello)로 등록하기(DS-04 5.8절 1번)
+
+## 구현 중 바뀐 점
+
+- DS-01(한·영)은 고치지 않았다. 그룹 표에 `fw-approval`이 이미 있었다(W0-2). change_scope의 두 항목은 쓰이지 않았다.
+- CLI의 일(등록 토큰, 시험 승인, 후보 수락, 재검증)을 `src/admin.ts`로 나눴다. 시험이 같은 함수를 부른다. `cli.ts`는 인자 해석과 확인 질문만 한다.
+- 시험 도우미 `apps/approval-web/test/helpers.ts`(요청, 임시 서버, 움직이는 시계)와 `packages/approval-verify/test/sample.ts`(표본 페이로드)를 더했다.
+- 등록 완료는 검증을 먼저 하고 토큰 파일을 지운다. 검증에 실패한 요청은 토큰을 쓰지 않는다(시험함).
+- `check`는 만료를 `decided_at` 시각으로 본다. 만료는 처음 소비할 때만 본다는 DS-04 5.4절을 따른 것이다.
+- 승인 페이지는 미리 검증용 `credentials.json`의 서명 카운터를 갱신하지 않는다. 카운터의 효력은 Executor 파일에 있다(DS-14).

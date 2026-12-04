@@ -327,6 +327,14 @@ export function verifyRegistration(input: RegistrationInput, ctx: RegistrationCo
 - 라이브러리는 파일, 네트워크, 시계에 직접 접근하지 않는다. 입력만 받는다. 그래서 승인 페이지와 Executor가 같은 코드를 쓰고, 시험에서 시간을 주입할 수 있다.
 - Executor 의존성은 `executor → approval-verify`뿐이다(부록 F.3 패키지 의존성).
 
+**W0-5 실제 구현:** 위 시그니처에서 다음이 다르거나 더해졌다.
+
+1. `ApvErrorCode`에 `APV_SCHEMA`를 더했다. 페이로드가 부록 D.3 형식이 아니거나 정의되지 않은 필드가 있으면 이 코드다. `verifyAssertion`은 1번 확인 전에 형식부터 본다. 조건부 필드가 종류별로 필요한지는 Gateway(DS-10)가 본다.
+2. `parseStrict(text)`를 더했다. `JSON.parse`는 중복 키를 조용히 합치고 `1.0`을 정수로 바꾸므로, 페이로드와 승인 페이지의 파일은 이 함수로만 읽는다.
+3. `expectedOrigin`은 `string`이다. 시험이 다른 포트를 쓴다. 운영에서는 승인 페이지가 `http://localhost:7710`을 넘긴다.
+4. 등록 도전값을 정했다. `registrationChallenge(token) = SHA-256("fw-register-v1" || 0x00 || UTF-8(token))`. 승인 도전값처럼 서버 상태 없이 다시 계산한다.
+5. 시제품 승인 페이지는 `assertion.json`에 `decided_at`만 적는다. `viewed_at`과 거부 화면은 Phase 1(PR 16)에서 더한다. 미리 검증에 실패한 서명은 `approvals/<id>/attempts/`에 남는다.
+
 ## 8. 오류 처리
 
 | 상황 | 승인 페이지 동작 | 기록 |
