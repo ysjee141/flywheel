@@ -86,10 +86,7 @@ export class Sandbox {
 case "$1 $2" in
   "pr create") printf '%s\n' "$@" > "${f}-create-args"; cat > "${f}-create-body"; echo "https://example.test/pr/1" ;;
   "pr view") printf '{"headRefOid":"%s","state":"OPEN"}' "$(git rev-parse origin/task)" ;;
-  "repo view") echo "o/r" ;;
-  # actions/runs: the test's file if any, else one successful checks.yml run for the PR head
-  "api repos/o/r/actions/runs"*) if [ -f "${f}-runs" ]; then cat "${f}-runs"; else
-    printf '{"workflow_runs":[{"id":1,"path":".github/workflows/checks.yml","head_sha":"%s","head_repository":{"full_name":"o/r"},"status":"completed","conclusion":"success","html_url":"https://example.test/run/1"}]}' "$(git rev-parse origin/task)"; fi ;;
+  "pr checks") echo "no checks reported on the 'task' branch" >&2; exit 1 ;;
   "pr merge") git push -q origin "$(git rev-parse origin/task)":refs/heads/main ;;
   *) echo "fake gh: $*" >&2; exit 9 ;;
 esac
