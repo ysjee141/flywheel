@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M8XE5P15BF59SDMV3TMXH3QF",
+  "head_sha": "0759d106f7325c35c0e2d3123dc818b9eea34538",
+  "reviewer": {
+    "vendor": "openai",
+    "model": "GPT-6",
+    "session_id": "unknown"
+  },
+  "verdict": "fail",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "fail",
+      "evidence": "fw-agent-launch.ts:316-321은 신호 핸들러를 등록한 뒤 envFile을 쓰지만, launch.test.ts:120-126은 guardSecret()을 등록하자마자 guardSecret(\"/nonexistent\")()을 호출하고 그 파일에 신호를 보낸다. 따라서 시험은 실제 쓰기 이후의 핸들러가 유지되는 흐름을 검증하지 않는다. launch-check.sh:37-39의 이름 필터 실행은 이 결함을 그대로 포함한다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "fw-agent-launch.ts:288-293은 work/<task>/launch.env를 lstat하여 5분 초과 일반 파일과 링크만 선택한다. :310의 rmSync는 링크 자체를 제거하며, launch.test.ts:137-155는 오래된 파일·링크 선택, 새 파일·다른 이름·링크 대상 보존을 확인한다. 실제 시작 경로에서 정리 함수는 :310에서 새 env 작성 전 호출된다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "linux.sh:141-145의 check_allow_files는 cron.allow와 at.allow에 fw-agent가 정확한 행으로 있으면 실패하고, cmd_install :165-171은 인자 검증 직후이자 users_and_groups 및 directories 전에 검사한다. install-check.sh:8-14는 거부·허용 사례와 검사 순서를 확인한다. 리더 결과 I-08도 거부 rc 1을 기록한다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "host-watch.sh:45-51은 baseline에 없는 cron.allow/at.allow와 README/fw 이외 sudoers.d 파일을 문제로 기록한다. host-watch-check.sh:32-37은 복사본에서 새 cron.allow와 추가 sudoers 파일을 만들고 각각 rc 3 및 동결 사유를 확인한다. 실호스트 결과 H-08/H-09도 통과로 기록됐다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "results/2.1.332.md에는 I-08, L-12, H-08, H-09가 통과로 기록돼 있고, check-results.mjs:24-29는 이 ID들을 REQUIRED에 포함한다. first-install.md:59-64에는 C-00~05, H-01~09가 표기되어 있다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "high",
+      "file": "files/tools/launch/test/launch.test.ts",
+      "line": 124,
+      "claim": "SIGINT·SIGTERM·SIGHUP 시험은 실제 guard handler를 먼저 제거하므로, 신호 수신 시 launch.env를 지우고 128+신호 코드로 종료하는 경로를 검증하지 않는다. 삭제를 끄거나 잘못된 종료 코드를 반환하는 구현도 이 시험을 통과할 수 있다.",
+      "reproduction": "테스트 본문에서 guardSecret(process.argv[1]) 직후 반환된 off가 아닌 guardSecret(\"/nonexistent\")()을 호출한다. 해당 호출은 /nonexistent용 처리기를 설치·해제할 뿐 처음 파일의 처리기는 제거하지 않는다. 첫 guardSecret의 off는 호출된 적 없어 해당 처리기가 남아 있을 수 있으며, 신호 시험의 자식이 실제 등록한 처리기가 있다는 보장이 성립하지 않는다. 첫 guard 자체와 파일 작성 후 신호를 보내고, 별도 해제 테스트를 분리하면 취약점을 재현·검증할 수 있다."
+    }
+  ]
+}
