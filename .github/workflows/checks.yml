@@ -1,0 +1,27 @@
+# Required status check for main (DS-06 5.3). The job name "checks" is what the ruleset requires.
+# No secrets exist in this repository, so a PR printing its environment shows no values (GH-05).
+name: checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12.5.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - run: pnpm install --frozen-lockfile --ignore-scripts --dir tools/fwb
+      # fwb tests make commits in temporary repositories
+      - run: git config --global user.name ci && git config --global user.email ci@invalid
+      - run: node --test tools/fwb/test/ tools/launch/test/ packages/sandbox/test/

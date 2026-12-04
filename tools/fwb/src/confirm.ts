@@ -60,6 +60,16 @@ export function confirmDesign(c: Ctx) {
 
 const gh = (args: string[], cwd: string, input?: string) => execFileSync("gh", args, { cwd, encoding: "utf8", input }).trim();
 
+// Manual merge checklist (DS-06 5.5, docs/runbooks/manual-merge.md). Keep the two in step.
+const CHECKLIST = `Before you type the hash, check:
+  1. The task's verify commands really test the acceptance criteria
+  2. You read the review verdicts; R2 has a verdict from a second vendor
+  3. Re-verification passed in this terminal (above)
+  4. After the PR opens: PR head = re-verified commit, checks passed (--finalize checks this)
+  5. After merge: main content = re-verified content (--finalize checks this)
+  6. Workflow, ruleset, policies/ or AGENTS.md changes are R2 with a confirmed design
+`;
+
 /** Re-verifies, takes the typed hash prefix, records, pushes and opens the PR. */
 export function confirmMerge(c: Ctx) {
   checkEnv();
@@ -78,6 +88,7 @@ export function confirmMerge(c: Ctx) {
     ? JSON.parse(readFileSync(path.join(c.dir, "review.json"), "utf8")) : null;
   const review = verdicts ? verdicts.map((v) => `${v.reviewer?.vendor}: ${v.verdict}, ${v.findings?.length ?? 0} findings`).join("; ") : "none (R0)";
   console.log(`\n${task.title}\nrisk ${task.risk}, ${files.length} files changed, content ${content.slice(0, 12)}\nreview: ${review}\n`);
+  console.log(CHECKLIST);
   const typed = ask("Type the first 12 characters of the content hash to merge: ");
   if (typed !== content.slice(0, 12)) throw new FwbError("FWB-CONFIRM-INPUT", "hash prefix does not match; nothing was merged");
 
@@ -121,17 +132,29 @@ export function finalizeMerge(c: Ctx) {
     throw new FwbError("FWB-STALE", "PR head content differs from the re-verified content. Verify again");
   try { c.repo.git(["merge-base", "--is-ancestor", "origin/main", pr.headRefOid]); }
   catch { throw new FwbError("FWB-STALE-BASE", "main moved since verification. Rebase, then verify and confirm again"); }
-  let checks = "passed";
-  try { gh(["pr", "checks", rec.pr], c.repo.root); } catch (e) {
-    const out = String((e as { stdout?: string }).stdout ?? "") + String((e as { stderr?: string }).stderr ?? "");
-    // Before W0-4 the repository may have no required CI.
-    if (!/no checks reported/i.test(out)) throw new FwbError("FWB-CHECKS", `PR checks did not pass:\n${out.trim()}`);
-    checks = "none";
-  }
+  const run = checksRun(c, pr.headRefOid);
   gh(["pr", "merge", rec.pr, "--squash", "--match-head-commit", pr.headRefOid], c.repo.root);
   c.repo.git(["fetch", "--quiet", "origin", "main"]);
   const main = c.repo.rev("origin/main");
   if (c.repo.contentHash(main) !== rec.content_hash)
     throw new FwbError("FWB-TREE", `main ${main} does not match the re-verified content. Stop all work and investigate`);
-  console.log(`merged ${main} (checks: ${checks}); main content matches ${rec.content_hash.slice(0, 12)}`);
+  console.log(`merged ${main} (checks: ${run.html_url}); main content matches ${rec.content_hash.slice(0, 12)}`);
+}
+
+const CHECKS_WORKFLOW = ".github/workflows/checks.yml";
+interface WorkflowRun { id: number; path: string; head_sha: string; head_repository?: { full_name?: string };
+  status: string; conclusion: string | null; html_url: string }
+
+/** The latest checks.yml run for sha in this repository must have succeeded. A status or another workflow
+ *  that is merely named "checks" does not count (DS-06 test 추가-2). */
+function checksRun(c: Ctx, sha: string): WorkflowRun {
+  const repo = gh(["repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"], c.repo.root);
+  const runs: WorkflowRun[] = JSON.parse(gh(["api",
+    `repos/${repo}/actions/runs?head_sha=${sha}&event=pull_request&per_page=100`], c.repo.root)).workflow_runs ?? [];
+  const run = runs.filter((r) => r.path === CHECKS_WORKFLOW && r.head_sha === sha && r.head_repository?.full_name === repo)
+    .sort((a, b) => b.id - a.id)[0];
+  if (!run) throw new FwbError("FWB-CHECKS", `no ${CHECKS_WORKFLOW} run for ${sha.slice(0, 12)} yet. Wait for CI, then run --finalize again`);
+  if (run.status !== "completed" || run.conclusion !== "success")
+    throw new FwbError("FWB-CHECKS", `${CHECKS_WORKFLOW} is ${run.status}/${run.conclusion ?? "-"}: ${run.html_url}`);
+  return run;
 }

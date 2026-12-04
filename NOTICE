@@ -1,0 +1,9 @@
+Flywheel
+Copyright 2026 The Flywheel authors
+
+This product contains no third-party source code.
+
+Some design rules were adapted, as ideas only, from these projects (see
+docs/evaluations/W0-3-external-tools.md):
+- everything-claude-code (ECC): memory and secret-redaction rules
+- AgentShield: configuration audit rules
