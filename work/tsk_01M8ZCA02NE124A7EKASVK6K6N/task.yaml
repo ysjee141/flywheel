@@ -15,7 +15,7 @@ acceptance:
     when: PR이 열리거나 갱신된다
     then: >-
       `.github/workflows/checks.yml`의 `checks` 작업이 돌아 성공한다. 외부 Action은 커밋 SHA로 고정되고,
-      GITHUB_TOKEN은 contents read, 의존성은 잠금 파일로 `npm ci --ignore-scripts` 설치한다
+      GITHUB_TOKEN은 contents read, 의존성은 잠금 파일로 `pnpm install --frozen-lockfile --ignore-scripts` 설치한다
     verify: { kind: manual, ref: "이 작업 PR의 checks 실행 기록" }
   - id: AC-2
     given: 저장소 설정을 적용한 뒤
@@ -71,7 +71,9 @@ change_scope:
   modify:
     - tools/fwb/src/confirm.ts
     - tools/fwb/test/fwb.test.ts
-    - docs/runbooks/fwb.md
+    - tools/fwb/test/helpers.ts
+    - docs/design/DS-02-build-harness-fwb.md
+    - docs/design/en/DS-02-build-harness-fwb.md
     - docs/design/DS-06-github-repository-setup.md
     - docs/design/en/DS-06-github-repository-setup.md
     - .gitignore
@@ -83,7 +85,6 @@ change_scope:
     - { path: CONTRIBUTING.md, role: "기여 안내" }
     - { path: SECURITY.md, role: "보안 신고" }
     - { path: .nvmrc, role: "CI Node 버전" }
-    - { path: tools/fwb/package-lock.json, role: "CI 잠금 설치" }
     - { path: docs/runbooks/manual-merge.md, role: "수동 병합 확인표" }
     - { path: docs/runbooks/github-token.md, role: "토큰 발급·갱신" }
     - { path: docs/runbooks/repo-settings.md, role: "설정 적용·점검" }
