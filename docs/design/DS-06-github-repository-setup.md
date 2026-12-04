@@ -67,6 +67,8 @@ flowchart LR
 | 이슈 | 켬. 외부 이슈는 T3 입력으로만 다룬다 | §5.6.2 규칙 3 |
 | 비밀 검사, 푸시 보호 | 켬 | 공개 저장소는 무료 |
 | Dependabot 경보 | 켬. 자동 PR은 끔 | PR은 계획을 거쳐야 한다 |
+| 비공개 취약점 보고 | 켬 | `SECURITY.md`의 신고 경로 |
+| Actions SHA 고정 강제(`sha_pinning_required`) | 켬 | 본문 13절 3번을 서버가 강제한다(W0-4 추가) |
 
 ### 5.2 `main` ruleset
 
@@ -108,6 +110,11 @@ jobs:
       - run: pnpm fw map build --check
 ```
 
+**Phase 0 실제 파일(W0-4):** 위 형태의 Phase 0판이다. pnpm 작업 공간, `fw lint`, `fw map`은 W1-1에서 넣는다.
+- `tools/fwb`만 `pnpm install --frozen-lockfile --ignore-scripts`(잠금 파일 `tools/fwb/pnpm-lock.yaml`), Node는 `.nvmrc`의 26(Node 24의 `node --test`는 폴더 인자를 받지 않는다).
+- fwb verify 시험이 bwrap을 쓰므로 러너에 `bubblewrap`을 설치하고 `kernel.apparmor_restrict_unprivileged_userns=0`으로 바꾼다. 러너는 매번 새로 만들어지는 VM이다.
+- `packages/sandbox/test`는 호스트 시험으로 두고 CI에서 돌리지 않는다. SB-07 디스크 검사가 dd 출력의 마지막 줄만 봐서 러너에서 거짓 실패한다(한도는 동작함, W0-9).
+
 - `pull_request_target`, `workflow_run`, 자체 호스팅 러너를 쓰지 않는다(§5.6.2 규칙 3).
 - 저장소 비밀과 환경 비밀을 만들지 않는다. 배포 비밀은 로컬 배포 실행기만 가진다(§5.6.1 규칙 7). 그래서 PR 코드가 비밀을 출력해도 값이 없다(GH-05).
 - Actions 설정: "GitHub Actions가 PR을 만들고 승인하도록 허용" 끔, 기본 워크플로 권한 읽기, 처음 기여자의 워크플로 실행 승인 필요(공개 저장소 기본값 유지).
@@ -138,10 +145,10 @@ DS-02 본문 5.8절의 5~7번을 다음으로 바꾼다.
 1. 재검증까지는 DS-02와 같다(실행 위치 검사, `main`의 `fwb`, 재검증, 내용 해시 앞 12자 입력).
 2. 작업 커밋을 브랜치 `fwb/<작업 ID>`로 푸시한다(리더 계정).
 3. PR을 연다. 본문에 작업 ID, 위험 등급, 내용 해시, 재검증 결과 해시를 쓴다. 이때 `fwb`는 `gh api`(REST)를 쓴다.
-4. `fwb confirm merge --finalize <작업 ID>`: PR의 머리 SHA가 재검증한 커밋과 같은지, `checks`가 그 SHA에서 `success`인지 확인한다.
+4. `fwb confirm merge --finalize <작업 ID>`: PR의 머리 SHA가 재검증한 커밋과 같은지, 그 SHA에서 이 저장소의 `.github/workflows/checks.yml` 실행(Actions runs API의 `path`, `head_repository`)이 `success`인지 확인한다. 이름만 같은 다른 워크플로나 외부 상태는 보지 않는다.
 5. 병합 API를 `merge_method: squash`, `sha: <머리 SHA>`로 부른다.
 6. 원격 `main`을 가져와 병합 커밋의 트리 해시가 재검증한 트리와 같은지 확인한다. 다르면 즉시 알리고 다음 작업을 멈춘다.
-7. `confirm-merge.json`에 PR 번호, 병합 SHA, 트리 해시를 쓴다.
+7. 병합 SHA와 `checks` 실행 주소를 출력한다. 병합 뒤에는 `confirm-merge.json`을 커밋할 작업 브랜치가 없으므로 파일에 쓰지 않는다. PR 주소는 `confirm merge` 때 이미 기록된다(W0-4).
 
 **수동 병합 확인표 (Phase 0, W0-4 산출물):**
 
@@ -171,22 +178,21 @@ DS-02 본문 5.8절의 5~7번을 다음으로 바꾼다.
 | `CONTRIBUTING.md` | 외부 PR은 자동 병합하지 않는다, 이슈는 참고 자료로 다룬다, 보안 신고 경로 |
 | `SECURITY.md` | 취약점 신고 방법(GitHub 비공개 보고) |
 | `docs/runbooks/{manual-merge,github-token,repo-settings}.md` | 확인표, 토큰 갱신, 설정 점검표 |
-| `work/<ID>/confirm-merge.json` | PR 번호, 병합 SHA 추가(DS-02 본문 6.2절 확장) |
+| `work/<ID>/confirm-merge.json` | PR 주소 추가(DS-02 본문 6.2절 확장). 병합 SHA는 출력만 한다(본문 5.5절 7번) |
 
 ## 7. 인터페이스 시그니처
 
 ```ts
-// tools/fwb/src/github.ts  (Phase 0, 리더 계정)
-export function pushTaskBranch(id: string, commit: string): Result<void>;
-export function openPr(id: string, meta: PrMeta): Promise<Result<{ number: number }>>;
-export function checksPassed(repo: string, sha: string): Promise<Result<boolean>>;     // 이름 "checks", GitHub Actions 앱, 워크플로 경로 확인
-export function squashMerge(repo: string, pr: number, sha: string): Promise<Result<{ mergeSha: string }>>;
+// tools/fwb/src/confirm.ts  (Phase 0, 리더 계정. 푸시·PR·병합은 gh CLI)
+function checksRun(c: Ctx, sha: string): WorkflowRun;   // checks.yml, 이 저장소, 그 SHA의 최신 실행이 success. 아니면 FWB-CHECKS
 
 // tools/verify/github/repo-settings.ts
-export function auditRepoSettings(repo: string): Promise<Result<SettingsReport>>;     // 본문 5.1·5.2·5.3절과 비교
+export function snapshot(repo: string): Snapshot;        // gh api로 설정·ruleset·비밀 수를 모음
+export function settingsProblems(s: Snapshot): string[]; // 본문 5.1·5.2·5.3절과 비교. 빈 배열이면 일치
 ```
 
-`auditRepoSettings`는 매주 실행해 설정이 바뀌었으면 하루 요약에 올린다.
+W0-4는 `github.ts`를 따로 만들지 않았다. 바뀐 것이 finalize의 검사 확인 하나이고, 푸시·PR·병합은 `gh`로 충분했다.
+`repo-settings.ts`의 주기 실행과 하루 요약 연결은 W1 이후다.
 
 ## 8. 오류 처리
 
@@ -223,10 +229,10 @@ export function auditRepoSettings(repo: string): Promise<Result<SettingsReport>>
 |---|---|
 | `.github/workflows/checks.yml` | CI |
 | `LICENSE`, `NOTICE`, `CONTRIBUTING.md`, `SECURITY.md`, `.nvmrc` | 저장소 기본 파일 |
-| `tools/fwb/src/github.ts` | Phase 0 병합 절차 |
-| `tools/verify/github/{repo-settings,gh01,gh04,gh05,gh07}.ts` | 시험과 설정 점검 |
+| `tools/fwb/src/confirm.ts` | Phase 0 병합 절차(finalize 검사 확인, 확인표 출력) |
+| `tools/verify/github/repo-settings.ts`, `gh-{01,04,05,07}.sh`, `results.md` | 설정 점검, 시험, 결과 표 |
 | `docs/runbooks/{manual-merge,github-token,repo-settings}.md` | 런북 |
-| GitHub 저장소 설정, ruleset 2개 | 리더가 웹 화면에서 설정하고 점검 스크립트로 확인 |
+| GitHub 저장소 설정, ruleset 2개 | `docs/runbooks/repo-settings.md`의 명령으로 적용하고 점검 스크립트로 확인(W0-4는 리더 결정으로 에이전트가 리더 `gh`로 적용) |
 
 **허용 디렉터리:** 루트 파일, `.github/workflows/`, `tools/fwb/src/`, `tools/verify/github/`, `docs/runbooks/`.
 
@@ -242,7 +248,7 @@ export function auditRepoSettings(repo: string): Promise<Result<SettingsReport>>
 | 4. 설정 점검 스크립트 | → 검증: 추가-3 |
 | 5. `fwb` 병합 절차 | → 검증: 실제 작업 1건을 squash 병합하고 트리 대조, 추가-1·2 |
 | 6. 에이전트 차단 | → 검증: GH-01(W0-2 뒤) |
-| 7. (Phase 1) `fw-publish` 토큰 | → 검증: GH-04 |
+| 7. (Phase 1) `fw-publish` 토큰 | → 검증: GH-04. W0-4에서 같은 권한의 임시 토큰으로 먼저 시험했다(리더 결정, 2026-12-04) |
 
 ## 13. 하지 말 것
 
@@ -262,5 +268,5 @@ export function auditRepoSettings(repo: string): Promise<Result<SettingsReport>>
 
 | ID | 질문 | 확인 방법 | 작업 |
 |---|---|---|---|
-| OQ-01 | 공개 저장소 Free 요금제에서 태그 ruleset과 "허용 병합 방식" 규칙을 쓸 수 있는가? | 저장소 설정 화면에서 확인 | W0-4 |
+| OQ-01 | 공개 저장소 Free 요금제에서 태그 ruleset과 "허용 병합 방식" 규칙을 쓸 수 있는가? | **해결(W0-4):** 둘 다 된다. API로 만들었고 GH-07이 확인했다 | W0-4 |
 | OQ-02 | fine-grained 토큰에 Checks·Actions 읽기만 주고 Workflows를 빼도 check-run 조회가 되는가? | 실측 | W1-11 |

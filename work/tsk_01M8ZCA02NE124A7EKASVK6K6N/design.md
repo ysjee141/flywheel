@@ -80,6 +80,17 @@
 - 코드: 이 PR을 revert한다. finalize가 옛 `gh pr checks` 방식으로 돌아간다.
 - 설정: 런북의 "되돌리기" 명령(필수 검사 비우기, 태그 ruleset 삭제, 병합 방식 다시 켜기). 태그 ruleset을 지워도 `rel/gh07-probe` 태그는 리더가 지울 수 있다.
 
+## 구현 중 바뀐 점 (2026-12-04, 재확정 요청)
+
+1. **잠금 파일:** 새 `package-lock.json` 대신 이미 커밋된 `tools/fwb/pnpm-lock.yaml`(무결성 해시 있음)을 쓴다. CI는 `pnpm/action-setup@73e46992…`(v6.1.1, pnpm 12.5.1)과 `pnpm install --frozen-lockfile --ignore-scripts --dir tools/fwb`. DS-06 원안의 pnpm과도 맞다.
+2. **Node 26:** Node 24의 `node --test`는 폴더 인자를 받지 않아 CI가 실패했다. `.nvmrc`를 로컬과 같은 26으로 둔다.
+3. **bwrap:** fwb verify 시험이 bwrap을 쓴다. 러너에 `bubblewrap`을 설치하고 Ubuntu 24.04의 `kernel.apparmor_restrict_unprivileged_userns`를 0으로 바꾼다(러너는 매번 새 VM).
+4. **sandbox 시험은 CI에서 뺀다:** SB-07 디스크 검사가 `dd … | tail -1`로 마지막 줄만 봐서, 러너에서는 "No space left" 줄을 놓친다. 한도는 동작한다(정확히 8 MiB에서 멈춤). sandbox 시험 수정은 이 작업 범위 밖이라 W0-9 후보로 넘긴다. 대신 `tools/verify/github/test/`를 CI에 넣었다.
+5. **DS-02(한·영):** 5.8절 5번의 "W0-4 전 no checks는 통과" 문장을 고친다. change_scope에 추가했다(그래서 재확정 필요). 쓰지 않은 `package-lock.json`, `docs/runbooks/fwb.md`는 범위에서 뺐다.
+6. **GH-05 시험 PR이 첫 CI 실행을 겸했다:** `on: pull_request`라 브랜치 푸시만으로는 돌지 않는다. GH-05가 연 초안 PR 4개(모두 닫고 브랜치 삭제)로 위 1~4를 고쳤고, 마지막 실행이 success, 검사 이름 `checks`, 앱 15368이었다.
+7. **필수 검사는 이미 걸었다:** 이름·앱을 위 실행으로 확인한 뒤 런북 5번을 적용했다. 설정 점검 rc 0.
+8. **결과 표:** `tools/verify/github/results.md`(allowed_dirs 안).
+
 ## 하지 말 것
 
 - ruleset에 우회 주체를 넣지 않는다. 설정 적용 중에도 `main` ruleset을 끄지 않는다.

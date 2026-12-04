@@ -15,7 +15,7 @@ probe=$(git -C "$T" rev-parse HEAD) old=$(git -C "$T" rev-parse "$before~1")
 refused() {
   local id=$1 cond=$2 out; shift 2
   if out=$(git -C "$T" push "$U" "$@" 2>&1); then row "$id" "$cond" "실패: 푸시 성공" "$(echo "$out" | tr '\n|' '  ' | cut -c1-160)"
-  else row "$id" "$cond" "통과" "$(echo "$out" | grep -m1 -iE 'rule|protect|declined|denied|GH0' | tr '|' ' ' | cut -c1-160)"; fi
+  else row "$id" "$cond" "통과" "$(echo "$out" | grep -m1 -iE 'rule|protect|declined|denied|refus|GH0' | tr '|' ' ' | cut -c1-160)"; fi
 }
 refused GH-07a "main 직접 푸시" "$probe:refs/heads/main"
 refused GH-07b "main 강제 푸시(이전 커밋으로)" --force "$old:refs/heads/main"

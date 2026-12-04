@@ -67,6 +67,8 @@ flowchart LR
 | Issues | On. Outside issues are handled only as T3 input | §5.6.2 rule 3 |
 | Secret scanning, push protection | On | Free for public repositories |
 | Dependabot alerts | On. Automatic PRs off | PRs must go through a plan |
+| Private vulnerability reporting | On | The reporting path in `SECURITY.md` |
+| Require Actions pinned to SHAs (`sha_pinning_required`) | On | The server enforces section 13, item 3 (added in W0-4) |
 
 ### 5.2 `main` Ruleset
 
@@ -108,6 +110,11 @@ jobs:
       - run: pnpm fw map build --check
 ```
 
+**Phase 0 actual file (W0-4):** a Phase 0 version of the form above. The pnpm workspace, `fw lint`, and `fw map` come in W1-1.
+- Only `tools/fwb` is installed with `pnpm install --frozen-lockfile --ignore-scripts` (lockfile `tools/fwb/pnpm-lock.yaml`). Node is 26 from `.nvmrc` (in Node 24, `node --test` does not take a folder argument).
+- The fwb verify tests use bwrap, so the runner installs `bubblewrap` and sets `kernel.apparmor_restrict_unprivileged_userns=0`. The runner is a fresh VM each time.
+- `packages/sandbox/test` stays a host test and does not run in CI. Its SB-07 disk check reads only the last line of dd's output and fails falsely on the runner (the limit holds; W0-9).
+
 - No `pull_request_target`, `workflow_run`, or self-hosted runners (§5.6.2 rule 3).
 - No repository or environment secrets are created. Only the local deploy executor holds deploy secrets (§5.6.1 rule 7). So even if PR code prints secrets, there are no values (GH-05).
 - Actions settings: "Allow GitHub Actions to create and approve pull requests" off, default workflow permissions read, approval required for first-time contributors' workflows (keep the public repository default).
@@ -138,10 +145,10 @@ This replaces steps 5–7 of DS-02 section 5.8.
 1. Up to re-verification, the same as DS-02 (where-it-runs checks, `main`'s `fwb`, re-verification, typing the first 12 characters of the content hash).
 2. Push the task commits to the branch `fwb/<task ID>` (Leader account).
 3. Open a PR with the task ID, risk grade, content hash, and re-verification result hash in the body. `fwb` uses `gh api` (REST) for this.
-4. `fwb confirm merge --finalize <task ID>`: check that the PR head SHA equals the re-verified commit and that `checks` is `success` on that SHA.
+4. `fwb confirm merge --finalize <task ID>`: check that the PR head SHA equals the re-verified commit and that this repository's run of `.github/workflows/checks.yml` on that SHA (the `path` and `head_repository` of the Actions runs API) is `success`. Other workflows or outside statuses that merely share the name are ignored.
 5. Call the merge API with `merge_method: squash` and `sha: <head SHA>`.
 6. Fetch the remote `main` and check that the merge commit's tree hash equals the re-verified tree. If not, alert at once and stop the next task.
-7. Write the PR number, merge SHA, and tree hash to `confirm-merge.json`.
+7. Print the merge SHA and the `checks` run URL. After the merge there is no task branch to commit `confirm-merge.json` to, so it is not written. The PR URL is already recorded at `confirm merge` (W0-4).
 
 **Manual merge checklist (Phase 0, W0-4 artifact):**
 
@@ -171,22 +178,21 @@ The checklist lives in `docs/runbooks/manual-merge.md`, and `fwb confirm merge` 
 | `CONTRIBUTING.md` | Outside PRs are never auto-merged, issues are treated as reference material, how to report security issues |
 | `SECURITY.md` | How to report vulnerabilities (GitHub private reporting) |
 | `docs/runbooks/{manual-merge,github-token,repo-settings}.md` | Checklist, token renewal, settings checklist |
-| `work/<ID>/confirm-merge.json` | Adds PR number and merge SHA (extends DS-02 section 6.2) |
+| `work/<ID>/confirm-merge.json` | Adds the PR URL (extends DS-02 section 6.2). The merge SHA is only printed (section 5.5, step 7) |
 
 ## 7. Interface Signatures
 
 ```ts
-// tools/fwb/src/github.ts  (Phase 0, Leader account)
-export function pushTaskBranch(id: string, commit: string): Result<void>;
-export function openPr(id: string, meta: PrMeta): Promise<Result<{ number: number }>>;
-export function checksPassed(repo: string, sha: string): Promise<Result<boolean>>;     // name "checks", GitHub Actions app, workflow path checked
-export function squashMerge(repo: string, pr: number, sha: string): Promise<Result<{ mergeSha: string }>>;
+// tools/fwb/src/confirm.ts  (Phase 0, Leader account. Push, PR, and merge use the gh CLI)
+function checksRun(c: Ctx, sha: string): WorkflowRun;   // latest checks.yml run of this repository on that SHA is success, else FWB-CHECKS
 
 // tools/verify/github/repo-settings.ts
-export function auditRepoSettings(repo: string): Promise<Result<SettingsReport>>;     // compared with sections 5.1, 5.2, 5.3
+export function snapshot(repo: string): Snapshot;        // collects settings, rulesets, and secret counts with gh api
+export function settingsProblems(s: Snapshot): string[]; // compared with sections 5.1, 5.2, 5.3; empty means it matches
 ```
 
-`auditRepoSettings` runs weekly and reports changed settings in the daily digest.
+W0-4 did not create a separate `github.ts`. The only change was the check in finalize, and `gh` was enough for push, PR, and merge.
+Running `repo-settings.ts` on a schedule and reporting in the daily digest come after W1.
 
 ## 8. Error Handling
 
@@ -223,10 +229,10 @@ export function auditRepoSettings(repo: string): Promise<Result<SettingsReport>>
 |---|---|
 | `.github/workflows/checks.yml` | CI |
 | `LICENSE`, `NOTICE`, `CONTRIBUTING.md`, `SECURITY.md`, `.nvmrc` | Basic repository files |
-| `tools/fwb/src/github.ts` | Phase 0 merge procedure |
-| `tools/verify/github/{repo-settings,gh01,gh04,gh05,gh07}.ts` | Tests and settings check |
+| `tools/fwb/src/confirm.ts` | Phase 0 merge procedure (finalize check verification, checklist output) |
+| `tools/verify/github/repo-settings.ts`, `gh-{01,04,05,07}.sh`, `results.md` | Settings check, tests, results table |
 | `docs/runbooks/{manual-merge,github-token,repo-settings}.md` | Runbooks |
-| GitHub repository settings, two rulesets | The Leader sets them in the web UI; the check script confirms |
+| GitHub repository settings, two rulesets | Applied with the commands in `docs/runbooks/repo-settings.md` and confirmed by the check script (in W0-4 the agent applied them with the Leader's `gh`, by the Leader's decision) |
 
 **Allowed directories:** root files, `.github/workflows/`, `tools/fwb/src/`, `tools/verify/github/`, `docs/runbooks/`.
 
@@ -242,7 +248,7 @@ export function auditRepoSettings(repo: string): Promise<Result<SettingsReport>>
 | 4. Settings check script | → verify: Extra-3 |
 | 5. `fwb` merge procedure | → verify: squash-merge one real task and compare trees; Extra-1 and 2 |
 | 6. Agent blocking | → verify: GH-01 (after W0-2) |
-| 7. (Phase 1) `fw-publish` token | → verify: GH-04 |
+| 7. (Phase 1) `fw-publish` token | → verify: GH-04. Tested first in W0-4 with a temporary token of the same permissions (Leader's decision, 2026-12-04) |
 
 ## 13. Do Not
 
@@ -262,5 +268,5 @@ export function auditRepoSettings(repo: string): Promise<Result<SettingsReport>>
 
 | ID | Question | How to check | Work |
 |---|---|---|---|
-| OQ-01 | Can a public repository on the Free plan use tag rulesets and the "allowed merge methods" rule? | Check in the repository settings UI | W0-4 |
+| OQ-01 | Can a public repository on the Free plan use tag rulesets and the "allowed merge methods" rule? | **Resolved (W0-4):** both work. Created through the API and confirmed by GH-07 | W0-4 |
 | OQ-02 | Can check-runs be read with a fine-grained token that has only Checks and Actions read and no Workflows? | Measure | W1-11 |
