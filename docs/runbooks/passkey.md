@@ -12,7 +12,7 @@ DS-04. 승인 인증기는 PC 밖의 휴대폰 2대다. 기본은 iPhone(iCloud 
 - 명령은 저장소 루트에서 실행한다. `D`는 시제품 파일 폴더다.
 
 ```bash
-D=~/fw-w05-approve
+export D=~/fw-w05-approve                             # 두 터미널 모두에서 실행한다
 node apps/approval-web/src/cli.ts serve --dir "$D"      # 터미널 1: 끝날 때까지 켜 둔다
 ```
 

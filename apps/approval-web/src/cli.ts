@@ -1,5 +1,6 @@
 // node apps/approval-web/src/cli.ts <serve|register|sample|accept|check> --dir D [--port 7710] ...
 import { createInterface } from "node:readline/promises";
+import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { acceptCandidate, newRegistration, newSample, origin, recheck } from "./admin.ts";
 import { paths, readJson } from "./files.ts";
@@ -7,7 +8,8 @@ import { startServer } from "./server.ts";
 
 const { values: v, positionals: [cmd, arg] } = parseArgs({ allowPositionals: true,
   options: { dir: { type: "string" }, port: { type: "string", default: "7710" }, label: { type: "string" } } });
-const dir = v.dir ?? fail("--dir is required"), port = Number(v.port);
+// an empty --dir (an unset shell variable) would write into the current folder
+const dir = v.dir ? resolve(v.dir) : fail("--dir is required"), port = Number(v.port);
 function fail(m: string): never { console.error(m); process.exit(2); }
 
 try {
@@ -19,10 +21,10 @@ switch (cmd) {
   }
   case "register": {
     const t = newRegistration(dir, v.label ?? fail("--label is required"));
-    console.log(`${origin(port)}/register/${t}\n(one-time, valid 10 minutes)`);
+    console.log(`${origin(port)}/register/${t}\n(one-time, valid 10 minutes, dir ${dir})`);
     break;
   }
-  case "sample": console.log(`${origin(port)}/a/${newSample(dir)}`); break;
+  case "sample": console.log(`${origin(port)}/a/${newSample(dir)}\n(dir ${dir})`); break;
   case "accept": {
     const c = readJson(paths(dir).candidate(arg ?? fail("candidate ID is required"))) as { label: string; fingerprint: string } | null;
     if (!c) fail(`no candidate ${arg}`);
