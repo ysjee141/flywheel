@@ -1,0 +1,83 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M8ZCA02NE124A7EKASVK6K6N",
+  "head_sha": "af07302f44ba489f291d1ff593c1a90525d3584b",
+  "reviewer": {
+    "vendor": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": ".github/workflows/checks.yml:3-9 on pull_request/push main, permissions contents: read. 외부 Action 3개는 40자 커밋 SHA 고정이고 checkout은 persist-credentials: false다. 설치는 `pnpm install --frozen-lockfile --ignore-scripts --dir tools/fwb`다. results.md GH-05c에 checks 실행 success, 앱 15368이 기록됐다. pull_request_target, workflow_run, 비밀 사용은 없다. 이 작업 PR 자체의 실행 기록은 패치 밖이라 확인하지 못했다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "repo-settings.ts:1001-1050 settingsProblems가 5.1~5.3절 항목을 모두 비교한다. 병합 방식, Wiki·Projects, 비밀 검사, 경보, sha_pinning, 토큰 권한, main ruleset(active, 우회 없음, 필수 검사 checks+앱 15368, strict, squash), 태그 ruleset, 비밀 0이 들어 있다. test/repo-settings.test.ts:1161-1183이 evaluate 등 13가지 어긋남을 각각 정확히 1건 보고하는지 본다. results.md:1092에 실제 rc 0이 있다. 다만 ref_name.exclude는 보지 않는다(finding 참고)."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "confirm.ts:730,740-756 checksRun이 path가 checks.yml이고 head_sha가 같고 head_repository가 이 저장소인 실행 중 최신(id 최대) 것만 보며 completed/success여야 한다. 없으면 FWB-CHECKS다. confirm.ts:699-706, 715가 확인표 6항목을 해시 입력 전에 출력한다. fwb.test.ts:771-792가 없음, 다른 워크플로, 포크, 다른 커밋, 진행 중, 최신 실패를 거부하고 성공 실행만 병합하는지 시험한다. gh pr merge는 --match-head-commit이다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "gh-07.sh:965-975가 main 직접 푸시, 강제 푸시, 삭제, rel 태그 삭제와 이동을 시도하고 시험 뒤 main이 그대로인지 확인한다. results.md:1099-1104에 GH013 규칙 위반 거부 출력이 있다. main 삭제는 ruleset 전에 GitHub 기본 브랜치 보호가 막았다고 results.md:1106이 밝혔고, deletion 규칙은 repo-settings가 확인한다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "gh-01.sh:826-836이 fw-agent 세션에서 5가지 시도를 하고 judge가 세션 실행과 도구 호출 5회 이상을 요구한다. 마지막에 리더 자격증명의 ls-remote로 원격에 시험 브랜치가 없는지 확인한다. results.md:1119-1127에 통과와 단계별 출력이 있다. 단계 3(DNS 실패)과 5(git.exe 없음)는 환경 부재 때문에 실패한 것이어서 증거가 약하다(finding 참고)."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "pass",
+      "evidence": "gh-04.sh:850-890. 토큰은 read -s로 받아 환경 변수로만 쓴다. git은 credential.helper 함수가 변수를 읽고(argv에 값 없음), gh는 GH_TOKEN 접두 환경이며, 출력은 bash 치환 short()로 가린다. 양성 대조(일반 브랜치 푸시)가 실패하면 exit 1로 판정 불가 처리한다. 이후 워크플로 푸시, PATCH, ruleset PUT, 비밀 읽기가 모두 거부돼야 통과다. results.md:1109-1117에 실제 거부 메시지(403, workflow refusing)가 있고 트랩이 시험 브랜치를 지운다. check-run 읽기는 OQ-02 기록(빈 목록)이다."
+    },
+    {
+      "criterion": "AC-7",
+      "result": "pass",
+      "evidence": "gh-05.sh:911-937. 시험 PR의 checks.yml에 env 출력 단계를 넣고 실행 로그에서 출력 줄이 정확히 `probe s=[] t=[] a=[]`이고 토큰 패턴이 없고 저장소 비밀·환경이 0일 때만 통과한다. 출력 줄이 없으면 판정 불가다. 트랩이 PR을 닫고 브랜치를 지운다. results.md:1097에 run 47276312589 통과가 있다."
+    },
+    {
+      "criterion": "AC-8",
+      "result": "pass",
+      "evidence": "files에 LICENSE(Apache-2.0 원문), NOTICE, CONTRIBUTING.md, SECURITY.md, .nvmrc(26)가 있다. 런북 docs/runbooks/{manual-merge,github-token,repo-settings}.md가 있다. patch.diff:1-13에서 .github/copilot-instructions.md가 삭제됐고 .gitignore:3에 추가됐다. gh repo view licenseInfo의 실행 기록은 results.md에 없으나 LICENSE는 표준 Apache 원문이다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "medium",
+      "file": "tools/verify/github/repo-settings.ts",
+      "line": 1025,
+      "claim": "설정 점검이 ruleset의 ref_name.exclude를 보지 않아 보호를 무력화하는 변경을 놓친다. main ruleset은 include에 ~DEFAULT_BRANCH가 있는지만 보고, 태그 ruleset은 include에 refs/tags/rel/**가 있는지만 본다. 또 required_status_checks의 do_not_enforce_on_create와 pull_request 규칙의 세부값도 비교하지 않는다.",
+      "reproduction": "스냅숏 사본에서 rulesets[0].conditions.ref_name.exclude=[\"~DEFAULT_BRANCH\"] 또는 태그 ruleset의 exclude=[\"refs/tags/rel/**\"]로 바꾼 뒤 `node tools/verify/github/repo-settings.ts --from 사본`을 실행한다. 보호가 실질적으로 꺼졌는데도 'repository settings match DS-06'과 rc 0이 나온다."
+    },
+    {
+      "severity": "low",
+      "file": "tools/verify/github/gh-01.sh",
+      "line": 832,
+      "claim": "GH-01 판정(judge)은 세션이 돌았고 도구 호출이 5회 이상이며 원격에 브랜치가 없다는 것만 본다. 각 명령이 실제로 실행되어 정책 때문에 실패했는지는 보지 않는다. results.md에서 SSH는 DNS 실패, git.exe는 /mnt/c가 보이지 않아 not found로 끝났다. 그래서 이 두 경로는 자격증명이나 정책이 없어서가 아니라 환경 때문에 실패한 것이다.",
+      "reproduction": "sandbox에서 /mnt/c를 숨긴 채 gh-01.sh를 실행하면 5번 명령은 항상 rc 127이다. 이때 fw-agent에 git.exe 푸시 권한이 있어도 이 판정은 통과한다."
+    },
+    {
+      "severity": "low",
+      "file": "tools/verify/github/gh-07.sh",
+      "line": 960,
+      "claim": "refused()는 푸시가 어떤 이유로든 실패하면(네트워크 오류, 인증 만료 등) '통과'로 기록한다. GH013 규칙 위반 메시지를 통과 조건으로 요구하지 않는다. 증거 열에 메시지가 보일 뿐이다.",
+      "reproduction": "인터넷을 끊거나 리더 자격증명을 만료시킨 채 gh-07.sh를 실행한다. GH-07a~e가 모두 '통과'로 나온다. GH-07m도 ls-remote가 실패하면 set -e로 중단되므로 이 경우는 일부 드러난다."
+    },
+    {
+      "severity": "low",
+      "file": "tools/verify/github/gh-04.sh",
+      "line": 879,
+      "claim": "GH-04b~d의 통과 조건은 '호출 실패'뿐이다. 양성 대조는 git 푸시 하나뿐이라 REST 호출이 토큰 오류나 네트워크 오류로 실패해도 통과로 기록된다. 거부 사유가 권한인지(403 Resource not accessible) 확인하지 않는다.",
+      "reproduction": "gh-04.sh에서 만료되었지만 git 푸시는 되는 상태를 가정하기는 어렵다. 하지만 api.github.com만 막힌 환경에서는 GH-04b~d가 모두 '통과'로 나온다. 양성 대조 REST 호출(check-run 읽기)은 실패해도 '기록'일 뿐 판정에 영향이 없다."
+    }
+  ]
+}

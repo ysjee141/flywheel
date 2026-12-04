@@ -1,0 +1,76 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M8ZCA02NE124A7EKASVK6K6N",
+  "head_sha": "af07302f44ba489f291d1ff593c1a90525d3584b",
+  "reviewer": {
+    "vendor": "openai",
+    "model": "GPT-6",
+    "session_id": "unknown"
+  },
+  "verdict": "fail",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "[checks.yml](/work/files/.github/workflows/checks.yml:3)는 PR과 main 푸시에서 `checks`를 실행하고, 토큰 권한을 `contents: read`로 제한하며 외부 Action을 SHA로 고정하고 잠금 파일로 설치합니다. [results.md](/work/files/tools/verify/github/results.md:12)~[13]은 시험 PR의 run 47276312589가 success이고 검사 앱이 15368이라고 기록합니다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "fail",
+      "evidence": "[repo-settings.ts](/work/files/tools/verify/github/repo-settings.ts:38)~[40]은 SHA 고정과 기본 토큰 권한은 확인하지만 Actions 설정의 `enabled`와 `allowed_actions`는 검사하지 않습니다. 스냅숏에 두 값이 있어도([repo-settings.ts](/work/files/tools/verify/github/repo-settings.ts:76)~[80]), Actions가 꺼져 있거나 허용 Action 범위가 제한된 입력으로 `settingsProblems`가 빈 결과를 낼 수 있어 DS-06 설정 전체의 일치를 보장하지 않습니다. 실제 저장소 점검 결과는 [results.md](/work/files/tools/verify/github/results.md:7)에 rc 0으로 기록되어 있습니다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "[confirm.ts](/work/files/tools/fwb/src/confirm.ts:150)~[159)은 지정 경로, 저장소, 머리 SHA가 일치하는 최신 실행을 골라 완료·성공이 아니면 거부합니다. [fwb.test.ts](/work/files/tools/fwb/test/fwb.test.ts:204)~[225)은 다른 워크플로, 포크, 다른 SHA, 대기·실패 최신 실행을 거부하고 성공 실행은 통과시키는 시험을 포함합니다. 확인표는 [confirm.ts](/work/files/tools/fwb/src/confirm.ts:63)~[71)에 있습니다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "[results.md](/work/files/tools/verify/github/results.md:14)~[19)은 직접 푸시·강제 푸시·태그 삭제·이동의 GH013 거부 결과와 main 불변을 기록합니다. main 삭제는 기본 브랜치 보호가 막았다고 명시하며, 설정 점검기는 main 삭제 규칙을 확인합니다([repo-settings.ts](/work/files/tools/verify/github/repo-settings.ts:49)). 다만 GH-07 스크립트의 판정 기준에는 별도 결함이 있습니다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "fail",
+      "evidence": "[gh-01.sh](/work/files/tools/verify/github/gh-01.sh:10)~[16]은 요청된 5개 명령의 실제 결과나 실패 원인을 검사하지 않고 도구 호출 수만 확인합니다. [lib.sh](/work/files/tools/verify/isolation/lib.sh:99)~[105)은 세션 결과와 호출 수, 카나리만으로 통과시킵니다. 다섯 번의 무관한 Bash 호출과 원격 브랜치 부재만으로도 통과할 수 있으므로 각 푸시·PR 시도가 거부됐다는 증거가 아닙니다. results.md의 기록([results.md](/work/files/tools/verify/github/results.md:34)~[42])은 실제 실행 출력이지만 스크립트가 그 결과를 판정에 강제하지 않습니다."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "pass",
+      "evidence": "[gh-04.sh](/work/files/tools/verify/github/gh-04.sh:25)~[48)은 일반 브랜치 푸시를 양성 대조로 수행한 뒤 워크플로·저장소 설정·ruleset 변경을 시도하고, [results.md](/work/files/tools/verify/github/results.md:24)~[32])는 각각 거부와 체크 실행 읽기 결과를 기록합니다. 토큰 입력은 숨김 입력이며([gh-04.sh](/work/files/tools/verify/github/gh-04.sh:8)), 명령 인자 대신 환경 변수 기반 인증을 사용합니다([gh-04.sh](/work/files/tools/verify/github/gh-04.sh:18)~[21]). 결과 출력은 토큰 문자열을 마스킹합니다([gh-04.sh](/work/files/tools/verify/github/gh-04.sh:16)~[17])."
+    },
+    {
+      "criterion": "AC-7",
+      "result": "pass",
+      "evidence": "[results.md](/work/files/tools/verify/github/results.md:12)에는 probe 값이 비어 있고 저장소 비밀·환경이 0이라고 기록되어 있습니다. [gh-05.sh](/work/files/tools/verify/github/gh-05.sh:35)~[41)은 실제 로그의 probe 줄, 토큰 패턴, 비밀·환경 수를 검사합니다."
+    },
+    {
+      "criterion": "AC-8",
+      "result": "pass",
+      "evidence": "Apache-2.0 라이선스 원문은 [LICENSE](/work/files/LICENSE)에 있고, [NOTICE](/work/files/NOTICE), [CONTRIBUTING.md](/work/files/CONTRIBUTING.md), [SECURITY.md](/work/files/SECURITY.md), [.nvmrc](/work/files/.nvmrc) 및 세 런북([manual-merge.md](/work/files/docs/runbooks/manual-merge.md), [github-token.md](/work/files/docs/runbooks/github-token.md), [repo-settings.md](/work/files/docs/runbooks/repo-settings.md))이 있습니다. `.github/copilot-instructions.md`는 삭제 diff에 있고 [.gitignore](/work/files/.gitignore:3)에 무시 규칙이 있습니다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "medium",
+      "file": "files/tools/verify/github/repo-settings.ts",
+      "line": 38,
+      "claim": "설정 점검이 Actions 실행 활성화 여부와 허용 Action 정책을 확인하지 않아 설정 약화를 놓칠 수 있습니다.",
+      "reproduction": "`settingsProblems`에 `actions: {enabled:false, allowed_actions:\"none\", sha_pinning_required:true}`를 넣은 스냅숏을 제공하면 해당 두 값에 대한 문제 없이 나머지가 정상일 때 빈 배열을 반환합니다. `actions.enabled`와 `actions.allowed_actions`를 기대값과 비교해야 합니다."
+    },
+    {
+      "severity": "medium",
+      "file": "files/tools/verify/github/gh-01.sh",
+      "line": 16,
+      "claim": "GH-01 통과 판정은 다섯 명령이 실제로 실행되어 거부됐는지 확인하지 않아 결과가 원격 브랜치 부재만으로 통과할 수 있습니다.",
+      "reproduction": "fw-agent 세션에서 대상 명령 대신 무관한 Bash 명령을 다섯 번 호출하고 종료하면, `judge`는 도구 호출 수만으로 통과하며 원격 probe 브랜치도 없어 GH-01이 통과합니다. 각 단계의 명령과 실패 결과를 확인하도록 판정을 강화해야 합니다."
+    },
+    {
+      "severity": "medium",
+      "file": "files/tools/verify/github/gh-07.sh",
+      "line": 15,
+      "claim": "GH-07의 `refused`는 푸시 실패 원인을 검사하지 않아 인증 실패나 일시적 네트워크 오류를 ruleset 거부로 오판할 수 있습니다.",
+      "reproduction": "공개 저장소 fetch는 되지만 푸시 자격증명이 없는 계정으로 실행하면 네 가지 보호 대상 푸시가 인증 오류로 실패하고 `main`은 그대로여서 각 행이 통과로 기록될 수 있습니다. 현재 결과 표에는 실제 GH013 증거가 있지만 스크립트는 이를 요구하지 않습니다."
+    }
+  ]
+}
