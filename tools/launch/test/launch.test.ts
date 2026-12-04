@@ -120,9 +120,13 @@ test("launch.env signals: SIGINT, SIGTERM and SIGHUP remove the file and exit 12
       const child = spawn(process.execPath, ["--input-type=module", "-e", `
         import { writeFileSync } from "node:fs";
         import { guardSecret } from ${JSON.stringify(mod)};
-        const off = guardSecret(process.argv[1]); writeFileSync(process.argv[1], "TOKEN=x");
-        // taking the guard off must leave no handler behind
-        guardSecret("/nonexistent")(); if (process.listenerCount("SIGTERM") !== 1) process.exit(9);
+        // the guard under test stays on; a second, decoy guard is put on and taken off to check that
+        // taking a guard off removes only its own handlers
+        guardSecret(process.argv[1]); writeFileSync(process.argv[1], "TOKEN=x");
+        const takeOffDecoy = guardSecret("/nonexistent");
+        if (process.listenerCount("SIGTERM") !== 2) process.exit(9);
+        takeOffDecoy();
+        if (process.listenerCount("SIGTERM") !== 1) process.exit(9);
         console.log("ready"); setInterval(() => {}, 1000);`, f], { stdio: ["ignore", "pipe", "inherit"] });
       await new Promise<void>((res) => child.stdout.once("data", () => res()));
       assert.ok(existsSync(f), `${sig}: file written`);
