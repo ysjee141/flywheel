@@ -3,12 +3,13 @@
 # The watch runs on a copy (same layout, owned by the leader) so the test needs no root.
 source "$(dirname "$0")/lib.sh"
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
-mkdir -p "$W/lib/policies/p" "$W/home"
+mkdir -p "$W/lib/policies/p" "$W/home" "$W/etc/sudoers.d"
+: > "$W/etc/sudoers.d/README"; : > "$W/etc/sudoers.d/fw"
 echo "schema: 1" > "$W/lib/policies/p/base.yaml"; echo launcher > "$W/lib/fw-agent-launch"
 for d in .config .config/systemd .config/autostart .config/environment.d .local .local/share .local/share/systemd; do mkdir -p "$W/home/$d"; done
 for f in .bashrc .profile .zshrc .bash_profile .bash_login .bash_logout; do : > "$W/home/$f"; done
 find "$W/lib" -type f | sort | xargs sha256sum > "$W/baseline"
-HW=("$ROOT/tools/install/host-watch.sh" --lib "$W/lib" --baseline "$W/baseline" --freeze "$W/freeze" --agent-home "$W/home" --report "$W/report" --owner "$(id -un)"
+HW=("$ROOT/tools/install/host-watch.sh" --lib "$W/lib" --baseline "$W/baseline" --freeze "$W/freeze" --agent-home "$W/home" --report "$W/report" --owner "$(id -un)" --etc "$W/etc"
   --agent-user "$(id -un)" "$(id -nG "$(id -un)" | tr ' ' '\n' | sort | xargs)")
 set +e
 "${HW[@]}" > "$W/o1" 2>&1; r1=$?
@@ -28,6 +29,13 @@ rm -f "$W/freeze" "$W/lib/fw-agent-laun"
 rm -f "$W/freeze"; rmdir "$W/home/.config/environment.d"
 "${HW[@]}" > /dev/null 2>&1; r4=$?
 [ $r4 = 3 ] && grep -q '^owner: ' "$W/freeze" && row H-04 "잠금 폴더가 없어짐(소유자 검사)" "통과" "rc 3" || row H-04 "잠금 폴더가 없어짐(소유자 검사)" "실패" "rc $r4"
+rm -f "$W/freeze"; mkdir "$W/home/.config/environment.d"; echo root > "$W/etc/cron.allow"
+"${HW[@]}" > /dev/null 2>&1; r8=$?
+[ $r8 = 3 ] && grep -qx "new file: $W/etc/cron.allow" "$W/freeze" && row H-08 "설치 뒤 생긴 cron.allow" "통과" "rc 3" || row H-08 "설치 뒤 생긴 cron.allow" "실패" "rc $r8"
+rm -f "$W/freeze" "$W/etc/cron.allow"; echo "x ALL=(ALL) ALL" > "$W/etc/sudoers.d/extra"
+"${HW[@]}" > /dev/null 2>&1; r9=$?
+[ $r9 = 3 ] && grep -q '^sudoers.d has other files: extra' "$W/freeze" && row H-09 "sudoers.d에 다른 규칙 파일" "통과" "rc 3" || row H-09 "sudoers.d에 다른 규칙 파일" "실패" "rc $r9"
+rm -f "$W/freeze" "$W/etc/sudoers.d/extra"
 set -e
 # the real freeze file stops the real launcher
 echo "frozen by host-watch-check" > /var/lib/fw/freeze

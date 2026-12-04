@@ -1,0 +1,112 @@
+[
+  {
+    "schema": 1,
+    "task_id": "tsk_01M8XE5P15BF59SDMV3TMXH3QF",
+    "head_sha": "ce60e33b854d418ec70a2370c42ee5ae6f3b60d7",
+    "reviewer": {
+      "vendor": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "session_id": "unknown"
+    },
+    "verdict": "pass",
+    "checked": [
+      {
+        "criterion": "이전 라운드 지적 반영 확인(1회차 high 지적 포함)",
+        "result": "pass",
+        "evidence": "launch.test.ts:226-236에서 시험 대상 guardSecret(process.argv[1])은 끝까지 켜져 있다. 별도 decoy guard('/nonexistent')만 켰다 끈다. SIGTERM 리스너 수는 2에서 1로 바뀌고, 이는 대상 guard의 핸들러가 남았음을 뜻한다. 이후 신호를 보내 종료 코드와 파일 삭제를 확인한다(242행). 핸들러가 지워졌다면 코드 130/143/129가 나올 수 없다. high 지적은 오독이 맞다. fix.diff는 이 시험의 이름과 주석만 바꿨다. 1회차 low 3건은 그대로이며 아래에 남긴다."
+      },
+      {
+        "criterion": "AC-1",
+        "result": "pass",
+        "evidence": "fw-agent-launch.ts:271-281 guardSecret은 SIGHUP=1, SIGINT=2, SIGTERM=15에서 rmSync 후 process.exit(128+n)을 호출한다. main(307-321행 부근)은 writeFileSync 전에 guardSecret을 호출하고, 쓰기는 try 안에 있다. 등록과 쓰기 사이에 틈이 없다. finally에서 rmSync 후 unguard한다. launch.test.ts:220-245는 자식 프로세스에 신호 3개를 보내 130/143/129와 파일 없음을 확인한다. 결과 파일 L-12는 단위 pass 2, fail 0이다."
+      },
+      {
+        "criterion": "AC-2",
+        "result": "pass",
+        "evidence": "fw-agent-launch.ts:284-295 staleEnvFiles는 lstat으로 isFile 또는 isSymbolicLink이고 mtime이 5분보다 오래된 <task>/launch.env만 고른다. main은 prepare 전에 rmSync로 지운다. rmSync는 링크를 따라가지 않는다. launch.test.ts:247-266은 오래된 파일과 링크는 선택하고, 5분 안의 파일과 other.env는 제외한다. 삭제 뒤에도 링크 대상이 남는지, 없는 폴더에서 []를 돌려주는지 확인한다. 실행기는 fw-agent 계정으로 돌고 자기 work 폴더만 지우므로 다른 사용자의 파일은 건드리지 않는다."
+      },
+      {
+        "criterion": "AC-3",
+        "result": "pass",
+        "evidence": "linux.sh:141-146 check_allow_files, linux.sh:170 cmd_install에서 need_root, leader, 인자 검사 뒤 바로 check_allow_files를 부르고 users_and_groups는 그 다음이다(171행). 앞에 상태를 만드는 단계는 없다. install-check.sh I-08은 fw-agent가 든 파일에서 rc 1과 'lists fw-agent' 메시지를, root만 든 파일에서 rc 0을 확인한다. sed·grep으로 cmd_install 호출 순서도 확인한다(문자열 기반이라 약하지만 판정은 의미가 있다). 직접 실행은 BASH_SOURCE[0]==$0이라 linux.sh:214 source 가드가 동작을 바꾸지 않는다. 결과 파일 8행에 통과가 있다."
+      },
+      {
+        "criterion": "AC-4",
+        "result": "pass",
+        "evidence": "host-watch.sh:46-51에서 5번과 6번 검사가 $ETC를 본다. 30행의 읽기·탐색 선검사는 읽을 수 없는 폴더에서 통과해 버리는 헛통과를 rc 2로 막는다. host-watch-check.sh:32-38은 기준에 없는 cron.allow를 만들어 rc 3과 정확한 줄 'new file: $W/etc/cron.allow'를 확인하고, 이어 sudoers.d/extra로 rc 3과 메시지를 확인한다. 각 단계 전에 freeze와 이전 파일을 지워 다른 이유로는 통과할 수 없다. 결과 파일 73-74행에 통과가 있다."
+      },
+      {
+        "criterion": "AC-5",
+        "result": "pass",
+        "evidence": "results/2.1.332.md에 I-08(8행), L-12(27행), H-08·H-09(73-74행)가 '통과'로 있다. check-results.mjs:25,27은 I 1~8, L 1~12, H 1~9를 요구한다. 런북 표는 I-01~08, L-01~12, C-00~05, H-01~09다. L-12 판정은 'launch.env' 이름 단위 시험이 pass 2, fail 0이고 L-01 작업 폴더에 파일이 없을 때 통과한다. 그 폴더(0710 fw-sock)는 리더가 fw-sock 그룹으로 탐색할 수 있어 EACCES 때문에 '없음'이 되는 헛통과는 아니다. verify.json은 ok:true다."
+      },
+      {
+        "criterion": "결함 탐색(토큰 파일 잔존, 잘못된 삭제, 종료 코드, 설치 검사 순서, 시험의 헛통과)",
+        "result": "pass",
+        "evidence": "신호 처리 쓰기 틈 없음, sweep은 lstat + rm이라 링크 대상 보호, 종료 코드 128+n 정확, 설치 검사가 상태 생성 앞, H-08/H-09는 실제 freeze 내용으로 확인. 권한 상승이나 토큰 노출 경로는 찾지 못했다. low 3건만 남는다."
+      }
+    ],
+    "findings": [
+      {
+        "severity": "low",
+        "file": "tools/launch/test/launch.test.ts",
+        "line": 220,
+        "claim": "신호 시험이 실제 main()이 아니라 guardSecret만 호출하는 자식 프로세스를 쓴다. main에서 guardSecret을 쓰기 뒤로 옮기거나 호출을 지워도 단위 시험은 통과한다. L-12도 같은 시험을 재사용한다.",
+        "reproduction": "fw-agent-launch.ts main에서 `const unguard = guardSecret(envFile)` 줄을 지우고 `node --test tools/launch/test/`를 실행한다. launch.env 시험 2건이 계속 통과한다."
+      },
+      {
+        "severity": "low",
+        "file": "tools/launch/fw-agent-launch.ts",
+        "line": 310,
+        "claim": "정리 sweep이 5분보다 오래된 모든 작업의 launch.env를 지운다. 오래 도는 다른 동시 작업의 파일도 지워진다. systemd가 시작 때 EnvironmentFile을 읽으므로 지금은 해가 없다. 유닛 재시작 구조가 생기면 문제가 된다.",
+        "reproduction": "작업 A 세션이 5분 넘게 도는 중에 작업 B를 실행하면 work/<A>/launch.env가 사라진다. 지금 구조에서는 A가 계속 돈다."
+      },
+      {
+        "severity": "low",
+        "file": "tools/install/host-watch.sh",
+        "line": 50,
+        "claim": "6번 검사는 이름만 보고 README를 제외한다. sudo는 README에 든 규칙도 읽을 수 있어 그 파일에 규칙을 넣으면 감시를 통과한다. 쓰려면 root가 필요하고 이전부터 있던 제외다. 선검사 뒤 find가 중간에 실패하면 set -e로 종료 코드가 문서의 2가 아니라 1이 된다.",
+        "reproduction": "기준 기록 후 /etc/sudoers.d/README에 규칙 한 줄을 넣고 host-watch.sh를 실행하면 rc 0이다."
+      }
+    ]
+  },
+  {
+    "schema": 1,
+    "task_id": "tsk_01M8XE5P15BF59SDMV3TMXH3QF",
+    "head_sha": "ce60e33b854d418ec70a2370c42ee5ae6f3b60d7",
+    "reviewer": {
+      "vendor": "openai",
+      "model": "GPT-6",
+      "session_id": "unknown"
+    },
+    "verdict": "pass",
+    "checked": [
+      {
+        "criterion": "AC-1",
+        "result": "pass",
+        "evidence": "[fw-agent-launch.ts](/work/files/tools/launch/fw-agent-launch.ts:275)에서 guardSecret은 신호별 핸들러를 등록하고, 핸들러가 파일 삭제 후 128+신호 번호로 종료한다. [launch.test.ts](/work/files/tools/launch/test/launch.test.ts:125)는 실제 파일용 guard를 유지한 채 파일을 쓴 다음 decoy guard만 해제하고, 각 신호를 보내 파일 삭제와 종료 코드를 확인한다. round-1 finding은 수정됐다."
+      },
+      {
+        "criterion": "AC-2",
+        "result": "pass",
+        "evidence": "[fw-agent-launch.ts](/work/files/tools/launch/fw-agent-launch.ts:288)는 lstat 기준 5분 초과 일반 파일과 심볼릭 링크만 선택하고, [310행](/work/files/tools/launch/fw-agent-launch.ts:310)에서 새 환경 파일을 쓰기 전에 정리한다. [launch.test.ts](/work/files/tools/launch/test/launch.test.ts:141)는 오래된 파일·링크만 선택하는지와 링크 대상 보존을 확인한다."
+      },
+      {
+        "criterion": "AC-3",
+        "result": "pass",
+        "evidence": "[linux.sh](/work/files/tools/install/linux.sh:170)는 인자 검증 다음, users_and_groups·directories·sudo 규칙 생성 전에 check_allow_files를 실행한다. [install-check.sh](/work/files/tools/verify/isolation/install-check.sh:8)는 거부·허용 사례와 함수 호출 순서를 판정하며, 실호스트 결과 [I-08](/work/files/tools/verify/isolation/results/2.1.332.md:6)도 거부를 기록한다."
+      },
+      {
+        "criterion": "AC-4",
+        "result": "pass",
+        "evidence": "[host-watch.sh](/work/files/tools/install/host-watch.sh:45)는 기준에 없는 cron.allow/at.allow를, [50행](/work/files/tools/install/host-watch.sh:50)은 추가 sudoers.d 파일을 동결 문제로 기록한다. [host-watch-check.sh](/work/files/tools/verify/isolation/host-watch-check.sh:32)는 각각 복사본에 새 파일을 만든 뒤 rc 3과 동결 근거를 검사한다. 실호스트 결과 H-08/H-09도 통과로 기록됐다."
+      },
+      {
+        "criterion": "AC-5",
+        "result": "pass",
+        "evidence": "[결과 파일](/work/files/tools/verify/isolation/results/2.1.332.md:6)에 I-08, L-12, H-08, H-09 통과 행이 있고, [check-results.mjs](/work/files/tools/verify/isolation/check-results.mjs:24)는 해당 ID 범위를 필수 항목으로 요구한다. [런북](/work/files/docs/runbooks/first-install.md:59)의 표는 C-00~05와 H-01~09를 포함한다."
+      }
+    ],
+    "findings": []
+  }
+]

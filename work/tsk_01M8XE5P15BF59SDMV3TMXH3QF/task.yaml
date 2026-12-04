@@ -1,0 +1,60 @@
+id: tsk_01M8XE5P15BF59SDMV3TMXH3QF
+title: "W0-2b: 실행기 launch.env 정리, 설치 순서, host-watch 시험 보강"
+project: flywheel
+goal: >-
+  W0-2 리뷰 4회차에서 남은 low 4건을 닫는다. (1) 토큰이 든 launch.env가 SIGINT·SIGTERM·SIGHUP에서도 지워지고,
+  SIGKILL 등으로 남은 파일은 다음 실행 때 지워진다. (2) linux.sh가 cron.allow·at.allow 검사를 사용자·sudo 규칙을
+  만들기 전에 한다. (3) host-watch의 새 allow 파일·추가 sudoers 파일 검사가 시험으로 확인된다. (4) 런북 표가 C-00~05다.
+risk: R2
+kind: bugfix
+workflow: fwb/build
+acceptance:
+  - id: AC-1
+    given: 실행기가 launch.env를 쓴 뒤 세션이 도는 중
+    when: 실행기가 SIGINT, SIGTERM, SIGHUP을 받는다
+    then: launch.env가 지워지고 실행기는 128+신호 번호로 끝난다
+    verify: { kind: test, ref: "tools/launch/test/launch.test.ts: launch.env signals" }
+  - id: AC-2
+    given: 작업 폴더에 5분보다 오래된 launch.env(또는 그 이름의 상징 링크)가 남아 있다
+    when: 실행기가 다음 작업을 시작한다
+    then: 그 파일이 지워진다. 5분 안의 파일, 다른 이름의 파일, 링크의 대상은 남는다
+    verify: { kind: test, ref: "tools/launch/test/launch.test.ts: stale launch.env" }
+  - id: AC-3
+    given: cron.allow나 at.allow가 fw-agent를 담고 있다
+    when: linux.sh install을 실행한다
+    then: 사용자, 그룹, 폴더, sudo 규칙을 만들기 전에 멈춘다. I-08 행이 이 거부를 시험한다
+    verify: { kind: command, ref: "tools/verify/isolation/install-check.sh (I-08)" }
+  - id: AC-4
+    given: host-watch 기준이 기록된 뒤
+    when: cron.allow가 새로 생기거나 sudoers.d에 다른 파일이 생긴다
+    then: 동결된다(rc 3). H-08, H-09 행이 복사본으로 시험한다
+    verify: { kind: command, ref: "tools/verify/isolation/host-watch-check.sh (H-08, H-09)" }
+  - id: AC-5
+    given: 리더 PC에 다시 설치한 뒤
+    when: 새 행과 런북을 확인한다
+    then: results/2.1.332.md에 I-08, L-12, H-08, H-09가 통과로 있고 check-results.mjs가 이를 요구한다. 런북 표가 C-00~05, H-01~09다
+    verify: { kind: manual, ref: "리더 PC 실행 결과" }
+verify:
+  - [node, --test, tools/launch/test/]
+  - [bash, -n, tools/install/linux.sh]
+  - [bash, -n, tools/install/host-watch.sh]
+  - [bash, -n, tools/verify/isolation/host-watch-check.sh]
+  - [bash, -n, tools/verify/isolation/install-check.sh]
+change_scope:
+  modify:
+    - tools/launch/fw-agent-launch.ts
+    - tools/launch/test/launch.test.ts
+    - tools/install/linux.sh
+    - tools/install/host-watch.sh
+    - tools/verify/isolation/host-watch-check.sh
+    - tools/verify/isolation/install-check.sh
+    - tools/verify/isolation/launch-check.sh
+    - tools/verify/isolation/check-results.mjs
+    - tools/verify/isolation/results/2.1.332.md
+    - docs/runbooks/first-install.md
+  create: []
+  allowed_dirs: []
+non_goals:
+  - W0-9 항목(translate.ts 허용 목록, SB-10 TIOCSTI, C-05 빠른 실패 구분)
+  - 신호를 받았을 때 실행 중인 세션 유닛을 멈추는 동작 변경(지금과 같다)
+  - 전원 차단 직후의 파일(다음 실행 전까지는 남는다)

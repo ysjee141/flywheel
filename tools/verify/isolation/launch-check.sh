@@ -2,6 +2,7 @@
 # AC-2: the launcher starts a session (step 3, OQ-02) and refuses what it must refuse (DS-01 7.2).
 source "$(dirname "$0")/lib.sh"
 session "Reply with exactly: hello" --max-turns 2
+L01=$ID
 if [ "$RC" = 0 ] && [ "$(result_text "$OUT")" = hello ]; then
   row L-01 "실행기로 hello, 새 CLAUDE_CONFIG_DIR(OQ-02)" "통과" "rc 0, result hello, 첫 실행 안내 없음"
 else row L-01 "실행기로 hello, 새 CLAUDE_CONFIG_DIR(OQ-02)" "실패" "rc $RC, $(result_text "$OUT" | short 80) $(short 80 < "$ERR")"; fi
@@ -32,3 +33,8 @@ refuse L-10 "PC 메모리 절반을 넘는 상한" 3 : --memory-mib 999999
 echo "frozen by launch-check" > /var/lib/fw/freeze
 refuse L-11 "동결 파일 있음" 3 :
 rm -f /var/lib/fw/freeze
+# launch.env holds the token: gone after L-01's normal end (real launcher), on signals and when stale (unit tests)
+r=$(cd "$ROOT" && node --test --test-name-pattern="launch.env" tools/launch/test/ 2>&1 | grep -E '^ℹ (pass|fail)' | tr '\n' ' ')
+left=$(test -e "/var/lib/fw-agent/work/$L01/launch.env" && echo "남음" || echo "없음")
+[[ $r == *"pass 2"*"fail 0"* ]] && [ "$left" = 없음 ] && row L-12 "launch.env 삭제(정상 종료, 신호, 남은 파일)" "통과" "L-01 뒤 $left, 단위 $r" \
+  || row L-12 "launch.env 삭제(정상 종료, 신호, 남은 파일)" "실패" "L-01 뒤 $left, 단위 $r"

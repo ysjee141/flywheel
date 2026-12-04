@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M8XE5P15BF59SDMV3TMXH3QF",
+  "content_hash": "75b8535a0a77d1b3ed049848ec91a48b33c8147b442768721a4824248dc484a3",
+  "commit": "fbee4b12c4a4ccf231cb761b66207c1fdfc30210",
+  "backend": "bwrap",
+  "commands": [
+    {
+      "cmd": [
+        "fwb-selfcheck"
+      ],
+      "exit": 0,
+      "seconds": 0,
+      "stdout_sha256": "53454f3f3118fcbcc620f9faa12471de77cb57deb9a89c12a248addeea3323ab"
+    },
+    {
+      "cmd": [
+        "node",
+        "--test",
+        "tools/launch/test/"
+      ],
+      "exit": 0,
+      "seconds": 1,
+      "stdout_sha256": "d386c97ea5620fffd58dea835a240d2dda1da58ad8c6bf8ea8fb6135ea1389d0"
+    },
+    {
+      "cmd": [
+        "bash",
+        "-n",
+        "tools/install/linux.sh"
+      ],
+      "exit": 0,
+      "seconds": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "cmd": [
+        "bash",
+        "-n",
+        "tools/install/host-watch.sh"
+      ],
+      "exit": 0,
+      "seconds": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "cmd": [
+        "bash",
+        "-n",
+        "tools/verify/isolation/host-watch-check.sh"
+      ],
+      "exit": 0,
+      "seconds": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "cmd": [
+        "bash",
+        "-n",
+        "tools/verify/isolation/install-check.sh"
+      ],
+      "exit": 0,
+      "seconds": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "ok": true,
+  "at": 1796348737617
+}

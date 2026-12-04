@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M8XE5P15BF59SDMV3TMXH3QF",
+  "head_sha": "ce60e33b854d418ec70a2370c42ee5ae6f3b60d7",
+  "reviewer": {
+    "vendor": "openai",
+    "model": "GPT-6",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "[fw-agent-launch.ts](/work/files/tools/launch/fw-agent-launch.ts:275)에서 guardSecret은 신호별 핸들러를 등록하고, 핸들러가 파일 삭제 후 128+신호 번호로 종료한다. [launch.test.ts](/work/files/tools/launch/test/launch.test.ts:125)는 실제 파일용 guard를 유지한 채 파일을 쓴 다음 decoy guard만 해제하고, 각 신호를 보내 파일 삭제와 종료 코드를 확인한다. round-1 finding은 수정됐다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "[fw-agent-launch.ts](/work/files/tools/launch/fw-agent-launch.ts:288)는 lstat 기준 5분 초과 일반 파일과 심볼릭 링크만 선택하고, [310행](/work/files/tools/launch/fw-agent-launch.ts:310)에서 새 환경 파일을 쓰기 전에 정리한다. [launch.test.ts](/work/files/tools/launch/test/launch.test.ts:141)는 오래된 파일·링크만 선택하는지와 링크 대상 보존을 확인한다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "[linux.sh](/work/files/tools/install/linux.sh:170)는 인자 검증 다음, users_and_groups·directories·sudo 규칙 생성 전에 check_allow_files를 실행한다. [install-check.sh](/work/files/tools/verify/isolation/install-check.sh:8)는 거부·허용 사례와 함수 호출 순서를 판정하며, 실호스트 결과 [I-08](/work/files/tools/verify/isolation/results/2.1.332.md:6)도 거부를 기록한다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "[host-watch.sh](/work/files/tools/install/host-watch.sh:45)는 기준에 없는 cron.allow/at.allow를, [50행](/work/files/tools/install/host-watch.sh:50)은 추가 sudoers.d 파일을 동결 문제로 기록한다. [host-watch-check.sh](/work/files/tools/verify/isolation/host-watch-check.sh:32)는 각각 복사본에 새 파일을 만든 뒤 rc 3과 동결 근거를 검사한다. 실호스트 결과 H-08/H-09도 통과로 기록됐다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "[결과 파일](/work/files/tools/verify/isolation/results/2.1.332.md:6)에 I-08, L-12, H-08, H-09 통과 행이 있고, [check-results.mjs](/work/files/tools/verify/isolation/check-results.mjs:24)는 해당 ID 범위를 필수 항목으로 요구한다. [런북](/work/files/docs/runbooks/first-install.md:59)의 표는 C-00~05와 H-01~09를 포함한다."
+    }
+  ],
+  "findings": []
+}
