@@ -21,7 +21,7 @@ export class Sandbox {
     writeFileSync(gitcfg, `[user]\n\tname = t\n\temail = t@example.com\n[init]\n\tdefaultBranch = main\n`);
     const { CLAUDECODE, CLAUDE_CODE_SESSION_ID, CLAUDE_CODE_ENTRYPOINT, ...rest } = process.env;
     this.env = { ...rest, GIT_CONFIG_GLOBAL: gitcfg, GIT_CONFIG_NOSYSTEM: "1", PATH: `${this.bin}:${process.env.PATH}` };
-    for (const d of ["tools/fwb/src", "tools/fwb/package.json", "tools/fwb/pnpm-lock.yaml", "packages/policy"])
+    for (const d of ["tools/fwb/src", "tools/fwb/package.json", "tools/fwb/pnpm-lock.yaml", "packages/policy", "draft/schemas/review.schema.json"])
       cpSync(path.join(SRC_REPO, d), path.join(this.root, d), { recursive: true });
     symlinkSync(path.join(SRC_REPO, "tools/fwb/node_modules"), path.join(this.root, "tools/fwb/node_modules"));
     writeFileSync(path.join(this.root, ".gitignore"), "node_modules\n");
