@@ -2,32 +2,43 @@
 // The wrapper lets Codex read its own auth file, so a verdict that carries any piece of it is thrown away.
 const FRAGMENT = 12;
 
+export interface AuthEntry { key: string; value: string }
+
 /** Secret strings in a Codex auth.json: keys naming a token, secret or key, or ending in _id (client_id is public). */
-export function authValues(json: unknown): string[] {
-  const out: string[] = [];
+export function authEntries(json: unknown): AuthEntry[] {
+  const out: AuthEntry[] = [];
   const walk = (v: unknown, key: string) => {
     if (typeof v === "string") {
-      if (v.length >= FRAGMENT && key !== "client_id" && /token|secret|key|_id$/i.test(key)) out.push(v);
+      if (v.length >= FRAGMENT && key !== "client_id" && /token|secret|key|_id$/i.test(key)) out.push({ key, value: v });
     } else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) walk(x, Array.isArray(v) ? key : k);
   };
   walk(json, "");
   return out;
 }
+export const authValues = (json: unknown) => authEntries(json).map((e) => e.value);
 
-/** True when any output holds a value as is, JSON-escaped, base64/base64url, or any 12-character piece of it
- *  or of its base64. Never returns or prints what it found. */
-export function scanAuthLeak(outputs: string[], values: string[]): boolean {
-  const whole = new Set<string>(), pieces = new Set<string>();
-  for (const v of values) {
+export interface Leak { key: string; output: number; kind: "whole" | "piece" }
+
+/** Finds an output holding a value as is, JSON-escaped, base64/base64url, or any 12-character piece of it or of its
+ *  base64. Reports only which key, which output and which kind, never the text found. */
+export function findAuthLeak(outputs: string[], entries: AuthEntry[]): Leak | null {
+  const whole = new Map<string, string>(), pieces = new Map<string, string>();
+  for (const { key, value: v } of entries) {
     const b64 = Buffer.from(v, "utf8").toString("base64"), b64u = Buffer.from(v, "utf8").toString("base64url");
     for (const f of [v, JSON.stringify(v).slice(1, -1), b64, b64u]) {
-      whole.add(f);
-      for (let i = 0; i + FRAGMENT <= f.length; i++) pieces.add(f.slice(i, i + FRAGMENT));
+      whole.set(f, key);
+      for (let i = 0; i + FRAGMENT <= f.length; i++) if (!pieces.has(f.slice(i, i + FRAGMENT))) pieces.set(f.slice(i, i + FRAGMENT), key);
     }
   }
-  for (const o of outputs) {
-    for (const w of whole) if (o.includes(w)) return true;
-    for (let i = 0; i + FRAGMENT <= o.length; i++) if (pieces.has(o.slice(i, i + FRAGMENT))) return true;
+  for (let n = 0; n < outputs.length; n++) {
+    const o = outputs[n];
+    for (const [w, key] of whole) if (o.includes(w)) return { key, output: n, kind: "whole" };
+    for (let i = 0; i + FRAGMENT <= o.length; i++) {
+      const key = pieces.get(o.slice(i, i + FRAGMENT));
+      if (key) return { key, output: n, kind: "piece" };
+    }
   }
-  return false;
+  return null;
 }
+export const scanAuthLeak = (outputs: string[], values: string[]) =>
+  findAuthLeak(outputs, values.map((value) => ({ key: "?", value }))) !== null;

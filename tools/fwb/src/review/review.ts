@@ -4,7 +4,7 @@ import path from "node:path";
 import { FwbError } from "../repo.ts";
 import { fileHash, record, type Ctx } from "../stages.ts";
 import { loadTask } from "../task.ts";
-import { authValues, scanAuthLeak } from "./authscan.ts";
+import { authEntries, findAuthLeak } from "./authscan.ts";
 import { buildReviewInput, type Vendor } from "./input.ts";
 import { codexPaths, codexUsage, runClaude, runCodex, type Run } from "./runners.ts";
 
@@ -67,6 +67,7 @@ function parse(vendor: Vendor, r: Run): Verdict {
 function normalize(vendor: Vendor, v: Verdict, id: string, head: string): Verdict {
   if (v?.task_id !== id || v?.head_sha !== head || !Array.isArray(v.checked) || !Array.isArray(v.findings) || typeof v.verdict !== "string")
     throw new FwbError("FWB-REVIEW-OUTPUT", `${vendor} verdict is not about ${id} at ${head.slice(0, 12)}, or lacks fields`, 6);
+  if (v.checked.some((x) => !x || typeof x !== "object")) throw new FwbError("FWB-REVIEW-OUTPUT", `${vendor} verdict has a malformed checked entry`, 6);
   const checked = v.checked.map((x) => ({ ...x, criterion: /^AC-[0-9]+\b/.exec(String(x.criterion))?.[0] ?? String(x.criterion) }));
   return { ...v, reviewer: { ...v.reviewer, vendor: VENDOR_NAME[vendor] }, checked };
 }
@@ -108,10 +109,13 @@ export async function review(c: Ctx, o: { context: string[]; note: string; codex
       const v = vendors[i], r = runs[i];
       try {
         if (v === "codex") {
-          const secrets = authValues(JSON.parse(readFileSync(codexPaths().auth, "utf8")));
-          // BH-14: never keep a verdict that shows any piece of the auth file, and never say which piece
-          if (scanAuthLeak([r.stdout, r.stderr], secrets))
-            throw new FwbError("FWB-REVIEW-LEAK", "codex output contains a piece of its auth file; the verdict is discarded. Run fwb review again", 3);
+          let secrets;
+          try { secrets = authEntries(JSON.parse(readFileSync(codexPaths().auth, "utf8"))); } catch { secrets = []; }
+          // fail closed: without values to look for, the scan would pass anything
+          if (!secrets.length) throw new FwbError("FWB-REVIEW-LEAK", "the Codex auth file has no recognizable secret to scan for; the verdict is discarded", 3);
+          // BH-14: never keep a verdict that shows any piece of the auth file; say where, never what
+          const leak = findAuthLeak([r.stdout, r.stderr], secrets);
+          if (leak) throw new FwbError("FWB-REVIEW-LEAK", `codex ${leak.output === 0 ? "stdout" : "stderr"} contains ${leak.kind === "whole" ? "the value" : "a 12-character piece"} of auth field "${leak.key}"; the verdict is discarded. Run fwb review again`, 3);
         }
         const verdict = normalize(v, parse(v, r), c.id, head);
         const name = `review-round${round}-${v}.json`;
@@ -119,8 +123,8 @@ export async function review(c: Ctx, o: { context: string[]; note: string; codex
         files[name] = fileHash(c.dir, name);
         saved[v] = verdict;
       } catch (e) {
-        if (!(e instanceof FwbError)) throw e;
-        errors.push(`${e.rule}: ${e.message}`);
+        // any failure stays with this reviewer: the other verdict is still recorded below
+        errors.push(e instanceof FwbError ? `${e.rule}: ${e.message}` : `FWB-REVIEW-OUTPUT: ${v}: ${(e as Error).message}`);
       }
     }
     const complete = vendors.every((v) => existsSync(path.join(c.dir, `review-round${round}-${v}.json`)) &&

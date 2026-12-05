@@ -132,9 +132,10 @@ test("BH-13: --context outside the repository, an instruction file, work/ or 400
   const s = new Sandbox();
   const f = fakes(s);
   toReview(s);
-  s.write("docs/big.md", "x".repeat(400 * 1024));
+  s.write("docs/big.md", "x".repeat(400 * 1024)); s.commit("big");
+  s.write("docs/.env", "SECRET=1\n");                      // present but never committed
   for (const [p, why] of [["/etc/hostname", /outside the repository/], ["AGENTS.md", /instruction file/], ["work", /task record/],
-    ["docs/big.md", /400 KB/], ["docs/none.md", /not a regular file/]] as const) {
+    ["docs/big.md", /400 KB/], ["docs/none.md", /not a regular file/], ["docs/.env", /not committed at HEAD/], [".git/config", /inside \.git/]] as const) {
     const r = s.fwb(["review", "--context", p], { env: f.env });
     assert.equal(r.code, 2, r.out); assert.match(r.out, /FWB-CONTEXT/); assert.match(r.out, why);
   }
@@ -161,12 +162,25 @@ test("BH-14: a Codex output with a piece of the auth file is discarded without s
   writeFileSync(path.join(f.cx, "leak"), `see ${REFRESH.slice(8, 22)}`);
   const r = s.fwb(["review"], { env: f.env });
   assert.equal(r.code, 3, r.out);
-  assert.match(r.out, /FWB-REVIEW-LEAK/);
+  assert.match(r.out, /FWB-REVIEW-LEAK: codex stdout contains a 12-character piece of auth field "refresh_token"/);
   assert.ok(!r.out.includes(REFRESH.slice(8, 20)), "the leak is printed");
   assert.ok(!existsSync(path.join(s.root, `work/${id}/review-round1-codex.json`)));
   assert.ok(existsSync(path.join(s.root, `work/${id}/review-round1-claude.json`)));
   assert.ok(!existsSync(path.join(s.root, `work/${id}/review.json`)), "an incomplete round writes no review.json");
   for (const n of readdirSync(path.join(s.root, `work/${id}`))) assert.ok(!readFileSync(path.join(s.root, `work/${id}`, n), "utf8").includes(REFRESH.slice(8, 20)), n);
+});
+
+test("BH-14 fails closed: an auth file with nothing to scan for discards the Codex verdict", { skip }, () => {
+  const s = new Sandbox();
+  const f = fakes(s);
+  const id = toReview(s);
+  f.verdicts(id, s.git("rev-parse", "HEAD"));
+  writeFileSync(path.join(f.env.FWB_CODEX_HOME, "auth.json"), JSON.stringify({ auth_mode: "chatgpt", tokens: {} }));
+  const r = s.fwb(["review"], { env: f.env });
+  assert.equal(r.code, 3, r.out); assert.match(r.out, /no recognizable secret/);
+  assert.ok(!existsSync(path.join(s.root, `work/${id}/review-round1-codex.json`)));
+  // the Claude verdict that did come back is still recorded in the chain
+  assert.deepEqual(Object.keys(readChain(path.join(s.root, `work/${id}`)).at(-1)!.files), ["review-round1-claude.json"]);
 });
 
 test("R1 runs Claude only; a verdict about another commit is refused", { skip }, () => {

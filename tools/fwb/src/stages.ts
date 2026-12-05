@@ -143,8 +143,10 @@ function checkAdr(c: Ctx, base: string) {
   if (!why.length) return;
   const d = path.join(c.dir, "design.md");
   const text = existsSync(d) ? readFileSync(d, "utf8") : "";
-  if (!/docs\/(adr|design)\/[^\s`)\]]+\.md/.test(text))
-    throw new FwbError("FWB-ADR", `${why.join(", ")}: design.md must name the ADR (docs/adr/*.md or docs/design/*.md). Go back to design (fwb back --to design)`);
+  // the named ADR must exist in the change being verified
+  const named = [...text.matchAll(/docs\/(?:adr|design)\/[^\s`)\]'"]+\.md/g)].map((m) => m[0]);
+  if (!named.some((p) => c.repo.show("HEAD", p) !== null))
+    throw new FwbError("FWB-ADR", `${why.join(", ")}: design.md must name an ADR that exists at HEAD (docs/adr/*.md or docs/design/*.md)${named.length ? `; not found: ${named.join(", ")}` : ""}. Go back to design (fwb back --to design)`);
 }
 
 function readVerify(c: Ctx): VerifyReport {

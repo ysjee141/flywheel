@@ -111,3 +111,4 @@ review 단계에서만 돈다. 라운드 번호 N은 사슬에서 센다(review�
 - `git status`도 작업 트리에서 clean 필터를 부른다. 그래서 `dirty()`도 격리 환경으로 돌리고, 리더의 `core.excludesFile`만 다시 넣는다. `RepoView.show`는 `cat-file blob`으로 바꿨다(ADR 검사가 쓴다).
 - 판정 스키마는 작업 브랜치가 아니라 실행 중인 fwb의 저장소 사본(`draft/schemas/review.schema.json`)에서 읽는다. 시험 Sandbox가 이 파일을 복사한다(`helpers.ts`).
 - `cli.ts`의 `main`을 비동기로 바꿨다(리뷰가 두 프로세스를 함께 기다린다).
+- 1차 리뷰 반영: 리뷰어 하나의 처리 중 어떤 예외가 나도 다른 판정은 사슬에 기록한다. 인증 파일에서 찾을 값이 없으면 통과가 아니라 폐기한다. 유출 메시지는 값 없이 auth 필드 이름, 출력(stdout·stderr), 원문·조각 구분을 알린다(1차 실제 실행에서 폐기 원인을 알 수 없었다). ADR 경로는 HEAD에 실제로 있어야 한다. `--context`는 HEAD에 커밋된 파일만 받고 내용도 HEAD에서 읽는다(.env 같은 미추적 파일, `.git/` 거부). 해시 12자 조각 밖의 변형(다른 오프셋 base64, hex 등)은 DS-13이 정한 범위 밖으로 두었다.

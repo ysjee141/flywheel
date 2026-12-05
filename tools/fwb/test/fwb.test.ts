@@ -334,7 +334,7 @@ test("BH-16 + BH-09: a new package or changed dependencies need an ADR path in d
   const s = new Sandbox();
   s.write("packages/old/package.json", JSON.stringify({ name: "old", version: "1.0.0", dependencies: { a: "1.0.0" } }));
   s.commit("old package on main");
-  const scope = { change_scope: { modify: [], create: [], allowed_dirs: ["src", "packages"] } };
+  const scope = { change_scope: { modify: [], create: [], allowed_dirs: ["src", "packages", "docs"] } };
   const id = toBuild(s, scope);
   // only the version moves: not a boundary change
   s.write("packages/old/package.json", JSON.stringify({ name: "old", version: "1.1.0", dependencies: { a: "1.0.0" } })); s.commit();
@@ -347,7 +347,11 @@ test("BH-16 + BH-09: a new package or changed dependencies need an ADR path in d
   fails(r, "FWB-ADR");
   assert.match(r.out, /new package packages\/new\/package\.json/);
   assert.match(r.out, /dependencies changed in packages\/old\/package\.json/);
+  // a named ADR must exist at HEAD
   s.write(`work/${id}/design.md`, s.read(`work/${id}/design.md`) + "\nADR: docs/design/DS-99-new.md\n"); s.commit();
+  const missing = s.fwb(["advance"]);
+  fails(missing, "FWB-ADR"); assert.match(missing.out, /not found: docs\/design\/DS-99-new\.md/);
+  s.write("docs/design/DS-99-new.md", "# DS-99\n"); s.commit();
   ok(s.fwb(["advance"]));
 });
 
