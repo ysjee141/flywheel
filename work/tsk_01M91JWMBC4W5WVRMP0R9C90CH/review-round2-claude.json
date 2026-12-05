@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M91JWMBC4W5WVRMP0R9C90CH",
+  "head_sha": "77d2ef0152cd93154befcddc0f5911d04b292121",
+  "reviewer": {
+    "vendor": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "1라운드에서 확인한 canonicalize.ts의 parseStrict(중복 키·소수·안전하지 않은 정수·짝 없는 서로게이트 → APV_CANON)와 canonicalize.test.ts는 fix.diff에서 바뀌지 않았다. verify.json의 approval-verify 시험은 exit 0이다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "assertion.ts:28-62의 검사 순서는 스키마, 자격증명, 만료, 페이로드 해시, type·origin·challenge, authData, rpId, 플래그, 서명, 카운터다. challenge 비교는 timingSafeEqual이고 서명 검증은 저장된 SPKI를 쓴다. fix.diff가 client-data.ts:8에 비객체 JSON(null, 1, \"x\") 거부를 추가했고, assertion.test.ts:101이 세 입력이 APV_TYPE임을 확인한다. 1라운드의 null TypeError 지적은 해결됐다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "registration.ts는 checkClientData를 공유하므로 client-data.ts의 보강이 등록 경로에도 적용된다. registration.test.ts는 바뀌지 않았고 verify.json의 시험은 exit 0이다. 정상 등록은 공개 키와 지문을 돌려주고 type·origin·challenge·rpIdHash·UV·알고리즘 오류는 거부된다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "server.ts:69가 Host 불일치에 421, :86이 Origin 불일치에 403, :87이 비JSON에 415, :39·41이 64KiB 초과에 413을 돌려준다. 모든 응답은 send()(:33-36)를 지나 SECURITY_HEADERS가 붙고 쿠키는 없다. 경로 ID와 토큰은 정규식으로 제한된다. server.test.ts는 바뀌지 않았다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "flow.test.ts의 기존 시험(정상 서명은 precheck ok인 assertion.json, 변조 서명은 attempts/에 코드와 함께 기록, 등록은 후보 파일만 쓰고 credentials는 그대로, 토큰 1회용과 10분 만료, 해시가 다른 payload는 409)은 유지된다. fix.diff가 시험 3개를 추가했다. 후보의 키를 바꾸면 accept가 거부된다. 같은 키를 다시 등록하면 409이고 토큰은 남는다. attempts를 symlink로 바꿔도 외부에 쓰지 않는다(500). 토큰 소모(server.ts:139)는 중복 검사(:136) 뒤에 있고 후보는 wx로 쓴다(:141). 토큰이 없거나 만료된 경우는 loadToken(:56-60)이 404·410을 돌려준다."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "pass",
+      "evidence": "results.md의 리더 실측 기록(getPublicKey, WSL2 localhost, 하이브리드 등록·승인, 원본 ok와 1바이트 변조 APV_SIGNATURE)과 DS-04 OQ 해결 기록은 1라운드와 같고 fix.diff에서 바뀌지 않았다. 기록을 만든 recheck와 check 경로는 그대로이고, 수정은 accept 단계에서 지문을 키로 다시 계산하는 쪽으로만 강화됐다. 터미널 지문 일치는 리더 보고에 의존한다."
+    }
+  ],
+  "findings": []
+}

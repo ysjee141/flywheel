@@ -1,0 +1,70 @@
+id: tsk_01M91JWMBC4W5WVRMP0R9C90CH
+title: "W0-5: 패스키 승인 시제품(검증 라이브러리, 최소 승인 페이지, 변조 시험)"
+project: flywheel
+goal: >-
+  DS-04 10절의 시제품을 만든다. (1) 공용 검증 라이브러리 packages/approval-verify(정규화, 해시, 도전값,
+  승인·등록 검증)가 변조를 거부한다(AP-01~05, AP-10, 추가-1~4). (2) 최소 승인 페이지 apps/approval-web이
+  Host·Origin 검사와 보안 헤더를 지키고 등록 후보와 서명 파일을 쓴다(추가-3). (3) 리더의 실제 휴대폰으로
+  등록과 승인 1건이 검증되고, 1바이트 변조는 거부된다. DS-04 열린 질문 OQ-01·02·04·05에 답한다.
+risk: R2
+kind: feature
+workflow: fwb/build
+acceptance:
+  - id: AC-1
+    given: 같은 승인 페이로드
+    when: 키 순서만 바꿔 정규화한다. 또 RFC 8785 예제와 제한 위반(소수, 2^53, 짝 없는 서로게이트, 중복 키)을 넣는다
+    then: 같은 payload_hash가 나오고 RFC 예제와 일치한다. 위반은 APV_CANON이다(AP-01, 추가-1)
+    verify: { kind: test, ref: "packages/approval-verify/test/canonicalize.test.ts" }
+  - id: AC-2
+    given: 시험 P-256 키로 만든 정상 서명
+    when: >-
+      서명 뒤 target·commit_sha·params·nonce·expires_at을 하나씩 바꾸거나, origin을 7711·127.0.0.1:7710·127.0.0.1:7700으로,
+      rpIdHash를 다른 값으로, UV를 끄거나, now=expires_at, 폐기된 자격증명, 카운터 5 뒤 3으로 검증한다
+    then: >-
+      정상 서명은 통과한다. 각 변조는 DS-04 5.4절 순서대로 해당 코드(APV_PAYLOAD 또는 APV_CHALLENGE, APV_ORIGIN, APV_RPID,
+      APV_FLAGS, APV_EXPIRED, APV_CREDENTIAL, APV_COUNTER)로 거부된다(AP-02~05, AP-10, 추가-2·4). 서명 1바이트 변조는 APV_SIGNATURE다
+    verify: { kind: test, ref: "packages/approval-verify/test/assertion.test.ts" }
+  - id: AC-3
+    given: 시험 키로 만든 등록 응답
+    when: verifyRegistration으로 검증한다
+    then: 정상은 공개 키와 지문을 돌려주고, type·origin·challenge·rpIdHash·UV·알고리즘이 틀리면 거부된다
+    verify: { kind: test, ref: "packages/approval-verify/test/registration.test.ts" }
+  - id: AC-4
+    given: 실행 중인 승인 페이지
+    when: Host가 localhost:<포트>가 아닌 요청, Origin이 없거나 다른 POST, JSON이 아닌 POST, 64KiB 넘는 본문을 보낸다
+    then: 421, 403, 415, 413이다. 모든 응답에 DS-04 5.5절의 보안 헤더가 있고 쿠키가 없다(추가-3)
+    verify: { kind: test, ref: "apps/approval-web/test/server.test.ts" }
+  - id: AC-5
+    given: 승인 페이지와 시험 키
+    when: 승인 화면 자료, options, assertion 순으로 요청한다. 또 등록 토큰으로 등록한다. 페이로드 파일의 해시를 바꿔 둔다
+    then: >-
+      정상 서명은 precheck ok인 assertion.json으로, 변조 서명은 precheck 실패 코드로 남는다. 등록은 후보 파일만 쓰고
+      효력 있는 목록은 바꾸지 않는다. 토큰은 1회용이고 10분 뒤 거부된다. 해시가 다른 페이로드는 서명 요청을 거부한다
+    verify: { kind: test, ref: "apps/approval-web/test/flow.test.ts" }
+  - id: AC-6
+    given: 리더 PC의 브라우저와 휴대폰
+    when: 휴대폰 패스키로 하이브리드 등록과 승인 1건을 한다
+    then: >-
+      실제 서명이 verifyAssertion을 통과하고, 저장된 서명 1바이트를 바꾸면 실패한다. 지문이 터미널과 화면에서 같다.
+      OQ-01(getPublicKey), OQ-02(WSL2 localhost), OQ-04(포트), OQ-05(휴대폰 하이브리드) 결과를 DS-04에 적는다
+    verify: { kind: manual, ref: "apps/approval-web/results.md (리더 실측)" }
+verify:
+  - [node, --test, packages/approval-verify/test/]
+  - [node, --test, apps/approval-web/test/]
+change_scope:
+  modify:
+    - docs/design/DS-01-execution-isolation.md
+    - docs/design/en/DS-01-execution-isolation.md
+    - docs/design/DS-04-approval-prototype.md
+    - docs/design/en/DS-04-approval-prototype.md
+    - .github/workflows/checks.yml
+  create:
+    - { path: docs/runbooks/passkey.md, role: "등록·승인 시험·폐기(시제품)" }
+  allowed_dirs:
+    - packages/approval-verify/
+    - apps/approval-web/
+non_goals:
+  - fw-executor credential accept/revoke 명령, 소비 원장, AP-06~08(DS-14)
+  - 표시 경고(AP-09), 2초 지연, 거부 화면, 묶음 승인 화면(Phase 1 PR 16)
+  - systemd·launchd 서비스 등록과 fw-approve 사용자로 실행(시제품은 리더가 앞에서 실행)
+  - D.3 조건부 필드의 action별 필수 검사(HITL Gateway, DS-10)

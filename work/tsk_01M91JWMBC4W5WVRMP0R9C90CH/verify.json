@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M91JWMBC4W5WVRMP0R9C90CH",
+  "content_hash": "8f70dcfb95e1876731ba7fe100637e2699a8ca17198fbce8e2be0d821226b64b",
+  "commit": "e45082fb272962a1f19e80d3a23523ac4314c002",
+  "backend": "bwrap",
+  "commands": [
+    {
+      "cmd": [
+        "fwb-selfcheck"
+      ],
+      "exit": 0,
+      "seconds": 0,
+      "stdout_sha256": "53454f3f3118fcbcc620f9faa12471de77cb57deb9a89c12a248addeea3323ab"
+    },
+    {
+      "cmd": [
+        "node",
+        "--test",
+        "packages/approval-verify/test/"
+      ],
+      "exit": 0,
+      "seconds": 0,
+      "stdout_sha256": "36bb366dc52e3f6f4852a44edb47a902b0d08ddf71305a4ca0d3a7914f313aeb"
+    },
+    {
+      "cmd": [
+        "node",
+        "--test",
+        "apps/approval-web/test/"
+      ],
+      "exit": 0,
+      "seconds": 0,
+      "stdout_sha256": "2ca2eb7914477038b32ff0ae36af937f45a844c765cbf1b04d489e2a82f0ea4d"
+    }
+  ],
+  "ok": true,
+  "at": 1796506484299
+}

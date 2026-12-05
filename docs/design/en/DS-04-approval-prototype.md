@@ -327,6 +327,14 @@ export function verifyRegistration(input: RegistrationInput, ctx: RegistrationCo
 - The library does not access files, the network, or the clock directly. It only takes inputs. So the approval page and the Executor share the same code, and tests can inject time.
 - The Executor's only dependency here is `executor → approval-verify` (Appendix F.3 package dependencies).
 
+**As built in W0-5:** the following differs from, or adds to, the signatures above.
+
+1. `ApvErrorCode` gains `APV_SCHEMA`: the payload does not have the Appendix D.3 shape, or has an undefined field. `verifyAssertion` checks the shape before step 1. Whether each action needs its conditional fields is the Gateway's check (DS-10).
+2. `parseStrict(text)` is added. `JSON.parse` silently merges duplicate keys and turns `1.0` into an integer, so payloads and the approval page's files are read only with this function.
+3. `expectedOrigin` is a `string`, because tests use other ports. In production the approval page passes `http://localhost:7710`.
+4. The registration challenge is set: `registrationChallenge(token) = SHA-256("fw-register-v1" || 0x00 || UTF-8(token))`. Like the approval challenge, it is recomputed without server state.
+5. The prototype approval page writes only `decided_at` in `assertion.json`. `viewed_at` and the denial screen come in Phase 1 (PR 16). Signatures that fail the precheck stay in `approvals/<id>/attempts/`.
+
 ## 8. Error Handling
 
 | Situation | Approval page behavior | Record |
@@ -434,8 +442,8 @@ Tests that need signatures build authenticatorData and clientDataJSON directly w
 
 | ID | Question | How to check | Work |
 |---|---|---|---|
-| OQ-01 | Does the Leader's browser support `getPublicKey()` and `getAuthenticatorData()`? | Check in the real browser | W0-5 |
-| OQ-02 | On WSL2, can a Windows browser sign for the WSL service at `localhost:7710`? | Measure | W0-5 |
+| OQ-01 | Does the Leader's browser support `getPublicKey()` and `getAuthenticatorData()`? | **Resolved (W0-5):** the Leader's Windows browser supports both. No CBOR parsing is needed | W0-5 |
+| OQ-02 | On WSL2, can a Windows browser sign for the WSL service at `localhost:7710`? | **Resolved (W0-5):** the Windows browser reaches `localhost:7710` in WSL2 and treats it as a secure context. Signing used phone hybrid (Windows Hello is not used, section 5.8) | W0-5 |
 | OQ-03 | Which authenticator is used per host? | **Decided:** phone passkeys (iPhone primary, Android backup) through hybrid. No PC authenticator is registered (section 5.8, plan D-20) | - |
-| OQ-04 | Do ports 7710 and 7700 collide with other programs on the Leader's setup? | Check at install; change by setting if they collide | W0-5 |
-| OQ-05 | Can the iPhone and the Android phone create and use passkeys for RP ID `localhost` through hybrid? | Measure with both phones and the PC browser. If not, switch to two FIDO2 security keys | W0-5 |
+| OQ-04 | Do ports 7710 and 7700 collide with other programs on the Leader's setup? | Check at install; change by setting if they collide. **W0-5:** both were free in WSL on the Leader's PC | W0-5 |
+| OQ-05 | Can the iPhone and the Android phone create and use passkeys for RP ID `localhost` through hybrid? | **Resolved (W0-5):** yes. Both the iPhone and the Android phone registered and each verified one approval. Android hybrid fails when the phone's private DNS (ad blocking) blocks Google's relay server; the runbook says so | W0-5 |

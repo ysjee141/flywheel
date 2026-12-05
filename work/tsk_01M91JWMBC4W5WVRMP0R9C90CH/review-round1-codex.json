@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M91JWMBC4W5WVRMP0R9C90CH",
+  "head_sha": "74c1530b4c2a95f616905dc3f6110d42685a2ccf",
+  "reviewer": {
+    "vendor": "OpenAI",
+    "model": "GPT-6",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "[canonicalize.ts](/work/files/packages/approval-verify/src/canonicalize.ts:71)는 중복 키, 소수·지수, 안전 범위 밖 정수, 짝 없는 서로게이트와 후행 데이터를 거부하고, [canonicalize.test.ts](/work/files/packages/approval-verify/test/canonicalize.test.ts:8)는 RFC 정렬 예제·키 순서·제한 위반을 확인한다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "[assertion.ts](/work/files/packages/approval-verify/src/assertion.ts:28)는 스키마, 자격증명, 만료, 페이로드 해시, clientData, RP ID·플래그, 서명, 카운터 순으로 검증한다. [client-data.ts](/work/files/packages/approval-verify/src/client-data.ts:195)는 origin과 challenge를 확인하고 challenge는 timingSafeEqual로 비교한다. [assertion.test.ts](/work/files/packages/approval-verify/test/assertion.test.ts:21)는 정상 서명, 필드·origin·RP ID·UV·만료·자격증명·카운터·서명 변조를 검사한다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "[registration.ts](/work/files/packages/approval-verify/src/registration.ts:166)는 type·origin·challenge·RP ID·UP/UV·ES256 및 P-256 SPKI를 확인하고 키 지문을 반환한다. [registration.test.ts](/work/files/packages/approval-verify/test/registration.test.ts:11)는 정상 결과와 각 거부 조건을 검사한다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "[server.ts](/work/files/apps/approval-web/src/server.ts:274)는 설계의 보안 헤더를 응답에 적용하고, 요청 처리에서 Host·Origin·Content-Type·본문 크기를 제한한다([server.ts](/work/files/apps/approval-web/src/server.ts:300), [server.test.ts](/work/files/apps/approval-web/test/server.test.ts:6)). 테스트는 헤더와 쿠키 부재 및 421·403·415·413 응답을 확인한다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "[flow.test.ts](/work/files/apps/approval-web/test/flow.test.ts:23)는 등록 토큰의 1회 사용·만료, 후보만 저장됨, 터미널 수락 후 효력 발생을 확인한다. 승인 흐름은 precheck 성공 저장, 재사용 시 409, 잘못된 서명 기록 및 바이트 변조 재검증을 검사한다([flow.test.ts](/work/files/apps/approval-web/test/flow.test.ts:48)). 페이로드 해시 불일치는 서명 요청을 거부한다([flow.test.ts](/work/files/apps/approval-web/test/flow.test.ts:85))."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "pass",
+      "evidence": "[results.md](/work/files/apps/approval-web/results.md:23)의 리더 실측 기록은 브라우저 API·WSL2 보안 컨텍스트, iPhone 및 Android 하이브리드 등록과 지문 일치, 두 기기의 실제 승인 재검증 성공 및 서명 1바이트 변조의 APV_SIGNATURE 실패를 보고한다. 검증 경로는 [admin.ts](/work/files/apps/approval-web/src/admin.ts:503)에서 저장된 서명을 verifyAssertion으로 재검증하고 한 바이트 변조본도 확인한다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "medium",
+      "file": "files/apps/approval-web/src/files.ts",
+      "line": 431,
+      "claim": "요청 경로의 ID는 정규식으로 제한되지만, --dir 내부의 디렉터리 심볼릭 링크를 따라가므로 실패한 assertion 요청이 --dir 바깥 파일을 쓸 수 있다. 특히 실패 기록은 attempts 경로에 쓰며 그 디렉터리가 외부 경로를 가리키면 경계가 깨진다.",
+      "reproduction": "서버의 --dir 아래 approvals/apr_abc/attempts를 외부 임시 디렉터리를 가리키는 심볼릭 링크로 만든다. 해당 ID에 유효한 payload.json을 두고 localhost Host와 Origin으로 서명 검증 실패 assertion을 POST하면 [server.ts](/work/files/apps/approval-web/src/server.ts:371)의 writeJson이 attempts/<시각>.json을 심볼릭 링크 대상에 생성한다. 동일하게 approvals 자체를 링크하면 payload·assertion 경로도 외부로 향할 수 있다."
+    }
+  ]
+}
