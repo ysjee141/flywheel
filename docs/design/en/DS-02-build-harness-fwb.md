@@ -87,10 +87,10 @@ After W0-2, results come in as a git bundle (section 5.6). The Leader user never
 | `fwb new --risk R0|R1|R2 --title <title> [--experiment] [--supersedes <ID>] [--depends-on <ID>…]` | - | Issue a task ID; create a draft `work/<ID>/task.yaml` |
 | `fwb spec check` | Analysis, design | Check `task.yaml` against the Appendix D.1 schema. Check prerequisites, ID format, risk grade (BH-10) |
 | `fwb advance` | All stages | Check the current stage's artifacts and move to the next stage |
-| `fwb back --to design|build --reason <reason>` | Verify, review | Roll back. Counts the rollbacks |
+| `fwb back --to design|build --reason <reason>` | Build, verify, review | Roll back. Counts the rollbacks. From build, only `--to design` (W0-7) |
 | `fwb confirm design` | Design | Leader only. Records confirmation bound to both the design doc and task spec hashes |
 | `fwb verify` | Verify | Section 5.5. Creates `verify.json` |
-| `fwb review [--context <path>…]` | Review | Section 5.7. Creates `review.json` |
+| `fwb review [--context <path>…] [--note <text>] [--codex-over-limit]` | Review | Section 5.7. Creates per-round verdict files and `review.json` |
 | `fwb confirm merge` | Merge | Leader only. Section 5.8 |
 | `fwb retro` | Retro | Creates a `retro.md` template and moves improvement candidates to the feedback ledger |
 | `fwb cancel --reason <reason>` | Any stage | Cancel. Records are kept |
@@ -152,7 +152,7 @@ target: all files in the HEAD tree whose path does not start with "work/"
 | Symbolic links | Reject if any changed file is a symbolic link (git mode 120000) |
 | Uncommitted changes | `git status --porcelain` must be empty (excluding `work/`) |
 | Harness, instruction, schema changes | Reject if `AGENTS.md`, `CLAUDE.md`, `tools/fwb/**`, `packages/policy/**` (path judgment of `fwb`), `policies/**`, `**/*.schema.json`, `.github/**` changed and the risk grade is not R2 (BH-04) |
-| Design changes | Changes to architecture boundaries (package dependencies, new packages) need an ADR path (`docs/adr/*.md` or `docs/design/*.md`) in `design.md` (BH-09, BH-16) |
+| Design changes | Changes to architecture boundaries (package dependencies, new packages) need an ADR path (`docs/adr/*.md` or `docs/design/*.md`) in `design.md` (BH-09, BH-16). As judged in W0-7: a new `package.json` under `packages/*`, `apps/*` or `tools/*`, a deleted `package.json`, or a change in any of the four dependency fields. A violation is `FWB-ADR` |
 | Spec freeze | After entering the build stage, reject if the `task.yaml` hash changes. Acceptance criteria change only in analysis and design. Dropped IDs stay in `retired_ids` of `task.yaml` and are never reused (BH-08, BH-17) |
 
 ### 5.5 Verification Runs
@@ -196,6 +196,15 @@ In Phase 1, the patch import (DS-12, §5.5.3) replaces this procedure.
 5. R2 adds a Codex review, run in a minimal wrapper (bwrap; input folder read-only; `/home`, `/tmp`, `CODEX_HOME` empty tmpfs). If output or verdicts contain auth values (raw, escaped, base64, fragments of 12+ characters), the verdict is dropped (BH-14, §9.6.2 rule 5). DS-13 sets the detailed isolation.
 6. If Codex limits run short, the R2 review is `blocked`. The Gemini CLI fallback is on hold (D-30).
 7. Check verdicts against the Appendix D.4 schema and the content hash. Pass: every acceptance criterion is in `checked` with `pass`, 0 critical or high findings, and for R2 two verdicts from different vendors (BH-05, BH-06).
+
+**As built in W0-7 (`tools/fwb/src/review/`):**
+
+- Each reviewer gets its own input folder. `prev/` holds only that reviewer's earlier verdicts, and `fix.diff` holds the change since its last review. Changed files are read with `git cat-file blob`. The input folder hash goes into the chain's `review` entry.
+- Claude runs in the input folder as `FWB_CLAUDE` (default `claude`), model `FWB_CLAUDE_MODEL` (default sonnet), with `--max-turns 30 --setting-sources "" --strict-mcp-config --tools Read,Grep,Glob --permission-mode dontAsk`.
+- The Codex box: only `/usr`, `/etc`, DNS, the input folder (`/in`), the schema, the Codex binary folder and the auth file, all read-only; `/home` and `/tmp` are empty tmpfs; only the network is shared. `codex exec --json --skip-git-repo-check --ephemeral --ignore-user-config --sandbox read-only --output-schema`.
+- Usage: `codex app-server` in the same box. app-server exits before answering when stdin closes, so stdin stays open until the answer arrives. At 90% or more, or when unread within 20 seconds, it is `FWB-REVIEW-BLOCKED`. `--codex-over-limit` is the Leader's exception and is recorded in the chain entry's `reason`.
+- Auth values: strings of 12+ characters in `auth.json` whose key contains token, secret or key, or ends in `_id` (`client_id` excluded). The raw value, JSON escape, base64 and base64url, and every 12-character piece of the raw value and its base64 are searched in Codex's stdout and stderr. A hit means the verdict is not saved and the command fails with `FWB-REVIEW-LEAK` (the value is never printed).
+- A verdict is saved only when its `task_id` and `head_sha` match the task and HEAD. fwb writes `reviewer.vendor` as `anthropic` or `openai` and trims `checked.criterion` to `AC-n`. The verdict schema is read from the running fwb's own repository copy, so a task branch cannot change it.
 
 ### 5.8 Merge Confirmation (`fwb confirm merge`)
 
@@ -314,7 +323,7 @@ export function buildReviewInput(task: TaskRecord, contextPaths: string[]): Resu
 ## 9. Security Considerations
 
 1. `fwb` is not a security boundary. AI can forge records, hashes, and verdict files (§11.6 limits 1, 2). The effective controls are three: the Leader watching the session, re-verification in the Leader's terminal, and the Leader reading review contents.
-2. `git` calls on the Leader side always turn off Hooks and fsmonitor. Even if the task branch changes `.gitattributes` or filter settings, they must not run on the Leader side, so clones are made with `-c filter.*` settings emptied. **Needs checking (W0-7):** the option combination that keeps filter and diff drivers from running.
+2. `git` calls on the Leader side always turn off Hooks and fsmonitor. Even if the task branch changes `.gitattributes` or filter settings, they must not run on the Leader side, so clones are made with `-c filter.*` settings emptied. **W0-7 result:** the actual filter and diff driver commands live in git config. So calls that read the task branch's content (verify clone and checkout, `status`, review diffs and `cat-file`) run with `GIT_CONFIG_NOSYSTEM=1` and `GIT_CONFIG_GLOBAL=/dev/null`, and diffs add `--no-textconv --no-ext-diff`. `status` gets only the Leader's `core.excludesFile` back. `commit`, `push` and `fetch`, which need credentials, are unchanged. A test showed that smudge, clean, textconv and external diff commands in the global config do not run (they do run in the control).
 3. The Leader checks verification commands in the task spec. Weak commands are weak evidence (§11.6 limit 4).
 4. The Codex auth file is readable inside the wrapper. Verdicts showing auth values are dropped. The Leader accepted this risk (D-14).
 
@@ -376,8 +385,8 @@ Appendix E.5 of the plan defines BH as four groups (BH-01–04, 05–08, 09–12
 | 3. Content hash and invalidation | → verify: BH-03 passes |
 | 4. Verification runs (direct bwrap call) | → verify: BH-12, BH-15 pass |
 | 5. `confirm design`, `confirm merge`, PR squash merge and tree check | → verify: BH-06 (source), BH-07, BH-17, Extra-2 pass. This completes W0-6 (BH-01–12). **W0-6 result:** steps 1–5 plus BH-08 and the review verdict check (BH-05, BH-06 two vendors) pass with 13 cases in `tools/fwb/test/fwb.test.ts`. BH-09 and 11 remain in step 8 |
-| 6. Review input and Claude review | → verify: BH-05, BH-13 pass |
-| 7. Codex wrapper and auth value scan | → verify: BH-14, BH-06 (two vendors) pass |
+| 6. Review input and Claude review | → verify: BH-05, BH-13 pass. **W0-7 result:** `tools/fwb/test/review.test.ts` |
+| 7. Codex wrapper and auth value scan | → verify: BH-14, BH-06 (two vendors) pass. **W0-7 result:** a fake Codex tested what the box shows (`/home` holds only the login, `/tmp` is empty, the repository is not visible), the usage block, and discarding on a leaked piece. BH-16 and build→design rollback are in `fwb.test.ts`. Real Claude and Codex runs are checked by W0-7's own review |
 | 8. Experiment mode, cancel, feedback ledger | → verify: BH-11, BH-16, BH-17 pass. This completes W0-7 and W0-8 |
 | 9. Switch to `packages/sandbox` after W0-9 | → verify: BH-12 passes again with the same result |
 
@@ -401,7 +410,7 @@ Appendix E.5 of the plan defines BH as four groups (BH-01–04, 05–08, 09–12
 | ID | Question | How to check | Work |
 |---|---|---|---|
 | OQ-01 | Which identifying variables does Claude Code put in the Bash tool environment? | Check `env` in the pinned version. **Result (W0-10, 2.1.332):** `CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `CLAUDE_CODE_SESSION_ID`, `AI_AGENT`, and others | W0-6, resolved |
-| OQ-02 | Which `git` option combination reliably turns off filter and diff drivers for Leader-side clones and diffs? | Test with a malicious `.gitattributes` | W0-7 |
+| OQ-02 | Which `git` option combination reliably turns off filter and diff drivers for Leader-side clones and diffs? | **Resolved (W0-7):** cut off the global and system config (`GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`), add `--no-textconv --no-ext-diff`, and read files with `cat-file blob`. Section 9 item 2 | W0-7 |
 | OQ-03 | How to pre-fill a verification dependency cache from the lock file (network-less verification) | Check pnpm `fetch` and offline install. Deferred because W0-6 verify commands need no dependencies | W1-1 |
 | OQ-04 | Does committing `work/` to the repository make records too large? | Measure size at the end of Phase 0. If large, keep only `retro.md` and the chain, and archive the rest compressed | W0-8 |
 | OQ-05 | Where are the post-merge stages (retro, merge SHA) recorded? Nothing can be written to `main` directly, so W0-6 puts records up to `confirm-merge` in the PR | Consider bundling them into the next task's PR | W0-8 |

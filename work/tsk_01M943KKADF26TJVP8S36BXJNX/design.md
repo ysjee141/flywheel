@@ -104,3 +104,10 @@ review 단계에서만 돈다. 라운드 번호 N은 사슬에서 센다(review�
 - 리뷰 입력에 지시 파일, 다른 리뷰어 판정, 구현 대화 넣기
 - 리더 자격증명이 필요한 git 호출에서 전역 설정 끊기
 - 판정을 사람이 읽을 글로만 받기. 스키마 판정만 저장한다
+
+## 구현 중 바뀐 점
+
+- 사용률: `codex app-server`는 표준 입력이 닫히면 `rateLimits` 답을 보내기 전에 끝났다(실측). 그래서 답을 받을 때까지 표준 입력을 열어 두고 받은 뒤 끝낸다.
+- `git status`도 작업 트리에서 clean 필터를 부른다. 그래서 `dirty()`도 격리 환경으로 돌리고, 리더의 `core.excludesFile`만 다시 넣는다. `RepoView.show`는 `cat-file blob`으로 바꿨다(ADR 검사가 쓴다).
+- 판정 스키마는 작업 브랜치가 아니라 실행 중인 fwb의 저장소 사본(`draft/schemas/review.schema.json`)에서 읽는다. 시험 Sandbox가 이 파일을 복사한다(`helpers.ts`).
+- `cli.ts`의 `main`을 비동기로 바꿨다(리뷰가 두 프로세스를 함께 기다린다).
