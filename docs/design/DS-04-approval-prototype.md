@@ -442,8 +442,8 @@ export function verifyRegistration(input: RegistrationInput, ctx: RegistrationCo
 
 | ID | 질문 | 확인 방법 | 작업 |
 |---|---|---|---|
-| OQ-01 | 리더가 쓸 브라우저가 `getPublicKey()`, `getAuthenticatorData()`를 지원하는가? | 실제 브라우저에서 확인 | W0-5 |
-| OQ-02 | WSL2에서 Windows 브라우저와 Windows Hello로 `localhost:7710`의 WSL 서비스에 서명할 수 있는가? | 실측 | W0-5 |
+| OQ-01 | 리더가 쓸 브라우저가 `getPublicKey()`, `getAuthenticatorData()`를 지원하는가? | **해결(W0-5):** 리더의 Windows 브라우저가 둘 다 지원한다. CBOR 해석은 필요 없다 | W0-5 |
+| OQ-02 | WSL2에서 Windows 브라우저와 Windows Hello로 `localhost:7710`의 WSL 서비스에 서명할 수 있는가? | **해결(W0-5):** Windows 브라우저가 WSL2의 `localhost:7710`에 닿고 보안 컨텍스트로 인정된다. 서명은 휴대폰 하이브리드로 했다(Windows Hello는 쓰지 않는다, 본문 5.8절) | W0-5 |
 | OQ-03 | 호스트별로 어떤 인증기를 쓰는가? | **결정:** iPhone(기본)과 Android(예비)의 휴대폰 패스키를 하이브리드로 쓴다. PC의 인증기는 등록하지 않는다(본문 5.8절, 계획서 D-20) | - |
-| OQ-04 | 포트 7710과 7700이 리더 환경의 다른 프로그램과 겹치는가? | 설치 때 점검. 겹치면 설정으로 바꾼다 | W0-5 |
-| OQ-05 | iPhone과 Android에서 RP ID `localhost` 패스키를 하이브리드로 만들고 쓸 수 있는가? | 리더의 두 휴대폰과 PC 브라우저로 실측. 안 되면 FIDO2 보안 키 2개로 바꾼다 | W0-5 |
+| OQ-04 | 포트 7710과 7700이 리더 환경의 다른 프로그램과 겹치는가? | 설치 때 점검. 겹치면 설정으로 바꾼다. **W0-5:** 리더 PC의 WSL에서 둘 다 비어 있었다 | W0-5 |
+| OQ-05 | iPhone과 Android에서 RP ID `localhost` 패스키를 하이브리드로 만들고 쓸 수 있는가? | **해결(W0-5):** 된다. iPhone과 Android 모두 등록하고 승인 1건씩 검증했다. 휴대폰의 사설 DNS(광고 차단)가 Google 중계 서버를 막으면 Android 하이브리드가 실패한다. 런북에 적었다 | W0-5 |

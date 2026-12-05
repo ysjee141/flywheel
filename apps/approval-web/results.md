@@ -24,9 +24,9 @@
 
 | 항목 | 결과 | 근거 |
 |---|---|---|
-| 브라우저, 보안 컨텍스트(OQ-02) | 대기 | |
-| `getPublicKey`·`getAuthenticatorData`(OQ-01) | 대기 | |
+| 브라우저, 보안 컨텍스트(OQ-02) | 통과: Windows 브라우저가 WSL2의 `localhost:7710`에 닿고 보안 컨텍스트 "예" | 리더 화면(2026-12-05) |
+| `getPublicKey`·`getAuthenticatorData`(OQ-01) | 통과: 둘 다 있음 | 리더 화면 아래 줄 |
 | 7700·7710 포트(OQ-04) | 에이전트 확인: 2026-12-05 WSL 안에서 비어 있음. Windows 쪽은 대기 | `ss -ltn` |
-| iPhone 하이브리드 등록, 지문 일치(OQ-05) | 대기 | |
-| Android 하이브리드 등록, 지문 일치(OQ-05) | 대기 | |
-| 실제 승인 1건 `check`: 원본 ok, 1바이트 변조 `APV_SIGNATURE` | 대기 | |
+| iPhone 하이브리드 등록, 지문 일치(OQ-05) | 통과(리더 보고) | 리더 보고 2026-12-06 |
+| Android 하이브리드 등록, 지문 일치(OQ-05) | 통과(리더 보고). 처음에는 QR 뒤 "문제가 발생했습니다…"로 실패했다. 원인은 휴대폰의 사설 DNS(광고 차단 DNS)가 Google 하이브리드 중계 서버를 막은 것. 사설 DNS를 끄자 RP ID `localhost`로 등록과 승인이 됐다 | 리더 보고 2026-12-06 |
+| 실제 승인 1건 `check`: 원본 ok, 1바이트 변조 `APV_SIGNATURE` | 통과(iPhone, Android, 리더 보고) | 리더 보고 2026-12-06 |
