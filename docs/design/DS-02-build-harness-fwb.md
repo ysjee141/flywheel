@@ -87,10 +87,10 @@ W0-2 이후 결과는 git 번들로 가져온다(본문 5.6절). 리더 사용�
 | `fwb new --risk R0|R1|R2 --title <제목> [--experiment] [--supersedes <ID>] [--depends-on <ID>…]` | - | 작업 ID 발급, `work/<ID>/task.yaml` 초안 생성 |
 | `fwb spec check` | 분석·설계 | `task.yaml`을 부록 D.1 스키마로 검사. 선행 작업, ID 형식, 위험 등급 검사(BH-10) |
 | `fwb advance` | 모든 단계 | 현재 단계의 산출물을 검사하고 다음 단계로 간다 |
-| `fwb back --to design|build --reason <사유>` | 검증·리뷰 | 되돌리기. 횟수를 센다 |
+| `fwb back --to design|build --reason <사유>` | 구현·검증·리뷰 | 되돌리기. 횟수를 센다. 구현 단계에서는 `--to design`만 된다(W0-7) |
 | `fwb confirm design` | 설계 | 리더만. 설계서와 작업 명세의 해시를 함께 묶어 확인 기록 |
 | `fwb verify` | 검증 | 본문 5.5절. `verify.json` 생성 |
-| `fwb review [--context <경로>…]` | 리뷰 | 본문 5.7절. `review.json` 생성 |
+| `fwb review [--context <경로>…] [--note <글>] [--codex-over-limit]` | 리뷰 | 본문 5.7절. 라운드별 판정 파일과 `review.json` 생성 |
 | `fwb confirm merge` | 병합 | 리더만. 본문 5.8절 |
 | `fwb retro` | 회고 | `retro.md` 양식 생성, 개선 후보를 피드백 대장으로 옮김 |
 | `fwb cancel --reason <사유>` | 아무 단계 | 취소. 기록은 남긴다 |
@@ -152,7 +152,7 @@ content_hash = SHA-256( 정렬된 각 줄 "<mode> <path> <blob-sha>\n" 의 연�
 | 상징 링크 | 바뀐 파일 중 상징 링크(git 모드 120000)가 있으면 거부한다 |
 | 미커밋 변경 | `git status --porcelain`이 비어 있어야 한다(`work/` 제외) |
 | 하네스·지침·스키마 변경 | `AGENTS.md`, `CLAUDE.md`, `tools/fwb/**`, `packages/policy/**`(`fwb`의 경로 판정), `policies/**`, `**/*.schema.json`, `.github/**`가 바뀌었는데 위험 등급이 R2가 아니면 거부한다(BH-04) |
-| 설계 변경 | 아키텍처 경계(패키지 의존성, 새 패키지)를 바꾸면 `design.md`에 ADR 경로(`docs/adr/*.md` 또는 `docs/design/*.md`)가 있어야 한다(BH-09, BH-16) |
+| 설계 변경 | 아키텍처 경계(패키지 의존성, 새 패키지)를 바꾸면 `design.md`에 ADR 경로(`docs/adr/*.md` 또는 `docs/design/*.md`)가 있어야 한다(BH-09, BH-16). W0-7 판정: 새 `packages/*`·`apps/*`·`tools/*`의 `package.json`, 지운 `package.json`, `package.json`의 네 의존성 필드 변화. 위반은 `FWB-ADR` |
 | 명세 고정 | 구현 단계에 들어간 뒤 `task.yaml`의 해시가 바뀌면 거부한다. 수용 기준 수정은 분석·설계에서만 한다. 뺀 ID는 `task.yaml`의 `retired_ids`에 남기고 다시 쓰지 않는다(BH-08, BH-17) |
 
 ### 5.5 검증 실행
@@ -196,6 +196,15 @@ Phase 1의 패치 가져오기(DS-12, §5.5.3)는 이 절차를 대체한다.
 5. R2는 Codex 리뷰를 더한다. 실행은 최소 래퍼(bwrap, 입력 폴더 읽기 전용, `/home`·`/tmp`·`CODEX_HOME`은 빈 tmpfs)다. 출력과 판정에서 인증 값(원문, 이스케이프, base64, 12자 이상 조각)을 찾으면 판정을 버린다(BH-14, §9.6.2 규칙 5). 세부 격리는 DS-13이 정한다.
 6. Codex 한도가 부족하면 R2 리뷰는 `blocked`다. Gemini CLI 대체는 보류한다(D-30).
 7. 판정을 부록 D.4 스키마와 내용 해시로 검사한다. 통과 조건: 모든 수용 기준이 `checked`에 있고 `pass`, critical·high 지적 0건, R2는 서로 다른 공급자 판정 2개(BH-05, BH-06).
+
+**W0-7 실제 구현(`tools/fwb/src/review/`):**
+
+- 입력 폴더는 리뷰어마다 따로 만든다. `prev/`에는 그 리뷰어 자신의 이전 판정만 넣고, 직전 리뷰 뒤의 변경을 `fix.diff`로 넣는다. 바뀐 파일은 `git cat-file blob`으로 꺼낸다. 입력 폴더 해시를 사슬의 `review` 기록에 남긴다.
+- Claude는 `FWB_CLAUDE`(기본 `claude`), 모델 `FWB_CLAUDE_MODEL`(기본 sonnet), `--max-turns 30 --setting-sources "" --strict-mcp-config --tools Read,Grep,Glob --permission-mode dontAsk`로 입력 폴더에서 돈다.
+- Codex 상자: `/usr`·`/etc`·DNS·입력 폴더(`/in`)·스키마·Codex 실행 파일 폴더·인증 파일만 읽기 전용, `/home`·`/tmp`는 빈 tmpfs, 네트워크만 공유. `codex exec --json --skip-git-repo-check --ephemeral --ignore-user-config --sandbox read-only --output-schema`.
+- 사용률: 같은 상자에서 `codex app-server`. app-server는 표준 입력이 닫히면 응답 전에 끝나므로, 답을 받을 때까지 표준 입력을 열어 둔다. 90% 이상이거나 20초 안에 못 읽으면 `FWB-REVIEW-BLOCKED`. `--codex-over-limit`는 리더 예외이며 사슬 기록의 `reason`에 남는다.
+- 인증 값: `auth.json`에서 키 이름이 token·secret·key를 담거나 `_id`로 끝나는 12자 이상 문자열(`client_id` 제외). 원문, JSON 이스케이프, base64·base64url, 원문과 base64의 12자 조각을 Codex의 표준 출력·오류에서 찾는다. 찾으면 판정을 저장하지 않고 `FWB-REVIEW-LEAK`(값은 출력하지 않는다).
+- 판정은 `task_id`와 HEAD의 `head_sha`가 맞아야 저장한다. `reviewer.vendor`는 fwb가 `anthropic`·`openai`로 쓰고, `checked.criterion`은 `AC-n`으로 맞춘다. 판정 스키마는 실행 중인 fwb의 저장소 사본을 읽는다(작업 브랜치가 바꿀 수 없다).
 
 ### 5.8 병합 확인 (`fwb confirm merge`)
 
@@ -314,7 +323,7 @@ export function buildReviewInput(task: TaskRecord, contextPaths: string[]): Resu
 ## 9. 보안 고려
 
 1. `fwb`는 보안 경계가 아니다. AI는 기록, 해시, 판정 파일을 위조할 수 있다(§11.6 한계 1·2). 효력 있는 통제는 세 가지다: 리더가 세션을 지켜보는 것, 리더 터미널의 재검증, 리더가 리뷰 내용을 읽는 것.
-2. 리더 쪽 `git` 호출은 언제나 Hook과 fsmonitor를 끈다. 작업 브랜치가 `.gitattributes`나 필터 설정을 바꿔도 리더 쪽에서 실행되지 않도록 `-c filter.*` 설정을 비운 상태로 clone한다. **확인 필요(W0-7):** 필터·diff 드라이버가 실행되지 않는 옵션 조합.
+2. 리더 쪽 `git` 호출은 언제나 Hook과 fsmonitor를 끈다. 작업 브랜치가 `.gitattributes`나 필터 설정을 바꿔도 리더 쪽에서 실행되지 않도록 `-c filter.*` 설정을 비운 상태로 clone한다. **W0-7 결과:** 필터와 diff 드라이버의 실제 명령은 git 설정에 있다. 그래서 작업 브랜치 내용을 읽는 호출(검증 clone·checkout, `status`, 리뷰의 diff·`cat-file`)은 `GIT_CONFIG_NOSYSTEM=1`, `GIT_CONFIG_GLOBAL=/dev/null`로 실행하고, diff에는 `--no-textconv --no-ext-diff`를 붙인다. `status`에는 리더의 `core.excludesFile`만 다시 넣는다. 자격증명이 필요한 `commit`·`push`·`fetch`는 그대로다. 전역 설정의 smudge·clean·textconv·외부 diff가 실행되지 않음을 시험으로 확인했다(대조군에서는 실행됨).
 3. 검증 명령은 리더가 작업 명세에서 확인한다. 약한 명령은 약한 증거다(§11.6 한계 4).
 4. Codex 인증 파일은 래퍼 안에서 읽을 수 있다. 판정에서 인증 값이 보이면 버린다. 리더가 받아들인 위험이다(D-14).
 
@@ -376,8 +385,8 @@ export function buildReviewInput(task: TaskRecord, contextPaths: string[]): Resu
 | 3. 내용 해시와 무효화 | → 검증: BH-03 통과 |
 | 4. 검증 실행(bwrap 직접 호출) | → 검증: BH-12, BH-15 통과 |
 | 5. `confirm design`, `confirm merge`, PR squash 병합과 트리 대조 | → 검증: BH-06(출처), BH-07, BH-17, 추가-2 통과. 여기까지가 W0-6(BH-01~12). **W0-6 결과:** 1~5단계와 BH-08, 리뷰 판정 검사(BH-05, BH-06 공급자 2개)를 `tools/fwb/test/fwb.test.ts` 13건으로 통과. BH-09·11은 8단계에 남는다 |
-| 6. 리뷰 입력과 Claude 리뷰 | → 검증: BH-05, BH-13 통과 |
-| 7. Codex 래퍼와 인증 값 검사 | → 검증: BH-14 통과, BH-06(공급자 2개) 통과 |
+| 6. 리뷰 입력과 Claude 리뷰 | → 검증: BH-05, BH-13 통과. **W0-7 결과:** `tools/fwb/test/review.test.ts` |
+| 7. Codex 래퍼와 인증 값 검사 | → 검증: BH-14 통과, BH-06(공급자 2개) 통과. **W0-7 결과:** 가짜 Codex로 상자 안 시야(`/home`에 로그인만, `/tmp` 비었음, 저장소 안 보임), 사용률 차단, 조각 유출 폐기를 시험했다. BH-16과 구현→설계 되돌리기는 `fwb.test.ts`. 실제 Claude·Codex 실행은 W0-7 자신의 리뷰로 확인 |
 | 8. 실험 모드, 취소, 피드백 대장 | → 검증: BH-11, BH-16, BH-17 통과. 여기까지가 W0-7·W0-8 |
 | 9. W0-9 뒤 `packages/sandbox`로 교체 | → 검증: BH-12를 같은 결과로 다시 통과 |
 
@@ -401,7 +410,7 @@ export function buildReviewInput(task: TaskRecord, contextPaths: string[]): Resu
 | ID | 질문 | 확인 방법 | 작업 |
 |---|---|---|---|
 | OQ-01 | Claude Code가 Bash 도구 환경에 넣는 식별 변수 이름은 무엇인가? | 고정 버전에서 `env` 확인. **결과(W0-10, 2.1.332):** `CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `CLAUDE_CODE_SESSION_ID`, `AI_AGENT` 등 | W0-6, 해결 |
-| OQ-02 | 리더 쪽 clone과 diff에서 필터·diff 드라이버를 확실히 끄는 `git` 옵션 조합은? | 악성 `.gitattributes` 시험 | W0-7 |
+| OQ-02 | 리더 쪽 clone과 diff에서 필터·diff 드라이버를 확실히 끄는 `git` 옵션 조합은? | **해결(W0-7):** 전역·시스템 설정 끊기(`GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`)와 `--no-textconv --no-ext-diff`, 파일은 `cat-file blob`. 본문 9절 2번 | W0-7 |
 | OQ-03 | 검증용 의존성 캐시를 잠금 파일 기준으로 미리 채우는 방법(네트워크 없는 검증) | pnpm `fetch`와 오프라인 설치로 확인. W0-6의 검증 명령은 의존성이 필요 없어 미뤘다 | W1-1 |
 | OQ-04 | `work/`를 저장소에 커밋할 때 기록이 너무 커지지 않는가? | Phase 0 종료 때 크기 측정. 크면 `retro.md`와 사슬만 남기고 나머지는 압축 보관 | W0-8 |
 | OQ-05 | 병합 뒤 단계(회고, 병합 SHA 기록)를 어디에 남기는가? `main`에 직접 쓸 수 없어 W0-6은 `confirm-merge` 기록까지만 PR에 넣는다 | 다음 작업의 PR에 묶어 넣는 방식 검토 | W0-8 |

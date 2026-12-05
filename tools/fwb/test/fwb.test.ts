@@ -329,3 +329,49 @@ test("PR body: exact paths and long lists keep every section", () => {
   for (const h of ["검증 \\(재검증 통과\\)", "리뷰", "기록"]) assert.match(big, new RegExp(`^## ${h}$`, "m"), h);
   assert.match(big, /^- … 외 \d+개$/m); assert.doesNotMatch(big, /본문 상한으로 잘림/);
 });
+
+test("BH-16 + BH-09: a new package or changed dependencies need an ADR path in design.md", { skip }, () => {
+  const s = new Sandbox();
+  s.write("packages/old/package.json", JSON.stringify({ name: "old", version: "1.0.0", dependencies: { a: "1.0.0" } }));
+  s.commit("old package on main");
+  const scope = { change_scope: { modify: [], create: [], allowed_dirs: ["src", "packages", "docs"] } };
+  const id = toBuild(s, scope);
+  // only the version moves: not a boundary change
+  s.write("packages/old/package.json", JSON.stringify({ name: "old", version: "1.1.0", dependencies: { a: "1.0.0" } })); s.commit();
+  ok(s.fwb(["advance"]));
+  ok(s.fwb(["back", "--to", "build", "--reason", "next case"]));
+  s.write("packages/old/package.json", JSON.stringify({ name: "old", version: "1.1.0", dependencies: { a: "2.0.0" } })); s.commit();
+  fails(s.fwb(["advance"]), "FWB-ADR");
+  s.write("packages/new/package.json", JSON.stringify({ name: "new" })); s.commit();
+  const r = s.fwb(["advance"]);
+  fails(r, "FWB-ADR");
+  assert.match(r.out, /new package packages\/new\/package\.json/);
+  assert.match(r.out, /dependencies changed in packages\/old\/package\.json/);
+  // a named ADR must exist at HEAD
+  s.write(`work/${id}/design.md`, s.read(`work/${id}/design.md`) + "\nADR: docs/design/DS-99-new.md\n"); s.commit();
+  const missing = s.fwb(["advance"]);
+  fails(missing, "FWB-ADR"); assert.match(missing.out, /not found: docs\/design\/DS-99-new\.md/);
+  s.write("docs/design/DS-99-new.md", "# DS-99\n"); s.commit();
+  ok(s.fwb(["advance"]));
+});
+
+test("build -> design: R1 goes back, R2 needs confirm design again after a spec change", { skip }, () => {
+  const s = new Sandbox();
+  const r1 = toBuild(s);
+  fails(s.fwb(["back", "--to", "build", "--reason", "x"]), "FWB-SPEC");
+  ok(s.fwb(["back", "--to", "design", "--reason", "widen the scope"]));
+  assert.equal(readChain(path.join(s.root, `work/${r1}`)).at(-1)!.stage, "design");
+  s.editTask(r1, { goal: "a widened goal edited back in design" }); s.commit();
+  ok(s.fwb(["advance"]));                                     // R1 needs no confirmation
+  ok(s.fwb(["cancel", "--reason", "next case"])); s.commit("cancel");
+
+  const id = s.task("R2"); s.analysis(id); s.design(id); s.commit();
+  ok(s.fwb(["advance"]));
+  ok(s.fwb(["confirm", "design"], { tty: true, input: "yes\n" })); s.commit("confirm");
+  ok(s.fwb(["advance"]));                                     // design -> build
+  ok(s.fwb(["back", "--to", "design", "--reason", "scope"]));
+  s.editTask(id, { goal: "a goal changed after going back to design" }); s.commit();
+  fails(s.fwb(["advance"]), "FWB-CONFIRM-NEEDED");
+  ok(s.fwb(["confirm", "design"], { tty: true, input: "yes\n" })); s.commit("reconfirm");
+  ok(s.fwb(["advance"]));
+});

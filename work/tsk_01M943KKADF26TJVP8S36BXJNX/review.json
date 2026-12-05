@@ -1,0 +1,108 @@
+[
+  {
+    "schema": 1,
+    "task_id": "tsk_01M943KKADF26TJVP8S36BXJNX",
+    "head_sha": "470b6ec5458f6affb510db0b3b952f5d70a9dfdc",
+    "reviewer": {
+      "vendor": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "session_id": "unknown"
+    },
+    "verdict": "pass",
+    "checked": [
+      {
+        "criterion": "AC-1",
+        "result": "pass",
+        "evidence": "input.ts:42-44의 checkContext가 저장소 밖, 지시 파일, work/, .git/, HEAD에 커밋되지 않은 파일, 400KB 이상을 거부한다. context는 HEAD blob에서 복사한다(fix.diff). review.test.ts가 .env 미커밋과 .git/config 거부를 추가로 시험한다. 지시 파일 제외와 prev/ 공급자 분리는 이전 라운드에서 확인했고 fix.diff에서 바뀌지 않았다. 1라운드 finding(.env/.git 허용)은 고쳐졌다."
+      },
+      {
+        "criterion": "AC-2",
+        "result": "pass",
+        "evidence": "review.ts:112-118이 원문·JSON 이스케이프·base64·12자 조각을 검사하고 FWB-REVIEW-LEAK를 낸다. 메시지에는 필드 이름, 출력 위치, 종류만 있고 값은 없다. 판정 파일은 저장하지 않는다. 키 인식 값이 없거나 auth.json이 깨졌을 때는 닫힌 방향(fail closed)으로 폐기하며 새 시험이 있다. hex와 다른 오프셋 base64는 수용 사항이다."
+      },
+      {
+        "criterion": "AC-3",
+        "result": "pass",
+        "evidence": "review.ts:81이 R2는 claude와 codex, R1은 claude만 돌린다. 사용률 90% 이상이거나 읽지 못하면 FWB-REVIEW-BLOCKED를 내고(86-89), --codex-over-limit는 reason으로 사슬에 남긴다(90, 138-139). 라운드별 파일과 review.json은 122-134에서 쓴다. criterion은 normalize(71)에서 AC-n으로 맞춘다. 비 FwbError 예외도 reviewer별로 격리되어(125-128) 1라운드 finding(Claude 판정이 사슬에서 빠짐)이 고쳐졌다. 새 시험이 사슬 기록을 확인한다."
+      },
+      {
+        "criterion": "AC-4",
+        "result": "pass",
+        "evidence": "stages.ts checkAdr가 design.md에 적힌 docs/(adr|design)/*.md 중 HEAD에 실제로 있는 것이 하나라도 있어야 통과시키고 없으면 FWB-ADR로 거부한다. fwb.test.ts가 없는 경로는 거부하고 파일을 만든 뒤에는 통과함을 시험한다. 1라운드의 존재 확인 finding이 고쳐졌다."
+      },
+      {
+        "criterion": "AC-5",
+        "result": "pass",
+        "evidence": "repo.ts:9 GIT_ISOLATED_ENV(GIT_CONFIG_GLOBAL=/dev/null, GIT_CONFIG_NOSYSTEM=1)를 repo.ts:34, input.ts:18·20·42, verify.ts:21에 적용한다. diff에는 --no-textconv --no-ext-diff를 붙인다(input.ts:20). 새로 추가된 cat-file -s 호출도 격리 경로를 쓴다. 표지 파일 시험은 이전 라운드에서 확인했고 변하지 않았다."
+      },
+      {
+        "criterion": "AC-6",
+        "result": "pass",
+        "evidence": "stages.ts에서 build 단계는 --to design만 허용하고 --to build는 FWB-SPEC으로 거부한다. 되돌리기 횟수는 rollback 종류로 센다. fix.diff는 이 부분을 바꾸지 않았고, fwb.test.ts의 R1·R2 시험이 유지된다."
+      },
+      {
+        "criterion": "AC-7",
+        "result": "pass",
+        "evidence": "작성자 설명에 따라 코드 경로로 판단했다. review.ts:96-140이 입력 폴더를 만들고 두 리뷰어를 실행해 review-round<N>-*.json과 review.json을 저장하고 사슬에 기록한다. 실제 실행 결과는 리더가 확인한다. DS-02 12절 389행에는 실행 결과 문장이 아직 '자신의 리뷰로 확인'이라고만 적혀 있다."
+      }
+    ],
+    "findings": [
+      {
+        "severity": "low",
+        "file": "tools/fwb/src/review/review.ts",
+        "line": 130,
+        "claim": "complete 판정이 디스크에 남은 같은 라운드·같은 head의 이전 실행 판정 파일을 그대로 인정한다. 이번 실행에서 한 리뷰어가 폐기되어도(누출, 출력 오류) 이전에 저장된 그 리뷰어의 파일이 있으면 review.json이 만들어진다. 그 파일은 files/사슬 기록에 포함되지 않는다.",
+        "reproduction": "R2 작업에서 fwb review를 한 번 정상 실행해 두 판정을 저장한다. 같은 HEAD에서 다시 실행하되 Codex 출력에 auth 조각을 넣는다. FWB-REVIEW-LEAK가 나오지만 이전 review-round1-codex.json이 남아 있어 complete가 true가 되고 review.json이 다시 쓰인다. 이번 실행의 files에는 codex 파일이 없다."
+      }
+    ]
+  },
+  {
+    "schema": 1,
+    "task_id": "tsk_01M943KKADF26TJVP8S36BXJNX",
+    "head_sha": "470b6ec5458f6affb510db0b3b952f5d70a9dfdc",
+    "reviewer": {
+      "vendor": "openai",
+      "model": "gpt-6",
+      "session_id": "unknown"
+    },
+    "verdict": "pass",
+    "checked": [
+      {
+        "criterion": "AC-1",
+        "result": "pass",
+        "evidence": "[input.ts] `checkContext`는 저장소 밖, 지시 파일, `work/`, `.git/`, 비일반 파일, HEAD에 커밋되지 않은 파일, 400KB 이상을 거부한다(22–40행). `buildReviewInput`은 patch, 작업 메타데이터, 변경 파일, context, 같은 공급자의 이전 판정만 구성하며 지시 파일과 `work/` 변경 파일은 제외한다(44–70행)."
+      },
+      {
+        "criterion": "AC-2",
+        "result": "pass",
+        "evidence": "[authscan.ts] 토큰·시크릿·키·`_id` 필드에서 공개 `client_id`를 제외해 값을 찾고, 원문·JSON 이스케이프·base64/base64url 및 12자 조각을 검사한다(8–38행). [review.ts] Codex 인증값을 찾을 수 없으면 fail-closed로 판정을 폐기하고, stdout/stderr 유출 시 값 대신 위치·필드명·유형만 오류에 남긴다(108–119행)."
+      },
+      {
+        "criterion": "AC-3",
+        "result": "pass",
+        "evidence": "[review.ts] R2는 Claude와 Codex를 선택하고, 사용률을 먼저 확인해 90% 이상 또는 판독 실패 시 차단하며 예외 사용은 기록한다(77–95행). 두 실행을 병렬로 호출하고 공급자별 판정을 저장한 뒤 모두 있으면 `review.json`을 쓴다(98–148행). [runners.ts] Codex 실행은 bwrap에서 입력 폴더만 `/in`으로 읽기 전용 마운트하고 `/home`, `/tmp`를 격리한다(34–47행)."
+      },
+      {
+        "criterion": "AC-4",
+        "result": "pass",
+        "evidence": "[stages.ts] 새 패키지 및 의존성 필드 변경을 감지하고, 삭제된 package.json도 ADR 대상에 포함한다(126–146행). design.md가 지정한 ADR 경로가 HEAD에 없으면 `FWB-ADR`로 거부한다(147–154행)."
+      },
+      {
+        "criterion": "AC-5",
+        "result": "pass",
+        "evidence": "[repo.ts] 작업 브랜치 내용을 읽는 `gitIsolated`는 `GIT_CONFIG_NOSYSTEM=1`, `GIT_CONFIG_GLOBAL=/dev/null`을 적용한다(9–10, 31–33행). [input.ts] 리뷰 diff에 `--no-textconv --no-ext-diff`를 쓰고 변경 파일은 `cat-file blob`으로 읽는다(17–19행, 50–55행). [verify.ts] 검증 git 호출에도 격리 환경을 적용한다(21행). 문서의 OQ-02 답도 해당 옵션 조합을 명시한다([DS-02] 413행)."
+      },
+      {
+        "criterion": "AC-6",
+        "result": "pass",
+        "evidence": "[stages.ts] build 단계에서 `--to design`만 허용하고 `--to build`는 거부한다(255–259행). R2가 design에서 build로 다시 진행할 때 현재 task/design 확인을 요구하는 기존 검사가 적용된다(213–218행; 확인 유효성은 189–193행). 되돌리기 횟수 제한도 검사한다(263–266행)."
+      },
+      {
+        "criterion": "AC-7",
+        "result": "pass",
+        "evidence": "실제 실행 증거 파일은 이 검토 입력에 포함되지 않았으므로, 요청된 코드 경로를 기준으로 판정했다. `review`는 두 공급자의 판정을 저장하고 완성 시 `review.json`을 생성하며(리뷰 단계에서 R2 두 공급자 요구는 [stages.ts] 183–186행), `advance`는 해당 판정의 task·HEAD·기준 통과 여부를 확인한다([stages.ts] 159–186행)."
+      }
+    ],
+    "findings": []
+  }
+]

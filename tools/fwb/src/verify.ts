@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { FwbError, GIT_SAFE, RepoView, sha256 } from "./repo.ts";
+import { FwbError, GIT_ISOLATED_ENV, GIT_SAFE, RepoView, sha256 } from "./repo.ts";
 import type { Task } from "./task.ts";
 
 export interface VerifyReport {
@@ -17,7 +17,8 @@ const SELFCHECK = path.join(import.meta.dirname, "selfcheck.mjs");
 const TIMEOUT_MS = 30 * 60 * 1000;
 
 function git(cwd: string, args: string[]) {
-  const r = spawnSync("git", [...GIT_SAFE, ...args], { cwd, encoding: "utf8" });
+  // the clone and checkout read the task branch: no global or system config, so no filter runs (OQ-02)
+  const r = spawnSync("git", [...GIT_SAFE, ...args], { cwd, encoding: "utf8", env: { ...process.env, ...GIT_ISOLATED_ENV } });
   if (r.status !== 0) throw new FwbError("FWB-VERIFY", `git ${args[0]} failed: ${r.stderr.trim()}`, 6);
   return r.stdout;
 }

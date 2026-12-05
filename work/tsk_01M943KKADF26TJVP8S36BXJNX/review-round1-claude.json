@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M943KKADF26TJVP8S36BXJNX",
+  "head_sha": "c91b0fcfbbee97e2d5d5e0f90e7a87d81eb366cb",
+  "reviewer": {
+    "vendor": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "session_id": "unknown"
+  },
+  "verdict": "inconclusive",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "tools/fwb/src/review/input.ts:367-395가 patch.diff, acceptance.json, design.md, verify.json, files/, context/를 만든다. 지시 파일은 input.ts:376에서 건너뛴다. prev/는 input.ts:382-389에서 해당 공급자 파일만 복사한다. checkContext(input.ts:354-365)가 저장소 밖, 지시 파일, work/, 400KB 이상, 일반 파일 아님을 거부한다. review.test.ts:871-928이 이를 시험한다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "authscan.ts:289-319가 원문, JSON 이스케이프, base64, base64url과 12자 조각을 검사한다. review.ts:516-521이 FWB-REVIEW-LEAK를 내고 값을 출력하지 않으며 판정을 저장하지 않는다. review.test.ts:810-820과 943-957이 검사 로직과 저장 파일에 값이 없음을 확인한다. 다만 base64의 임의 오프셋 부분문자열과 줄바꿈으로 쪼갠 출력은 탐지하지 못한다(finding 참조)."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "review.ts:482-546이 R2는 claude와 codex, R1은 claude만 돌린다. 라운드별 파일과 review.json을 쓰고, 사용률 90% 이상이거나 null이면 FWB-REVIEW-BLOCKED를 낸다. --codex-over-limit는 reason에 기록된다(review.ts:491-497, 541). runners.ts:600-611의 bwrap은 /home·/tmp를 tmpfs로 비운다. 가짜 실행 파일 시험은 review.test.ts:871-941이다. criterion은 normalize(review.ts:476)에서 AC-n으로 맞춘다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "stages.ts:659-681 checkAdr가 packages|apps|tools/*/package.json 추가, 삭제, 네 의존성 필드 변화를 FWB-ADR로 거부한다. design.md에 docs/(adr|design)/*.md 경로가 있으면 통과한다. fwb.test.ts:728-747이 시험한다. 경로의 실재 여부는 확인하지 않는다(finding 참조)."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "repo.ts:9의 GIT_ISOLATED_ENV(GIT_CONFIG_GLOBAL=/dev/null, GIT_CONFIG_NOSYSTEM=1)를 repo.ts:33, repo.ts:52, repo.ts:69, input.ts:18·20, verify.ts:21에 적용한다. diff에는 --no-textconv --no-ext-diff를 붙인다. review.test.ts:971-997이 smudge·clean·textconv·external 표지 파일이 생기지 않음과 대조군에서 실행됨을 확인한다. DS-02 OQ-02와 9절 2번에 옵션 조합이 적혀 있다."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "pass",
+      "evidence": "stages.ts:246-250이 build에서 --to design만 허용하고 --to build는 FWB-SPEC으로 거부한다. 되돌리기 횟수는 rollback 종류로 센다(stages.ts:254-258). fwb.test.ts:749-768이 R1과 R2를 시험한다. R2는 명세를 고친 뒤 FWB-CONFIRM-NEEDED가 나온다. 명세를 고치지 않고 돌아오면 이전 확인이 유효해 재확인 없이 build로 갈 수 있지만, AC가 task.yaml을 고치는 경우를 전제하므로 허용 범위다."
+    },
+    {
+      "criterion": "AC-7",
+      "result": "not_checked",
+      "evidence": "수동 항목이다. 이 diff에는 DS-02 12절에 실제 Claude·Codex 실행 결과를 적은 곳이 없다. 12절 389행은 'W0-7 자신의 리뷰로 확인'이라고만 적었다. work/ 기록이 제외되어 review-round*.json과 advance 통과 여부도 볼 수 없다. 이 항목은 확인하지 못했다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "medium",
+      "file": "tools/fwb/src/review/review.ts",
+      "line": 517,
+      "claim": "Codex 검사 단계에서 FwbError가 아닌 예외가 나면 이미 쓴 Claude 판정 파일이 사슬에 기록되지 않는다. auth.json이 깨진 JSON이면 JSON.parse가 SyntaxError를 던진다. catch(527-530)가 이를 다시 던져 record(540)를 건너뛴다. 이 경우 work/<id>/review-roundN-claude.json은 디스크에 남지만 사슬 기록과 입력 폴더 해시가 없다. checked 항목 중 null이 있으면 normalize의 x.criterion 접근도 TypeError를 던져 같은 일이 생긴다.",
+      "reproduction": "FWB_CODEX_HOME의 auth.json 내용을 '{'로 바꾸고 R2 작업에서 fwb review를 실행한다. 사용률 확인 뒤 Claude 판정이 저장되고, 이어 Codex 검사에서 SyntaxError로 비정상 종료한다. 이때 사슬에 review 기록이 추가되지 않는다. 마지막 사슬 항목이 이전 단계인지 확인하면 된다."
+    },
+    {
+      "severity": "low",
+      "file": "tools/fwb/src/review/authscan.ts",
+      "line": 305,
+      "claim": "탐지는 값 전체의 base64와 원문·base64의 12자 조각까지만 본다. 원문의 중간 부분 문자열을 다른 오프셋에서 base64로 바꾸거나, hex·URL 인코딩으로 바꾸거나, 12자 미만 조각으로 나눠 출력하면 걸리지 않는다. authValues가 값을 하나도 뽑지 못하면(키 이름이 token·secret·key·_id 규칙에 안 맞는 경우) 검사가 조용히 건너뛰어진다. fwb는 보안 경계가 아니라는 수용 사항이 있어 낮게 둔다.",
+      "reproduction": "Codex 출력에 토큰 문자열의 3번째 문자부터 base64로 바꾼 값을 넣는다. 또는 토큰을 11자씩 줄바꿈으로 나눠 넣는다. scanAuthLeak이 false를 돌려준다."
+    },
+    {
+      "severity": "low",
+      "file": "tools/fwb/src/stages.ts",
+      "line": 679,
+      "claim": "ADR 검사가 design.md에 docs/(adr|design)/*.md 모양의 문자열이 있는지만 본다. 그 파일이 실제로 있는지, 이 변경과 관련 있는지는 확인하지 않는다. 존재하지 않는 경로나 URL 일부만 적어도 FWB-ADR을 통과한다.",
+      "reproduction": "새 packages/x/package.json을 추가한다. design.md에 'docs/design/none.md'(없는 파일)를 한 줄 적는다. fwb advance(build→verify)가 FWB-ADR 없이 통과한다."
+    },
+    {
+      "severity": "low",
+      "file": "tools/fwb/src/review/input.ts",
+      "line": 354,
+      "claim": "checkContext가 저장소 안 일반 파일이면 .git/ 아래 파일, 커밋되지 않은 파일, .gitignore된 .env 같은 비밀 파일도 받아 외부 공급자 입력 폴더에 복사한다. 지시 파일, work/, 400KB 제한만 걸러 낸다.",
+      "reproduction": "저장소 루트에 .env(gitignore됨)를 두고 fwb review --context .env를 실행한다. 거부되지 않고 context/.env가 Claude와 Codex 입력에 들어간다. --context .git/config도 마찬가지다."
+    }
+  ]
+}

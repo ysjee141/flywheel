@@ -120,6 +120,33 @@ export function buildChecks(c: Ctx, task: Task) {
     if (task.risk !== "R2" && HARNESS.some((p) => matchGlob(ch.path, p)))
       throw new FwbError("FWB-RISK", `${ch.path} is a harness, instruction or schema file; the task must be R2`);
   }
+  checkAdr(c, base);
+}
+
+const DEP_FIELDS = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"];
+const NEW_PACKAGE = ["packages/*/package.json", "apps/*/package.json", "tools/*/package.json"];
+
+/** Architecture boundary changes (a new package, changed dependencies) need an ADR path in design.md (BH-09, BH-16). */
+function checkAdr(c: Ctx, base: string) {
+  const why: string[] = [];
+  for (const ch of c.repo.changes(base, "HEAD")) {
+    if (ch.path !== "package.json" && !ch.path.endsWith("/package.json")) continue;
+    if (ch.status === "A" && NEW_PACKAGE.some((p) => matchGlob(ch.path, p))) { why.push(`new package ${ch.path}`); continue; }
+    if (ch.status === "D") { why.push(`removed ${ch.path}`); continue; }
+    const deps = (ref: string) => {
+      const t = c.repo.show(ref, ch.path);
+      if (t === null) return JSON.stringify(DEP_FIELDS.map(() => null));
+      try { const j = JSON.parse(t); return JSON.stringify(DEP_FIELDS.map((f) => j[f] ?? null)); } catch { return `unparsable ${sha256(t)}`; }
+    };
+    if (deps(base) !== deps("HEAD")) why.push(`dependencies changed in ${ch.path}`);
+  }
+  if (!why.length) return;
+  const d = path.join(c.dir, "design.md");
+  const text = existsSync(d) ? readFileSync(d, "utf8") : "";
+  // the named ADR must exist in the change being verified
+  const named = [...text.matchAll(/docs\/(?:adr|design)\/[^\s`)\]'"]+\.md/g)].map((m) => m[0]);
+  if (!named.some((p) => c.repo.show("HEAD", p) !== null))
+    throw new FwbError("FWB-ADR", `${why.join(", ")}: design.md must name an ADR that exists at HEAD (docs/adr/*.md or docs/design/*.md)${named.length ? `; not found: ${named.join(", ")}` : ""}. Go back to design (fwb back --to design)`);
 }
 
 function readVerify(c: Ctx): VerifyReport {
@@ -219,8 +246,10 @@ export function advance(c: Ctx): Stage {
 }
 
 export function back(c: Ctx, to: string, reason: string): Stage {
-  if (c.stage !== "verify" && c.stage !== "review") throw new FwbError("FWB-STAGE", `back is allowed from verify or review, not ${c.stage}`, 4);
+  if (!["build", "verify", "review"].includes(c.stage)) throw new FwbError("FWB-STAGE", `back is allowed from build, verify or review, not ${c.stage}`, 4);
   if (to !== "build" && to !== "design") throw new FwbError("FWB-SPEC", "--to must be build or design", 2);
+  // build -> design reopens the spec (W0-4 needed this); R2 then needs confirm design again if task.yaml or design.md change
+  if (c.stage === "build" && to !== "design") throw new FwbError("FWB-SPEC", "from build, only --to design", 2);
   if (!reason) throw new FwbError("FWB-SPEC", "--reason is required", 2);
   if (to === "design" && loadTask(c.dir).task.risk === "R0") throw new FwbError("FWB-STAGE", "R0 tasks have no design stage", 4);
   // review -> build is a review round; anything else is a rollback. Each is capped at 3 (§11.6 rule 2).

@@ -3,6 +3,10 @@ import { execFileSync, type ExecFileSyncOptions } from "node:child_process";
 import { createHash } from "node:crypto";
 
 export const GIT_SAFE = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false"];
+/** For git calls that read the task branch's content (DS-02 OQ-02): filter and diff drivers are named by the
+ *  branch's .gitattributes but defined in git config, so the global and system config are cut off. Calls that need
+ *  the Leader's identity or credentials (commit, push, fetch) do not use this. */
+export const GIT_ISOLATED_ENV = { GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" };
 
 export class FwbError extends Error {
   rule: string; code: number;
@@ -25,6 +29,10 @@ export class RepoView {
   git(args: string[], opts: ExecFileSyncOptions = {}): string {
     return execFileSync("git", [...GIT_SAFE, ...args], { cwd: this.root, encoding: "utf8", maxBuffer: 256 << 20, ...opts }) as string;
   }
+  /** git without the global and system config: for reading the task branch's files and diffs */
+  gitIsolated(args: string[], opts: ExecFileSyncOptions = {}): string {
+    return this.git(args, { ...opts, env: { ...process.env, ...GIT_ISOLATED_ENV } });
+  }
   rev(ref: string): string { return this.git(["rev-parse", "--verify", `${ref}^{commit}`]).trim(); }
 
   /** SHA-256 over sorted "<mode> <path> <blob>\n" lines, excluding work/ (DS-02 5.3). */
@@ -38,7 +46,10 @@ export class RepoView {
 
   /** Uncommitted changes outside work/ (BH-02). */
   dirty(): string[] {
-    return this.git(["status", "--porcelain", "-z", "--untracked-files=all"]).split("\0").filter(Boolean)
+    // status runs clean filters on the working tree; keep the Leader's global ignore file, drop the rest
+    let excludes = "";
+    try { excludes = this.git(["config", "--get", "core.excludesFile"], { stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { /* unset */ }
+    return this.gitIsolated([...(excludes ? ["-c", `core.excludesFile=${excludes}`] : []), "status", "--porcelain", "-z", "--untracked-files=all"]).split("\0").filter(Boolean)
       .map((l) => l.slice(3)).filter((p) => p && !p.startsWith("work/"));
   }
 
@@ -55,6 +66,6 @@ export class RepoView {
   }
 
   show(ref: string, file: string): string | null {
-    try { return this.git(["show", `${ref}:${file}`], { stdio: ["ignore", "pipe", "ignore"] }); } catch { return null; }
+    try { return this.gitIsolated(["cat-file", "blob", `${ref}:${file}`], { stdio: ["ignore", "pipe", "ignore"] }); } catch { return null; }
   }
 }

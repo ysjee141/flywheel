@@ -5,21 +5,24 @@ import { confirmDesign, confirmMerge, finalizeMerge } from "./confirm.ts";
 import { FwbError, RepoView } from "./repo.ts";
 import { advance, back, cancel, doctor, listTasks, newTask, open, specCheck, verify } from "./stages.ts";
 import { readChain } from "./chain.ts";
+import { review } from "./review/review.ts";
 import { loadTask, workDir } from "./task.ts";
 
 const USAGE = `usage:
   fwb new --risk R0|R1|R2 --title <title> [--supersedes <id>] [--depends-on <id>]...
   fwb spec check [id]        fwb advance [id]        fwb verify [id]
+  fwb review [id] [--context <path>]... [--note <text>] [--codex-over-limit]
   fwb back --to design|build --reason <text> [id]
   fwb cancel --reason <text> [id]
   fwb confirm design [id]    fwb confirm merge [id]  fwb confirm merge --finalize <id>
   fwb status [id]            fwb log <id>            fwb doctor <id>`;
 
-function main(argv: string[]): number {
+async function main(argv: string[]): Promise<number> {
   const { values: o, positionals: pos } = parseArgs({ args: argv, allowPositionals: true, options: {
     risk: { type: "string" }, title: { type: "string" }, supersedes: { type: "string" },
     "depends-on": { type: "string", multiple: true }, to: { type: "string" }, reason: { type: "string" },
-    finalize: { type: "boolean" }, experiment: { type: "boolean" }, help: { type: "boolean", short: "h" } } });
+    finalize: { type: "boolean" }, context: { type: "string", multiple: true }, note: { type: "string" },
+    "codex-over-limit": { type: "boolean" }, experiment: { type: "boolean" }, help: { type: "boolean", short: "h" } } });
   const repo = new RepoView(process.cwd());
   const [cmd, sub] = pos;
   const idAt = (i: number) => pos[i];
@@ -37,6 +40,17 @@ function main(argv: string[]): number {
       const r = verify(open(repo, idAt(1)));
       console.log(r.ok ? "verify ok. Commit work/ and run fwb advance" : "verify failed. Fix it: fwb back --to build");
       return r.ok ? 0 : 3;
+    }
+    case "review": {
+      const r = await review(open(repo, idAt(1)), { context: o.context ?? [], note: o.note ?? "", codexOverLimit: !!o["codex-over-limit"] });
+      for (const [v, x] of Object.entries(r.saved)) {
+        console.log(`round ${r.round} ${v}: ${x.verdict}; ${x.checked.map((k) => `${k.criterion} ${k.result}`).join(", ")}; ${x.findings.length} findings`);
+        for (const f of x.findings) console.log(`  ${f.severity} ${f.file ?? ""}:${f.line ?? ""} ${f.claim ?? ""}`);
+      }
+      for (const e of r.errors) console.error(e);
+      console.log(r.complete ? "review.json written. Commit work/; if every verdict passes run fwb advance, else fwb back --to build"
+        : "review incomplete: rerun fwb review after fixing the errors above");
+      return r.errors.length ? 3 : 0;
     }
     case "confirm":
       if (sub === "design") { confirmDesign(open(repo, idAt(2))); return 0; }
@@ -63,7 +77,7 @@ function main(argv: string[]): number {
 }
 
 try {
-  process.exitCode = main(process.argv.slice(2));
+  process.exitCode = await main(process.argv.slice(2));
 } catch (e) {
   if (e instanceof FwbError) { console.error(`${e.rule}: ${e.message}`); process.exitCode = e.code; }
   else if (e instanceof TypeError && (e as { code?: string }).code?.startsWith("ERR_PARSE_ARGS")) { console.error(`${e.message}\n${USAGE}`); process.exitCode = 2; }
