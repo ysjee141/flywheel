@@ -107,10 +107,10 @@ export function handler({ port, dir, clock = Date.now }: Options) {
           decided_at: now };
         if (!r.ok) {
           // a failed signature is evidence of an attack: keep it (DS-04 6.1)
-          writeJson(join(paths(dir).attempts(id), `${now}-${randomBytes(4).toString("hex")}.json`), record, true);
+          writeJson(dir, join(paths(dir).attempts(id), `${now}-${randomBytes(4).toString("hex")}.json`), record, true);
           stop(422, r.code, { message: r.message });
         }
-        try { writeJson(paths(dir).assertion(id), record, true); } catch (e) {
+        try { writeJson(dir, paths(dir).assertion(id), record, true); } catch (e) {
           if ((e as NodeJS.ErrnoException).code === "EEXIST") stop(409, "already approved"); throw e;
         }
         return send(res, 200, JSON.stringify({ ok: true }));
@@ -131,11 +131,14 @@ export function handler({ port, dir, clock = Date.now }: Options) {
           { expectedOrigin: ORIGIN, rpId: "localhost", token, label: t.label, now: clock() });
         if (!r.ok) stop(422, r.code, { message: r.message });
         const cred = (r as { value: import("../../../packages/approval-verify/src/index.ts").StoredCredential }).value;
+        if (!CAND_RE.test(cred.fingerprint)) stop(500, "bad fingerprint");
+        // the same key again: refuse before the token is used up
+        if (readJson(paths(dir).candidate(cred.fingerprint)) !== null || loadCredentials(dir).some((c) => c.id === cred.id))
+          stop(409, "이 키는 이미 등록 후보이거나 등록됨");
         // one-time: only the request that removes the token file goes on
         try { unlinkSync(paths(dir).token(token)); } catch { stop(404, "등록 토큰이 없거나 이미 쓰였음"); }
-        if (!CAND_RE.test(cred.fingerprint)) stop(500, "bad fingerprint");
         // a candidate only: it has no effect until accepted at the terminal (DS-04 5.3)
-        writeJson(paths(dir).candidate(cred.fingerprint), cred, true);
+        writeJson(dir, paths(dir).candidate(cred.fingerprint), cred, true);
         return send(res, 200, JSON.stringify({ candidate: cred.fingerprint, fingerprint: cred.fingerprint, label: cred.label }));
       }
       stop(404, "not found");

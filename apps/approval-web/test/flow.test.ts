@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { create, getAssertion, newKey } from "../../../packages/approval-verify/test/fake-authenticator.ts";
 import { acceptCandidate, newRegistration, newSample, recheck, TOKEN_TTL } from "../src/admin.ts";
@@ -100,4 +102,44 @@ test("an expired approval shows as expired and refuses options and signatures", 
   clock.now += 3_600_000;
   assert.equal((await req(port, "GET", `/api/approvals/${id}`)).json.expired, true);
   assert.equal((await post(port, `/api/approvals/${id}/options`, {})).status, 410);
+});
+
+test("round 1: the terminal recomputes the fingerprint; a candidate with a swapped key is refused", async () => {
+  const { port, dir, clock } = await serve();
+  const { res } = await register(port, dir, clock.now);
+  const cand = res.json.candidate, file = paths(dir).candidate(cand);
+  const good = JSON.parse(readFileSync(file, "utf8"));
+  // an attacker's key under the good key's fingerprint and file name
+  writeFileSync(file, JSON.stringify({ ...good, spki_der: newKey().spki.toString("base64url") }));
+  assert.throws(() => acceptCandidate(dir, cand), /does not match its key/);
+  assert.deepEqual(loadCredentials(dir), []);
+  writeFileSync(file, JSON.stringify({ ...good, fingerprint: "0".repeat(16) }));
+  assert.throws(() => acceptCandidate(dir, cand), /does not match its key/);
+  writeFileSync(file, JSON.stringify(good));
+  assert.equal(acceptCandidate(dir, cand).fingerprint, cand);
+});
+
+test("round 1: registering the same key again is 409 and leaves the token usable", async () => {
+  const { port, dir, clock } = await serve();
+  const k = newKey();
+  await register(port, dir, clock.now, k);
+  const again = await register(port, dir, clock.now, k);
+  assert.equal(again.res.status, 409);
+  assert.equal((await req(port, "GET", `/api/register/${again.token}`)).status, 200);
+});
+
+test("round 1: writes never go through a symbolic link inside --dir", async () => {
+  const { port, dir, clock } = await serve();
+  const { k, res } = await register(port, dir, clock.now);
+  acceptCandidate(dir, res.json.candidate);
+  const id = newSample(dir, clock.now);
+  const outside = mkdtempSync(join(tmpdir(), "outside-"));
+  symlinkSync(outside, paths(dir).attempts(id));
+  const o = await post(port, `/api/approvals/${id}/options`, {});
+  const s = getAssertion(k, { challenge: Buffer.from(o.json.challenge, "base64url"), origin: "http://127.0.0.1:7700" });
+  const r = await post(port, `/api/approvals/${id}/assertion`, { credentialId: s.credentialId, clientDataJSON: enc(s.clientDataJSON),
+    authenticatorData: enc(s.authenticatorData), signature: enc(s.signature) });
+  assert.equal(r.status, 500);
+  assert.deepEqual(readdirSync(outside), []);
+  rmSync(outside, { recursive: true });
 });

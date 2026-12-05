@@ -1,6 +1,6 @@
 // The approval page's files under --dir (DS-04 4.1). Everything is read with parseStrict, never JSON.parse.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, relative, sep } from "node:path";
 import { parseStrict, type StoredCredential } from "../../../packages/approval-verify/src/index.ts";
 
 export const ID_RE = /^apr_[A-Za-z0-9]{1,64}$/, TOKEN_RE = /^[A-Za-z0-9_-]{43}$/, CAND_RE = /^[0-9a-f]{16}$/;
@@ -23,9 +23,23 @@ export function readJson(file: string): unknown {
   return r.value;
 }
 
+/** refuse a write whose path under dir goes through a symbolic link: writes stay inside --dir */
+function noLinks(dir: string, file: string) {
+  const rel = relative(dir, file);
+  if (rel.startsWith("..") || rel === "") throw new Error(`${file} is outside ${dir}`);
+  let p = dir;
+  for (const part of rel.split(sep)) {
+    p = join(p, part);
+    try { if (lstatSync(p).isSymbolicLink()) throw new Error(`${p} is a symbolic link`); }
+    catch (e) { if ((e as NodeJS.ErrnoException).code === "ENOENT") return; throw e; }
+  }
+}
+
 /** exclusive: fail with EEXIST rather than overwrite (a decision is written once) */
-export function writeJson(file: string, value: unknown, exclusive = false) {
+export function writeJson(dir: string, file: string, value: unknown, exclusive = false) {
+  noLinks(dir, file);
   mkdirSync(join(file, ".."), { recursive: true, mode: 0o750 });
+  noLinks(dir, file);
   writeFileSync(file, JSON.stringify(value, null, 2) + "\n", { mode: 0o640, flag: exclusive ? "wx" : "w" });
 }
 

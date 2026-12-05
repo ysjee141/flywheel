@@ -98,6 +98,7 @@ test("type, short authenticator data, bad payload shape", () => {
   const { ctx, sign } = setup();
   assert.equal(code(verifyAssertion(sign({ type: "webauthn.create" }), ctx)), "APV_TYPE");
   assert.equal(code(verifyAssertion({ ...sign(), clientDataJSON: Buffer.from("not json") }, ctx)), "APV_TYPE");
+  for (const t of ["null", "1", '"x"']) assert.equal(code(verifyAssertion({ ...sign(), clientDataJSON: Buffer.from(t) }, ctx)), "APV_TYPE", t);
   assert.equal(code(verifyAssertion({ ...sign(), authenticatorData: Buffer.alloc(36) }, ctx)), "APV_AUTHDATA");
   assert.equal(code(verifyAssertion(sign(), { ...ctx, payload: { ...samplePayload(), extra: 1 } })), "APV_SCHEMA");
 });

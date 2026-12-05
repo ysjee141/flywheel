@@ -2,8 +2,7 @@
 import { createInterface } from "node:readline/promises";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { acceptCandidate, newRegistration, newSample, origin, recheck } from "./admin.ts";
-import { paths, readJson } from "./files.ts";
+import { acceptCandidate, newRegistration, newSample, origin, readCandidate, recheck } from "./admin.ts";
 import { startServer } from "./server.ts";
 
 const { values: v, positionals: [cmd, arg] } = parseArgs({ allowPositionals: true,
@@ -26,8 +25,7 @@ switch (cmd) {
   }
   case "sample": console.log(`${origin(port)}/a/${newSample(dir)}\n(dir ${dir})`); break;
   case "accept": {
-    const c = readJson(paths(dir).candidate(arg ?? fail("candidate ID is required"))) as { label: string; fingerprint: string } | null;
-    if (!c) fail(`no candidate ${arg}`);
+    const c = readCandidate(dir, arg ?? fail("candidate ID is required"));
     console.log(`label: ${c.label}\nfingerprint: ${c.fingerprint}\nCompare the fingerprint with the browser page.`);
     const rl = createInterface({ input: process.stdin, output: process.stdout });
     const ok = (await rl.question("Accept this key? Type yes: ")) === "yes"; rl.close();

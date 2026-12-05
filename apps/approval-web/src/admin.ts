@@ -1,7 +1,8 @@
 // Terminal-side steps (DS-04 5.3, 10). In production these belong to fw-core and fw-executor.
 import { randomBytes, createHash } from "node:crypto";
 import { unlinkSync } from "node:fs";
-import { payloadHash, verifyAssertion, type StoredCredential } from "../../../packages/approval-verify/src/index.ts";
+import { createPublicKey } from "node:crypto";
+import { fingerprint, payloadHash, verifyAssertion, type StoredCredential } from "../../../packages/approval-verify/src/index.ts";
 import { CAND_RE, ID_RE, loadCredentials, paths, readJson, writeJson } from "./files.ts";
 
 export const TOKEN_TTL = 10 * 60_000;
@@ -11,7 +12,7 @@ export const origin = (port: number) => `http://localhost:${port}`;
 export function newRegistration(dir: string, label: string, now = Date.now()) {
   if (!label.trim() || label.length > 100) throw new Error("label must be 1-100 characters");
   const token = randomBytes(32).toString("base64url");
-  writeJson(paths(dir).token(token), { label, expires_at: now + TOKEN_TTL }, true);
+  writeJson(dir, paths(dir).token(token), { label, expires_at: now + TOKEN_TTL }, true);
   return token;
 }
 
@@ -24,19 +25,34 @@ export function newSample(dir: string, now = Date.now()) {
     nonce: randomBytes(16).toString("base64url"), expires_at: now + 3_600_000 };
   const h = payloadHash(payload);
   if (!h.ok) throw new Error(h.message);
-  writeJson(paths(dir).payload(id), { payload, payload_hash: h.value,
+  writeJson(dir, paths(dir).payload(id), { payload, payload_hash: h.value,
     view: { what: "시험 배포(아무것도 실행하지 않음)", why: "W0-5 시제품 확인", undo: "없음(실행 없음)", risk: "없음" } }, true);
   return id;
 }
 
-/** stands in for `fw-executor credential accept` (sudo, OS password): candidate -> credentials.json */
-export function acceptCandidate(dir: string, cand: string): StoredCredential {
+/** A candidate as the terminal shows it. The fingerprint is recomputed from the key: the file was written by
+ *  the approval page, so its own fingerprint field is not trusted (round-1 review). */
+export function readCandidate(dir: string, cand: string): StoredCredential {
   if (!CAND_RE.test(cand)) throw new Error("candidate ID is 16 hex characters");
   const c = readJson(paths(dir).candidate(cand)) as StoredCredential | null;
   if (!c) throw new Error(`no candidate ${cand}`);
+  if (typeof c.spki_der !== "string" || typeof c.id !== "string" || !/^[A-Za-z0-9_-]{16,}$/.test(c.id) || typeof c.label !== "string")
+    throw new Error("candidate file is malformed");
+  const spki = Buffer.from(c.spki_der, "base64url");
+  const k = createPublicKey({ key: spki, format: "der", type: "spki" });
+  if (k.asymmetricKeyType !== "ec" || k.asymmetricKeyDetails?.namedCurve !== "prime256v1") throw new Error("candidate key is not P-256");
+  const fp = fingerprint(spki);
+  if (fp !== cand || c.fingerprint !== fp) throw new Error(`candidate fingerprint does not match its key (${fp})`);
+  return { id: c.id, label: c.label, spki_der: spki.toString("base64url"), sign_count: 0, created_at: Number(c.created_at) || 0,
+    revoked_at: null, fingerprint: fp };
+}
+
+/** stands in for `fw-executor credential accept` (sudo, OS password): candidate -> credentials.json */
+export function acceptCandidate(dir: string, cand: string): StoredCredential {
+  const c = readCandidate(dir, cand);
   const list = loadCredentials(dir);
   if (list.some((x) => x.id === c.id)) throw new Error("credential is already accepted");
-  writeJson(paths(dir).credentials, { schema: 1, credentials: [...list, c] });
+  writeJson(dir, paths(dir).credentials, { schema: 1, credentials: [...list, c] });
   unlinkSync(paths(dir).candidate(cand));
   return c;
 }
