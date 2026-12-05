@@ -33,7 +33,7 @@ async function main(argv: string[]): Promise<number> {
   const idAt = (i: number) => pos[i];
   switch (cmd) {
     case "new": {
-      if (o.experiment) throw new FwbError("FWB-UNSUPPORTED", "experiment mode comes with W0-8", 2);
+      if (o.experiment) throw new FwbError("FWB-UNSUPPORTED", "experiment mode is not built yet; it comes with the first experiment task (DS-02 OQ-06)", 2);
       console.log(newTask(repo, { risk: o.risk ?? "", title: o.title ?? "", supersedes: o.supersedes, dependsOn: o["depends-on"] }));
       return 0;
     }
