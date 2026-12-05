@@ -2,7 +2,9 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { judgeWrite, matchGlob, normalizePath } from "../../../packages/policy/src/paths.ts";
-import { appendChain, readChain, verifyChain, type ChainEntry, type ChainInput, type Stage } from "./chain.ts";
+import { appendChain, readChain, verifyChain, verifyEntries, type ChainEntry, type ChainInput, type Stage } from "./chain.ts";
+import { writeLedger } from "./feedback.ts";
+import { applyRetro } from "./retro.ts";
 import { FwbError, RepoView, sha256 } from "./repo.ts";
 import { allowedPatterns, checkTask, draftTask, ID_RE, loadTask, newId, workDir, type Task } from "./task.ts";
 import { runVerify, type VerifyReport } from "./verify.ts";
@@ -28,10 +30,10 @@ export function listTasks(repo: RepoView): string[] {
 /** Opens a task; every command goes through here so a broken chain stops everything. */
 export function open(repo: RepoView, id?: string): Ctx {
   if (!id) {
-    // After confirm-merge the record lands on main as is; retro comes with W0-8.
+    // Merged tasks wait for a retro, and a retro rides on another task's branch: both need an explicit ID.
     const active = listTasks(repo).filter((t) => {
       const last = readChain(workDir(repo.root, t)).at(-1);
-      return last && !["done", "cancelled"].includes(last.stage) && last.action !== "confirm-merge";
+      return last && !["done", "cancelled", "retro"].includes(last.stage) && last.action !== "confirm-merge";
     });
     if (!active.length) throw new FwbError("FWB-ID", "no active task. Start one with fwb new --risk R1 --title <title>, or see fwb status", 5);
     if (active.length > 1) throw new FwbError("FWB-ID", `${active.length} active tasks (${active.join(", ")}). Give a task ID`, 2);
@@ -104,6 +106,21 @@ function checkClean(c: Ctx) {
   if (d.length) throw new FwbError("FWB-DIRTY", `uncommitted changes outside work/: ${d.slice(0, 5).join(", ")}. Commit them first`);
 }
 
+/** The one way to touch another task's record (DS-02 OQ-05): the ledger, or the retro of a task already merged at base,
+ *  whose chain at HEAD is the chain at base plus retro and done entries only. */
+function retroChange(c: Ctx, base: string, p: string): boolean {
+  if (p === "work/feedback.jsonl") return true;
+  const m = /^work\/(tsk_[0-9A-Z]{26})\/(retro\.md|chain\.jsonl)$/.exec(p);
+  if (!m) return false;
+  const parse = (t: string | null) => (t ?? "").split("\n").filter(Boolean).map((l) => JSON.parse(l)) as ChainEntry[];
+  let before: ChainEntry[], after: ChainEntry[];
+  try { before = parse(c.repo.show(base, `work/${m[1]}/chain.jsonl`)); after = parse(c.repo.show("HEAD", `work/${m[1]}/chain.jsonl`)); }
+  catch { return false; }
+  if (before.at(-1)?.action !== "confirm-merge" || verifyEntries(after).length) return false;
+  const added = after.slice(before.length);
+  return before.every((e, i) => after[i]?.hash === e.hash) && added.every((e) => e.stage === "retro" || e.stage === "done");
+}
+
 /** Path, symlink and risk checks on base..HEAD (BH-02, BH-04). */
 export function buildChecks(c: Ctx, task: Task) {
   checkClean(c);
@@ -111,8 +128,10 @@ export function buildChecks(c: Ctx, task: Task) {
   const allow = allowedPatterns(task).map((p) => path.join(root, p));
   for (const ch of c.repo.changes(base, "HEAD")) {
     if (ch.mode === "120000") throw new FwbError("FWB-SYMLINK", `${ch.path} is a symbolic link. Symlinks are not allowed`);
-    if (ch.path.startsWith("work/") && !ch.path.startsWith(`work/${c.id}/`))
+    if (ch.path.startsWith("work/") && !ch.path.startsWith(`work/${c.id}/`)) {
+      if (retroChange(c, base, ch.path)) continue;
       throw new FwbError("FWB-PATH", `${ch.path} belongs to another task record`);
+    }
     const n = normalizePath(ch.path, root);
     if (!n.ok) throw new FwbError("FWB-PATH", `${ch.path}: ${n.reason}`);
     const v = judgeWrite(n.value, { writeAllow: allow }, { root });
@@ -198,6 +217,13 @@ export function confirmDesignValid(c: Ctx): boolean {
 
 export function advance(c: Ctx): Stage {
   if (c.stage === "cancelled" || c.stage === "done") throw new FwbError("FWB-STAGE", `task is ${c.stage}`, 4);
+  if (c.stage === "retro") {
+    // after the merge the spec no longer matters; retro.md and the ledger do (DS-02 5.10)
+    const ledger = applyRetro(c);
+    writeLedger(c.repo, ledger);
+    return record(c, { actor: "agent", stage: "done", action: "advance", content_hash: null,
+      files: { "retro.md": fileHash(c.dir, "retro.md"), "feedback.jsonl": fileHash(path.join(c.repo.root, "work"), "feedback.jsonl") } }).stage;
+  }
   const { task } = loadTask(c.dir);
   const p = specProblems(c, task);
   if (p.length) throw new FwbError("FWB-SPEC", p.join("\n"), 2);
@@ -237,10 +263,6 @@ export function advance(c: Ctx): Stage {
         files: { "review.json": fileHash(c.dir, "review.json") }, content_hash: c.repo.contentHash("HEAD") }).stage;
     }
     case "merge": throw new FwbError("FWB-STAGE", "the leader merges with fwb confirm merge", 4);
-    case "retro": {
-      if (!existsSync(path.join(c.dir, "retro.md"))) throw new FwbError("FWB-ARTIFACT", "retro.md is missing");
-      return record(c, { ...agent, stage: "done", action: "advance", files: { "retro.md": fileHash(c.dir, "retro.md") }, content_hash: null }).stage;
-    }
   }
   throw new FwbError("FWB-STAGE", `cannot advance from ${c.stage}`, 4);
 }

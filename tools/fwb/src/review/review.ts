@@ -1,5 +1,5 @@
 // fwb review (DS-02 5.7): inputs, Codex usage, both reviewers in parallel, auth scan, verdict files, chain record.
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { FwbError } from "../repo.ts";
 import { fileHash, record, type Ctx } from "../stages.ts";
@@ -127,10 +127,10 @@ export async function review(c: Ctx, o: { context: string[]; note: string; codex
         errors.push(e instanceof FwbError ? `${e.rule}: ${e.message}` : `FWB-REVIEW-OUTPUT: ${v}: ${(e as Error).message}`);
       }
     }
-    const complete = vendors.every((v) => existsSync(path.join(c.dir, `review-round${round}-${v}.json`)) &&
-      JSON.parse(readFileSync(path.join(c.dir, `review-round${round}-${v}.json`), "utf8")).head_sha === head);
+    // only this run's verdicts count: a file left by an earlier run must not stand in for one discarded now
+    const complete = vendors.every((v) => saved[v]);
     if (complete) {
-      const all = vendors.map((v) => JSON.parse(readFileSync(path.join(c.dir, `review-round${round}-${v}.json`), "utf8")));
+      const all = vendors.map((v) => saved[v]);
       writeFileSync(path.join(c.dir, "review.json"), JSON.stringify(all, null, 2) + "\n");
       files["review.json"] = fileHash(c.dir, "review.json");
     }

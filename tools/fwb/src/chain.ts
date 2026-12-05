@@ -35,9 +35,13 @@ export function readChain(dir: string): ChainEntry[] {
 
 /** Recomputes every link. Returns problems; empty means intact. */
 export function verifyChain(dir: string): string[] {
-  const problems: string[] = [];
   let entries: ChainEntry[];
   try { entries = readChain(dir); } catch (e) { return [`chain.jsonl is not valid JSON lines: ${(e as Error).message}`]; }
+  return verifyEntries(entries);
+}
+
+export function verifyEntries(entries: ChainEntry[]): string[] {
+  const problems: string[] = [];
   if (!entries.length) problems.push("chain.jsonl is empty or missing");
   entries.forEach((e, i) => {
     const { hash, ...rest } = e;
