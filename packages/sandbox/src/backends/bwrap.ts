@@ -58,8 +58,9 @@ export class BwrapBackend implements SandboxBackend {
     let wanted = false;
     // keep killing until the command exits: a kill that lands after the unit exists but before bwrap starts
     // succeeds and kills nothing, and stopping there let an aborted command run to its wall limit (W0-9 CI)
-    const kill = () => { if (wanted) spawnSync(SYSTEMCTL, ["--user", "kill", "--signal=KILL", unit], { env, stdio: "ignore" }); };
-    const stop = (why?: RunOutcome["limitHit"]) => { state.limitHit ??= why; wanted = true; kill(); };
+    const kill = () => { if (wanted) spawnSync(SYSTEMCTL, ["--user", "kill", "--signal=KILL", unit], { env, stdio: "ignore", timeout: 5000 }); };
+    // the first stop kills at once; later calls (each output chunk past the limit) leave it to the interval
+    const stop = (why?: RunOutcome["limitHit"]) => { state.limitHit ??= why; if (!wanted) { wanted = true; kill(); } };
     // before the unit exists, kill fails with "Unit not loaded"; either way it repeats until the command ends
     const retry = setInterval(kill, 200);
     // the caller owns the output folder (dirname of stdoutPath) and removes it after reading
