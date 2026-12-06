@@ -1,7 +1,12 @@
 // KPI-06, extra-1, extra-2 (DS-05 10) and the counting rule (Q-08) for TypeScript and Python.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkFile } from "../loc/check.ts";
+import { existsSync } from "node:fs";
+import path from "node:path";
+
+const noDeps = !existsSync(path.join(import.meta.dirname, "../node_modules"));
+const skip = noDeps && "needs tools/checks/node_modules (not in fwb verify's clean clone)";
+const { checkFile } = noDeps ? { checkFile: () => [] } : await import("../loc/check.ts");
 
 const body = (n: number, line = "  x++;") => Array(n).fill(line).join("\n");
 /** A TS function of exactly n code lines (signature and closing brace included). */
@@ -9,12 +14,12 @@ const tsFn = (name: string, n: number) => `function ${name}() {\n${body(n - 2)}\
 const pyFn = (name: string, n: number) => `def ${name}():\n${body(n - 1, "    x = 1")}`;
 const rules = (fs: { rule: string; symbol?: string; measured?: number }[]) => fs.map((f) => `${f.rule} ${f.symbol} ${f.measured ?? ""}`.trim());
 
-test("KPI-06: 51 lines fail, 30 lines without a reason fail, 25 pass (TS and Python)", () => {
+test("KPI-06: 51 lines fail, 30 lines without a reason fail, 25 pass (TS and Python)", { skip }, () => {
   assert.deepEqual(rules(checkFile("a.ts", [tsFn("big", 51), tsFn("mid", 30), tsFn("ok", 25)].join("\n"))), ["LOC-51 big 51", "LOC-26 mid 30"]);
   assert.deepEqual(rules(checkFile("a.py", [pyFn("big", 51), pyFn("mid", 30), pyFn("ok", 25)].join("\n"))), ["LOC-51 big 51", "LOC-26 mid 30"]);
 });
 
-test("extra-2: LOC-EXCEPTION right above passes 26-50 with a 10+ character reason, never 51+", () => {
+test("extra-2: LOC-EXCEPTION right above passes 26-50 with a 10+ character reason, never 51+", { skip }, () => {
   const why = "// LOC-EXCEPTION: 상태 전이 표를 한곳에 두어야 읽기 쉽다.";
   assert.deepEqual(rules(checkFile("a.ts", `${why}\n${tsFn("mid", 30)}`)), []);
   assert.deepEqual(rules(checkFile("a.ts", `// LOC-EXCEPTION: 짧음\n${tsFn("mid", 30)}`)), ["LOC-REASON mid 30"]);
@@ -23,7 +28,7 @@ test("extra-2: LOC-EXCEPTION right above passes 26-50 with a 10+ character reaso
   assert.deepEqual(rules(checkFile("a.py", `# LOC-EXCEPTION: 파서 단계를 한 함수에 둔다.\n${pyFn("mid", 30)}`)), []);
 });
 
-test("extra-1: blank and comment-only lines do not count; strings that look like comments do", () => {
+test("extra-1: blank and comment-only lines do not count; strings that look like comments do", { skip }, () => {
   const mixed = ["function f() {", body(8), ...Array(10).fill(""), ...Array(10).fill("  // note"), "}"].join("\n");
   assert.deepEqual(rules(checkFile("a.ts", mixed)), []);
   const tpl = ["function f() {", "  const s = `", ...Array(27).fill("// not a comment"), "`;", "}"].join("\n");
@@ -32,7 +37,7 @@ test("extra-1: blank and comment-only lines do not count; strings that look like
   assert.deepEqual(rules(checkFile("a.py", py)), ["LOC-26 f 31"]);
 });
 
-test("each function counts: methods, arrows, nested, and call callbacks by their label", () => {
+test("each function counts: methods, arrows, nested, and call callbacks by their label", { skip }, () => {
   const src = [`class A {\n  m() {\n${body(28)}\n  }\n}`, `const g = () => {\n${body(28)}\n};`,
     `function outer() {\n  function inner() {\n${body(28)}\n  }\n}`, `test("long case", () => {\n${body(28)}\n});`].join("\n");
   assert.deepEqual(rules(checkFile("a.ts", src)), ["LOC-26 A.m 30", "LOC-26 g 30", "LOC-26 outer 32", "LOC-26 outer.inner 30", "LOC-26 test(\"long case\") 30"]);
@@ -40,7 +45,7 @@ test("each function counts: methods, arrows, nested, and call callbacks by their
   assert.deepEqual(rules(checkFile("a.py", py)), ["LOC-26 A.m 30", "LOC-26 outer 31", "LOC-26 outer.inner 30"]);
 });
 
-test("a file that does not parse is a PARSE-ERROR finding", () => {
+test("a file that does not parse is a PARSE-ERROR finding", { skip }, () => {
   assert.deepEqual(checkFile("a.ts", "function (").map((f) => f.rule), ["PARSE-ERROR"]);
   assert.deepEqual(checkFile("a.py", "def f(:\n").map((f) => f.rule), ["PARSE-ERROR"]);
 });

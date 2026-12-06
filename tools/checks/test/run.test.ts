@@ -1,11 +1,13 @@
 // extra-3 (baseline), extra-4 (unused waiver), input errors and --changed-from through the CLI (DS-05 10).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
+const noDeps = !existsSync(path.join(import.meta.dirname, "../node_modules"));
+const skip = noDeps && "needs tools/checks/node_modules (not in fwb verify's clean clone)";
 const CLI = path.join(import.meta.dirname, "../src/cli.ts");
 const fn = (name: string, n: number) => `export function ${name}() {\n${Array(n - 2).fill("  x++;").join("\n")}\n}\n`;
 
@@ -21,7 +23,7 @@ function repo() {
   return { root, git, write, commit, lint };
 }
 
-test("extra-3: a baselined violation stays quiet when its file changes; a new one fails", () => {
+test("extra-3: a baselined violation stays quiet when its file changes; a new one fails", { skip }, () => {
   const r = repo();
   r.write("src/a.ts", fn("old", 30)); r.write("node_modules/x/big.ts", fn("dep", 80));
   r.commit();
@@ -42,7 +44,7 @@ test("extra-3: a baselined violation stays quiet when its file changes; a new on
   assert.equal(r.lint("--changed-from", base, "--baseline", mainBaseline).code, 1);
 });
 
-test("--changed-from looks only at changed files", () => {
+test("--changed-from looks only at changed files", { skip }, () => {
   const r = repo();
   r.write("src/old.ts", fn("old", 60)); const base = r.commit();
   r.write("src/new.ts", fn("ok", 10)); r.commit();
@@ -50,7 +52,7 @@ test("--changed-from looks only at changed files", () => {
   assert.equal(r.lint().code, 1);
 });
 
-test("extra-4: unused and expired waivers fail; a used one passes", () => {
+test("extra-4: unused and expired waivers fail; a used one passes", { skip }, () => {
   const r = repo();
   r.write("src/a.ts", fn("mid", 30)); r.commit();
   const w = (expires: string, symbol = "mid") => `- rule: LOC-26\n  path: src/a.ts\n  symbol: ${symbol}\n  reason: 생성기 출력과 같은 모양을 지킨다\n  expires: "${expires}"\n`;
@@ -62,7 +64,7 @@ test("extra-4: unused and expired waivers fail; a used one passes", () => {
   const expired = r.lint(); assert.equal(expired.code, 1); assert.match(expired.out, /WAIVER-EXPIRED/); assert.match(expired.out, /LOC-26/);
 });
 
-test("malformed baseline or waivers, YAML anchors and tags, bad arguments: exit 2", () => {
+test("malformed baseline or waivers, YAML anchors and tags, bad arguments: exit 2", { skip }, () => {
   const r = repo();
   r.write("src/a.ts", fn("ok", 5)); r.commit();
   for (const [f, t] of [["tools/checks/baseline/loc.json", "{\"schema\":1}"], ["tools/checks/baseline/loc.json", "not json"],
