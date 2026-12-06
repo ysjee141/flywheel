@@ -55,10 +55,13 @@ export class BwrapBackend implements SandboxBackend {
     const unit = `fw-sbx-${spec.taskId.replace(/[^A-Za-z0-9_-]/g, "")}-${process.pid}-${Date.now()}`;
     const child = spawn(SYSTEMD_RUN, unitArgs(spec, unit, box.value), { env, stdio: ["ignore", "pipe", "pipe"] });
     const state = { bytes: 0, limitHit: undefined as RunOutcome["limitHit"], result: undefined as string | undefined };
-    let wanted = false, killed = false;
-    const kill = () => { if (wanted && !killed) killed = spawnSync(SYSTEMCTL, ["--user", "kill", "--signal=KILL", unit], { env }).status === 0; };
-    const stop = (why?: RunOutcome["limitHit"]) => { state.limitHit ??= why; wanted = true; kill(); };
-    // before the unit exists, kill fails with "Unit not loaded": retried until it works or the command ends
+    let wanted = false;
+    // keep killing until the command exits: a kill that lands after the unit exists but before bwrap starts
+    // succeeds and kills nothing, and stopping there let an aborted command run to its wall limit (W0-9 CI)
+    const kill = () => { if (wanted) spawnSync(SYSTEMCTL, ["--user", "kill", "--signal=KILL", unit], { env, stdio: "ignore", timeout: 5000 }); };
+    // the first stop kills at once; later calls (each output chunk past the limit) leave it to the interval
+    const stop = (why?: RunOutcome["limitHit"]) => { state.limitHit ??= why; if (!wanted) { wanted = true; kill(); } };
+    // before the unit exists, kill fails with "Unit not loaded"; either way it repeats until the command ends
     const retry = setInterval(kill, 200);
     // the caller owns the output folder (dirname of stdoutPath) and removes it after reading
     const written = [collect(child.stdout, out.stdoutPath, spec.limits.outputMiB, state, stop),

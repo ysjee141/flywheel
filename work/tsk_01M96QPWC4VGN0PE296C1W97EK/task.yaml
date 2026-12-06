@@ -1,0 +1,42 @@
+id: tsk_01M96QPWC4VGN0PE296C1W97EK
+title: 'W0-9b: 샌드박스 중단 경쟁 수정(이미 중단된 신호가 명령 시작 전 kill 성공 뒤 무시되던 문제, main CI 실패)'
+project: flywheel
+goal: W0-9 병합 뒤 main의 checks가 C-05(이미 중단된 신호)에서 실패했다(run 47710276646, 120초 걸림). PR 때는 통과해 경쟁 조건이다. bwrap 백엔드의 kill 재시도가 첫 성공에서 멈춰, unit은 생겼지만
+  bwrap이 아직 시작하지 않은 순간의 kill이 아무것도 죽이지 못하면 명령이 wall 상한까지 돈다. 명령이 끝날 때까지 kill을 반복하게 고쳐 main CI를 다시 초록으로 만든다.
+risk: R1
+kind: bugfix
+workflow: fwb/build
+acceptance:
+- id: AC-1
+  given: 이미 중단된 AbortSignal과 오래 자는 명령
+  when: bwrap 백엔드가 실행한다
+  then: kill 재시도가 첫 성공에서 멈추지 않고 명령이 끝날 때까지 이어진다. C-05·C-05b를 포함한 packages/sandbox 시험이 이 PC에서 통과한다
+  verify:
+    kind: test
+    ref: packages/sandbox/test/contract.test.ts
+- id: AC-2
+  given: 이 PC에서 8개 동시 실행으로 경쟁을 넓힌 반복 시험
+  when: 이미 중단된 실행을 고치기 전과 뒤에 각각 돌린다
+  then: 고치기 전에는 5초를 넘는 실행이 나오고(재현), 고친 뒤 240회에서 0회다. 결과를 design.md에 적는다
+  verify:
+    kind: manual
+    ref: work/<id>/design.md 시험 계획
+- id: AC-3
+  given: 이 작업의 PR과 병합 뒤 main
+  when: checks가 돈다
+  then: 통과한다
+  verify:
+    kind: manual
+    ref: PR checks, main push checks
+verify:
+- - node
+  - --test
+  - packages/sandbox/test/
+change_scope:
+  modify:
+  - packages/sandbox/src/backends/bwrap.ts
+  create: []
+  allowed_dirs: []
+non_goals:
+- W0-9 3차 리뷰의 남은 low 4건(경로 판정)
+- 이미 중단된 신호에서 실행 자체를 건너뛰는 변경(RunOutcome 의미가 바뀜)
