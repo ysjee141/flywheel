@@ -21,7 +21,7 @@ function waiverFindings(waivers: Waiver[], used: Set<Waiver>, files: Set<string>
 }
 
 export async function runChecks(checker: Checker, files: string[], known: string[], root: string, baseline: Set<string>, waivers: Waiver[],
-  today = new Date().toISOString().slice(0, 10)): Promise<{ report: CheckReport; all: Finding[] }> {
+  today = new Date().toISOString().slice(0, 10)): Promise<{ report: CheckReport; unwaived: Finding[] }> {
   const r = await checker.run(files, root);
   if (!r.ok) throw new Error(r.message);
   const used = new Set<Waiver>();
@@ -31,5 +31,5 @@ export async function runChecks(checker: Checker, files: string[], known: string
     return !w && !baseline.has(f.fingerprint);
   });
   const findings = [...fresh, ...waiverFindings(waivers, used, new Set(files), new Set(known), today)];
-  return { report: { schema: 1, checker: checker.id, version: VERSION, findings, ok: findings.length === 0 }, all: r.value };
+  return { report: { schema: 1, checker: checker.id, version: VERSION, findings, ok: findings.length === 0 }, unwaived: fresh };
 }

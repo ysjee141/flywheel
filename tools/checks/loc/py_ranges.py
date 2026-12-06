@@ -31,7 +31,10 @@ def code_lines(src):
     return sorted(lines)
 
 src = sys.stdin.read()
+sys.setrecursionlimit(20000)   # deeply nested but valid code must not crash the walk
 try:
     print(json.dumps({"ranges": ranges(ast.parse(src)), "codeLines": code_lines(src)}))
+except RecursionError:
+    print(json.dumps({"error": "1: nesting too deep to analyse"}))
 except (SyntaxError, tokenize.TokenError) as e:
     print(json.dumps({"error": f"{getattr(e, 'lineno', '?')}: {e.msg if hasattr(e, 'msg') else e}"}))

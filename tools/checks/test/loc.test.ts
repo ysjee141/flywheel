@@ -31,10 +31,18 @@ test("extra-2: LOC-EXCEPTION right above passes 26-50 with a 10+ character reaso
 test("extra-1: blank and comment-only lines do not count; strings that look like comments do", { skip }, () => {
   const mixed = ["function f() {", body(8), ...Array(10).fill(""), ...Array(10).fill("  // note"), "}"].join("\n");
   assert.deepEqual(rules(checkFile("a.ts", mixed)), []);
+  // 22 code lines: counting the 10 blank or the 10 comment lines would make 32 and fail
+  const blank = (c: string, a: string[]) => ["function f() {", body(20), ...a, "}"].join("\n").replace("function f() {", c);
+  for (const extra of [Array(10).fill(""), Array(10).fill("  // note"), Array(10).fill("  /* note */")])
+    assert.deepEqual(rules(checkFile("a.ts", blank("function f() {", extra))), []);
+  const jsx = ["function F() {", "  return (", "    <div>", ...Array(30).fill("      {/* note */}"), "    </div>", "  );", "}"].join("\n");
+  assert.deepEqual(rules(checkFile("a.tsx", jsx)), []);
   const tpl = ["function f() {", "  const s = `", ...Array(27).fill("// not a comment"), "`;", "}"].join("\n");
   assert.deepEqual(rules(checkFile("a.ts", tpl)), ["LOC-26 f 31"]);
   const pyMixed = ["def f():", body(9, "    x = 1"), ...Array(10).fill(""), ...Array(10).fill("    # note"), "    return x"].join("\n");
   assert.deepEqual(rules(checkFile("a.py", pyMixed)), []);
+  for (const extra of [Array(10).fill(""), Array(10).fill("    # note")])
+    assert.deepEqual(rules(checkFile("a.py", ["def f():", body(21, "    x = 1"), ...extra].join("\n"))), []);
   const py = ["def f():", "    s = '''", ...Array(27).fill("# not a comment"), "'''", ...Array(10).fill("    # note"), "    return s"].join("\n");
   assert.deepEqual(rules(checkFile("a.py", py)), ["LOC-26 f 31"]);
 });
@@ -62,4 +70,5 @@ test("same-named functions get distinct symbols; TS decorators stay outside the 
 test("a file that does not parse is a PARSE-ERROR finding", { skip }, () => {
   assert.deepEqual(checkFile("a.ts", "function (").map((f) => f.rule), ["PARSE-ERROR"]);
   assert.deepEqual(checkFile("a.py", "def f(:\n").map((f) => f.rule), ["PARSE-ERROR"]);
+  assert.deepEqual(checkFile("a.py", `x = ${"(".repeat(150)}1${")".repeat(150)}\n`).map((f) => f.rule), []);
 });

@@ -47,6 +47,8 @@ function codeLines(sf: ts.SourceFile): Set<number> {
   const lines = new Set<number>();
   const walk = (n: ts.Node) => {
     if (n.kind >= ts.SyntaxKind.FirstJSDocNode && n.kind <= ts.SyntaxKind.LastJSDocNode) return;
+    // {/* comment */} in JSX is a comment line; whitespace-only JSX text between elements is layout, not code
+    if ((ts.isJsxExpression(n) && !n.expression) || (ts.isJsxText(n) && n.containsOnlyTriviaWhiteSpaces)) return;
     const kids = n.getChildren(sf);
     if (kids.length) return kids.forEach(walk);
     if (n.kind === ts.SyntaxKind.EndOfFileToken) return;

@@ -58,6 +58,9 @@ test("extra-4: unused and expired waivers fail; a used one passes", { skip }, ()
   const w = (expires: string, symbol = "mid") => `- rule: LOC-26\n  path: src/a.ts\n  symbol: ${symbol}\n  reason: 생성기 출력과 같은 모양을 지킨다\n  expires: "${expires}"\n`;
   r.write("tools/checks/waivers.yaml", w("2999-01-01")); r.commit();
   assert.equal(r.lint().code, 0);
+  // a waived finding is not baselined, so the waiver's expiry still ends it
+  assert.equal(r.lint("--write-baseline").code, 0);
+  assert.deepEqual(JSON.parse(readFileSync(path.join(r.root, "tools/checks/baseline/loc.json"), "utf8")).fingerprints, []);
   r.write("tools/checks/waivers.yaml", w("2999-01-01") + w("2999-01-01", "gone")); r.commit();
   const unused = r.lint(); assert.equal(unused.code, 1); assert.match(unused.out, /WAIVER-UNUSED/);
   r.write("tools/checks/waivers.yaml", w("2000-01-01")); r.commit();

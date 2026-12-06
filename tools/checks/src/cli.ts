@@ -32,8 +32,9 @@ async function main(argv: string[]): Promise<number> {
   const files = listFiles(root, o["changed-from"]);
   const baseFile = o.baseline ? path.resolve(o.baseline) : path.join(root, "tools/checks/baseline/loc.json");
   const waivers = readWaivers(path.join(root, "tools/checks/waivers.yaml"));
-  const { report, all } = await runChecks(locChecker, files, o["changed-from"] ? listFiles(root) : files, root, o["write-baseline"] ? new Set() : readBaseline(baseFile, "loc"), waivers);
-  if (o["write-baseline"]) return writeBaseline(baseFile, all.map((f) => f.fingerprint));
+  const { report, unwaived } = await runChecks(locChecker, files, o["changed-from"] ? listFiles(root) : files, root, o["write-baseline"] ? new Set() : readBaseline(baseFile, "loc"), waivers);
+  // a waived finding stays out of the baseline, so the waiver's expiry still ends it
+  if (o["write-baseline"]) return writeBaseline(baseFile, unwaived.map((f) => f.fingerprint));
   if (o.json) console.log(JSON.stringify(report, null, 1));
   else for (const f of report.findings) console.log(`${f.rule} ${f.file}:${f.line} ${f.message}`);
   if (!o.json) console.error(`loc: ${files.length} files, ${report.findings.length} new findings`);
