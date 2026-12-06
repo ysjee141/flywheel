@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M94BHQ656EKHH3311P0FQESX",
+  "head_sha": "cbc6b43cfc8e7b2dd383339786b75997ba016903",
+  "reviewer": {
+    "vendor": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "session_id": "unknown"
+  },
+  "verdict": "fail",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "translate.ts의 rootsFor/below/pathProblem이 쓰기=tmpdir+work, 읽기=+mirror·lib 허용 목록을 쓰고 루트 자체는 거부한다(startsWith(r+\"/\")). existsSync 후 realpath를 roots.map(real)로 재판정한다. contract.test.ts C-00이 /opt, /srv, /var/x, etc-link 상징 링크 거부를 확인한다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "fail",
+      "evidence": "seatbelt.ts:93,98은 원본 경로에만 따옴표·역슬래시·제어문자 검사를 하고, 프로파일에는 q()(seatbelt.ts:95)가 realpath한 경로를 넣는다. 검사를 통과한 상징 링크가 따옴표 든 실제 경로를 가리키면 규칙을 끼워 넣을 수 있다. 나머지(deny default, 네트워크 규칙 없음, 규칙 형태, 미등록)는 맞다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "contract.test.ts SB-07: fork 시험은 tail -1 없이 f.out+f.err 전체에서 실패 문구를 찾고, dd는 전체 출력에서 No space left를 찾으며 stat 크기가 0 초과 8MiB 이하인지 확인한다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "SB-10이 /^tty=ENXIO$/m과 /^fdtty=$/m을 요구해 python이 없거나 실패하면 통과하지 않는다. script로 pty 대조군(tty=open, fdtty=0,1,2)도 둔다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "C-05b가 started 출력, took>=1500 && <10000, exitCode!=0을 확인한다. 기존 C-05에도 exitCode!=0 단언을 추가했다."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "pass",
+      "evidence": "checks.yml의 node --test 목록 끝에 packages/sandbox/test/가 추가되었다. DS-06 한·영 문서도 갱신되었다. CI 통과 여부는 PR 실행에서만 볼 수 있다."
+    },
+    {
+      "criterion": "AC-7",
+      "result": "pass",
+      "evidence": "results/2.1.332.md에 C-00s, C-05b 행이 통과로 추가되었고 DS-01 W0-9 절과 OQ-04 미확인 표기가 한·영 모두 있다. 호스트 실행은 직접 확인하지 못했고 변경 내용만 판정했다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "medium",
+      "file": "packages/sandbox/src/policy/seatbelt.ts",
+      "line": 95,
+      "claim": "따옴표·역슬래시 검사(BAD)는 원본 경로에만 걸리고, 프로파일에는 realpath 결과가 들어간다. 허용 루트 아래의 상징 링크가 따옴표 등이 든 이름의 디렉터리를 가리키면 검사를 통과해 realpath가 프로파일에 그대로 들어간다. 그러면 (allow file-write* (subpath \"/\")) 같은 규칙을 끼워 넣을 수 있다. AC-2의 규칙 주입 방지가 깨진다. 백엔드는 미등록이고 fwb는 보안 경계가 아니므로 심각도는 중간이다.",
+      "reproduction": "mkdir -p '/tmp/x/evil\"))(allow file-write* (subpath \"/'; ln -s '/tmp/x/evil\"))(allow file-write* (subpath \"/' /tmp/x/ln; translatePolicy({...spec, readOnly:['/tmp/x/ln']}, 'seatbelt')를 호출한다. '/tmp/x/ln'은 BAD에 걸리지 않고 허용 루트 아래라서 통과한다. 프로파일의 value[1]에 따옴표가 닫힌 뒤 새 allow 규칙이 나타난다. 해결책은 q() 결과(realpath)에도 BAD를 적용하는 것이다."
+    }
+  ]
+}
