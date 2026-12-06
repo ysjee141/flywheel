@@ -1,0 +1,50 @@
+#!/usr/bin/env node
+// fw lint loc for Phase 0 (DS-05 7): node tools/checks/src/cli.ts loc [--changed-from <sha>] [--json] [--write-baseline] [--root <dir>]
+// Exit codes: 0 pass, 1 new findings, 2 input error, 70 internal error.
+import { execFileSync } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { parseArgs } from "node:util";
+import { InputError, readBaseline, readWaivers } from "./baseline.ts";
+import { runChecks } from "./run.ts";
+import { locChecker, supported } from "../loc/check.ts";
+
+const HERE = path.resolve(import.meta.dirname, "..");
+const git = (root: string, args: string[]) =>
+  execFileSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", ...args], { cwd: root, encoding: "utf8", maxBuffer: 64 << 20 });
+
+/** Tracked files (or those changed since <sha>, deletions left out), minus exclude.txt patterns. */
+export function listFiles(root: string, changedFrom?: string): string[] {
+  const out = changedFrom ? git(root, ["diff", "--name-only", "-z", "--no-renames", "--diff-filter=d", `${changedFrom}...HEAD`]) : git(root, ["ls-files", "-z"]);
+  const ex = readFileSync(path.join(HERE, "loc/exclude.txt"), "utf8").split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#"));
+  return out.split("\0").filter((f) => f && supported(f) && !ex.some((p) => path.matchesGlob(f, p)));
+}
+
+async function main(argv: string[]): Promise<number> {
+  const { values: o, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
+    "changed-from": { type: "string" }, json: { type: "boolean" }, "write-baseline": { type: "boolean" }, root: { type: "string" } } });
+  if (positionals[0] !== "loc" || positionals.length !== 1) throw new InputError("usage: cli.ts loc [--changed-from <sha>] [--json] [--write-baseline] [--root <dir>]");
+  const root = path.resolve(o.root ?? git(process.cwd(), ["rev-parse", "--show-toplevel"]).trim());
+  const files = listFiles(root, o["changed-from"]);
+  const baseFile = path.join(root, "tools/checks/baseline/loc.json");
+  const waivers = readWaivers(path.join(root, "tools/checks/waivers.yaml"));
+  const { report, all } = await runChecks(locChecker, files, root, o["write-baseline"] ? new Set() : readBaseline(baseFile, "loc"), waivers);
+  if (o["write-baseline"]) return writeBaseline(baseFile, all.map((f) => f.fingerprint));
+  if (o.json) console.log(JSON.stringify(report, null, 1));
+  else for (const f of report.findings) console.log(`${f.rule} ${f.file}:${f.line} ${f.message}`);
+  if (!o.json) console.error(`loc: ${files.length} files, ${report.findings.length} new findings`);
+  return report.ok ? 0 : 1;
+}
+
+function writeBaseline(file: string, fps: string[]): number {
+  writeFileSync(file, JSON.stringify({ schema: 1, checker: "loc", fingerprints: [...new Set(fps)].sort() }, null, 1) + "\n");
+  console.error(`wrote ${file} (${new Set(fps).size} fingerprints)`);
+  return 0;
+}
+
+try {
+  process.exitCode = await main(process.argv.slice(2));
+} catch (e) {
+  console.error(e instanceof InputError ? e.message : e);
+  process.exitCode = e instanceof InputError || (e as { code?: string }).code?.startsWith("ERR_PARSE_ARGS") ? 2 : 70;
+}

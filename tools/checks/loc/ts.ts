@@ -1,0 +1,61 @@
+// TypeScript / JavaScript: function ranges from the compiler API, code lines from its scanner (DS-05 5.2).
+import ts from "typescript";
+import type { FnRange, Parsed } from "./count.ts";
+
+const lineOf = (sf: ts.SourceFile, pos: number) => sf.getLineAndCharacterOfPosition(pos).line + 1;
+
+function nameOf(node: ts.Node): string | undefined {
+  const n = (node as { name?: ts.Node }).name;
+  if (n && (ts.isIdentifier(n) || ts.isStringLiteral(n) || ts.isPrivateIdentifier(n) || ts.isNumericLiteral(n))) return n.text;
+  if (ts.isConstructorDeclaration(node)) return "constructor";
+  const p = node.parent;
+  if (p && ts.isVariableDeclaration(p) && ts.isIdentifier(p.name)) return p.name.text;
+  if (p && ts.isPropertyAssignment(p) && ts.isIdentifier(p.name)) return p.name.text;
+  if (p && ts.isPropertyDeclaration(p) && ts.isIdentifier(p.name)) return p.name.text;
+  // a callback such as test("C-05: ...", () => ...) is named by its call, so adding a test above keeps the name
+  if (p && ts.isCallExpression(p) && p.arguments.includes(node as ts.Expression)) {
+    const label = p.arguments.find((a) => ts.isStringLiteralLike(a)) as ts.StringLiteralLike | undefined;
+    if (label) return `${p.expression.getText().slice(0, 40)}(${JSON.stringify(label.text.slice(0, 60))})`;
+  }
+  return undefined;
+}
+
+/** Every function-like node with a body, named "Outer.inner"; anonymous ones get "outer>arrow#n". */
+function ranges(sf: ts.SourceFile): FnRange[] {
+  const out: FnRange[] = [];
+  const visit = (node: ts.Node, scope: string, counter: { n: number }) => {
+    let inner = scope, next = counter;
+    if (ts.isClassLike(node)) inner = scope ? `${scope}.${node.name?.text ?? "class"}` : node.name?.text ?? "class";
+    if (ts.isFunctionLike(node) && (node as { body?: ts.Node }).body) {
+      const name = nameOf(node) ?? `${ts.isArrowFunction(node) ? "arrow" : "function"}#${++counter.n}`;
+      inner = scope ? (nameOf(node) ? `${scope}.${name}` : `${scope}>${name}`) : name;
+      out.push({ symbol: inner, startLine: lineOf(sf, node.getStart(sf)), endLine: lineOf(sf, node.end) });
+      next = { n: 0 };
+    }
+    ts.forEachChild(node, (c) => visit(c, inner, next));
+  };
+  visit(sf, "", { n: 0 });
+  return out;
+}
+
+/** Lines any token touches. Comments are trivia, not tokens, so comment-only lines stay out; JSDoc nodes are skipped. */
+function codeLines(sf: ts.SourceFile): Set<number> {
+  const lines = new Set<number>();
+  const walk = (n: ts.Node) => {
+    if (n.kind >= ts.SyntaxKind.FirstJSDocNode && n.kind <= ts.SyntaxKind.LastJSDocNode) return;
+    const kids = n.getChildren(sf);
+    if (kids.length) return kids.forEach(walk);
+    if (n.kind === ts.SyntaxKind.EndOfFileToken) return;
+    for (let l = lineOf(sf, n.getStart(sf)), to = lineOf(sf, n.end); l <= to; l++) lines.add(l);
+  };
+  walk(sf);
+  return lines;
+}
+
+export function parseTs(file: string, text: string): Parsed | { error: string } {
+  const kind = /\.(tsx|jsx)$/.test(file) ? ts.ScriptKind.TSX : /\.[mc]?js$/.test(file) ? ts.ScriptKind.JS : ts.ScriptKind.TS;
+  const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, kind);
+  const diag = (sf as unknown as { parseDiagnostics: ts.Diagnostic[] }).parseDiagnostics;
+  if (diag.length) return { error: `${lineOf(sf, diag[0].start ?? 0)}: ${ts.flattenDiagnosticMessageText(diag[0].messageText, " ")}` };
+  return { ranges: ranges(sf), codeLines: codeLines(sf), lines: text.split("\n") };
+}

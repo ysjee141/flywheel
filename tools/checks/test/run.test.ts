@@ -1,0 +1,71 @@
+// extra-3 (baseline), extra-4 (unused waiver), input errors and --changed-from through the CLI (DS-05 10).
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+
+const CLI = path.join(import.meta.dirname, "../src/cli.ts");
+const fn = (name: string, n: number) => `export function ${name}() {\n${Array(n - 2).fill("  x++;").join("\n")}\n}\n`;
+
+function repo() {
+  const root = mkdtempSync(path.join(os.tmpdir(), "fw-loc-"));
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+  const git = (...a: string[]) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: root, env, encoding: "utf8" }).stdout.trim();
+  const write = (f: string, t: string) => { mkdirSync(path.dirname(path.join(root, f)), { recursive: true }); writeFileSync(path.join(root, f), t); };
+  const commit = () => { git("add", "-A"); git("commit", "-qm", "c"); return git("rev-parse", "HEAD"); };
+  const lint = (...a: string[]) => { const r = spawnSync(process.execPath, [CLI, "loc", "--root", root, ...a], { cwd: root, encoding: "utf8" }); return { code: r.status, out: r.stdout + r.stderr }; };
+  git("init", "-q");
+  write("tools/checks/baseline/.keep", "");
+  return { root, git, write, commit, lint };
+}
+
+test("extra-3: a baselined violation stays quiet when its file changes; a new one fails", () => {
+  const r = repo();
+  r.write("src/a.ts", fn("old", 30)); r.write("node_modules/x/big.ts", fn("dep", 80));
+  r.commit();
+  assert.equal(r.lint("--write-baseline").code, 0);
+  const base = r.commit();
+  r.write("src/a.ts", `// moved down\n\n${fn("old", 30)}`); r.commit();
+  assert.equal(r.lint("--changed-from", base).code, 0);
+  assert.equal(r.lint().code, 0);                                      // node_modules is excluded
+  r.write("src/b.ts", fn("fresh", 51)); r.commit();
+  const bad = r.lint("--changed-from", base, "--json");
+  assert.equal(bad.code, 1);
+  assert.deepEqual(JSON.parse(bad.out).findings.map((f: { rule: string; file: string }) => `${f.rule} ${f.file}`), ["LOC-51 src/b.ts"]);
+});
+
+test("--changed-from looks only at changed files", () => {
+  const r = repo();
+  r.write("src/old.ts", fn("old", 60)); const base = r.commit();
+  r.write("src/new.ts", fn("ok", 10)); r.commit();
+  assert.equal(r.lint("--changed-from", base).code, 0);
+  assert.equal(r.lint().code, 1);
+});
+
+test("extra-4: unused and expired waivers fail; a used one passes", () => {
+  const r = repo();
+  r.write("src/a.ts", fn("mid", 30)); r.commit();
+  const w = (expires: string, symbol = "mid") => `- rule: LOC-26\n  path: src/a.ts\n  symbol: ${symbol}\n  reason: 생성기 출력과 같은 모양을 지킨다\n  expires: "${expires}"\n`;
+  r.write("tools/checks/waivers.yaml", w("2999-01-01")); r.commit();
+  assert.equal(r.lint().code, 0);
+  r.write("tools/checks/waivers.yaml", w("2999-01-01") + w("2999-01-01", "gone")); r.commit();
+  const unused = r.lint(); assert.equal(unused.code, 1); assert.match(unused.out, /WAIVER-UNUSED/);
+  r.write("tools/checks/waivers.yaml", w("2000-01-01")); r.commit();
+  const expired = r.lint(); assert.equal(expired.code, 1); assert.match(expired.out, /WAIVER-EXPIRED/); assert.match(expired.out, /LOC-26/);
+});
+
+test("malformed baseline or waivers, YAML anchors and tags, bad arguments: exit 2", () => {
+  const r = repo();
+  r.write("src/a.ts", fn("ok", 5)); r.commit();
+  for (const [f, t] of [["tools/checks/baseline/loc.json", "{\"schema\":1}"], ["tools/checks/baseline/loc.json", "not json"],
+    ["tools/checks/waivers.yaml", "- rule: LOC-26\n  path: x\n"], ["tools/checks/waivers.yaml", "- &a {rule: LOC-26}\n- *a\n"],
+    ["tools/checks/waivers.yaml", "- !!js/function 'x'\n"]] as const) {
+    r.write(f, t);
+    assert.equal(r.lint().code, 2, `${f}: ${t}`);
+    r.write(f, f.endsWith(".json") ? JSON.stringify({ schema: 1, checker: "loc", fingerprints: [] }) : "[]\n");
+  }
+  assert.equal(spawnSync(process.execPath, [CLI, "docs"], { encoding: "utf8" }).status, 2);
+  assert.ok(readFileSync(path.join(r.root, "tools/checks/waivers.yaml"), "utf8").length > 0);
+});

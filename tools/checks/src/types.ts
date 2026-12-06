@@ -1,0 +1,7 @@
+// Shared types of the checkers (DS-05 7). Every checker reports the same shape.
+export interface Finding {
+  rule: string; file: string; line: number; symbol?: string; measured?: number; fingerprint: string; message: string;
+}
+export interface CheckReport { schema: 1; checker: string; version: string; findings: Finding[]; ok: boolean }
+export type Result<T> = { ok: true; value: T } | { ok: false; code: number; message: string };
+export interface Checker { id: string; run(files: string[], repoRoot: string): Promise<Result<Finding[]>> }

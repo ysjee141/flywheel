@@ -12,7 +12,8 @@ import { runVerify, type VerifyReport } from "./verify.ts";
 const RISK_ORDER = ["R0", "R1", "R2"];
 const MAX_ROUNDS = 3;
 // Harness, instruction and schema files: changing them needs R2 (BH-04). packages/policy is fwb's path judge.
-const HARNESS = ["**/AGENTS.md", "**/CLAUDE.md", "tools/fwb/**", "packages/policy/**", "policies/**", "**/*.schema.json", ".github/**"];
+// tools/checks: the checkers, their baseline and waivers decide what merges (DS-05 9.1)
+const HARNESS = ["**/AGENTS.md", "**/CLAUDE.md", "tools/fwb/**", "tools/checks/**", "packages/policy/**", "policies/**", "**/*.schema.json", ".github/**"];
 const SECTIONS: Record<string, string[]> = {
   "analysis.md": ["소개", "기존 방식", "모르는 것", "참고"],
   "design.md": ["제안 방식", "구조", "시험 계획", "작업", "되돌리기", "하지 말 것"],

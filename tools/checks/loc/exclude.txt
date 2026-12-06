@@ -1,0 +1,5 @@
+# Paths the LOC checker skips (DS-05 5.2): dependencies and generated code. Changing this file is R2.
+**/node_modules/**
+**/dist/**
+**/*.d.ts
+**/*.min.js
