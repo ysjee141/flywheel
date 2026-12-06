@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M94BHQ656EKHH3311P0FQESX",
+  "head_sha": "28b774864fd173e72ad6de9e28aa2c2a70c53b66",
+  "reviewer": {
+    "vendor": "openai",
+    "model": "GPT-6",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "[translate.ts](/in/files/packages/sandbox/src/policy/translate.ts:23)의 `tmpRoot`는 위험한 TMPDIR을 제외하고, 28–30행은 쓰기·읽기 허용 루트를 구분한다. 33행은 루트 자체를 제외하며, 35–50행은 가장 깊은 기존 상위 경로의 realpath를 검사한다. 계약 시험 41–60행은 목록 밖 경로, 루트 자체, 심볼릭 링크 탈출, 위험한 TMPDIR을 확인한다. 이전 라운드의 미존재 경로 탈출 지적은 `resolved` 검사와 54–55행 시험으로 수정됐다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "[translate.ts](/in/files/packages/sandbox/src/policy/translate.ts:68)의 Seatbelt 분기는 검증된 RunSpec을 [seatbelt.ts](/in/files/packages/sandbox/src/policy/seatbelt.ts:15)에 전달한다. 20–33행은 `(deny default)`, `-p`, 경로별 읽기·쓰기 규칙을 만든다. 10행은 프로파일 삽입 문자를 거부하고, 18행은 realpath 결과에도 이를 적용한다. [probe.ts](/in/files/packages/sandbox/src/probe.ts:14)는 macOS에 백엔드를 등록하지 않는다. 시험은 [contract.test.ts](/in/files/packages/sandbox/test/contract.test.ts:70)에 있다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "[contract.test.ts](/in/files/packages/sandbox/test/contract.test.ts:174)의 SB-07은 fork 출력 전체를 확인하고, 180–183행은 dd 진단을 stdout과 stderr 모두에서 찾으며 생성 파일 크기가 0보다 크고 8MiB 이하인지 확인한다. 이전 라운드의 stderr 누락 지적은 `d.out + d.err` 검사로 수정됐다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "[contract.test.ts](/in/files/packages/sandbox/test/contract.test.ts:197)의 SB-10은 Python 출력에서 추상 소켓 연결 실패, `/dev/tty`의 ENXIO, fd 0–2 중 터미널이 없음을 검사한다(211–212행). pty 대조군은 214–216행에 있다. Python 실행 실패 시에도 필수 출력 assertion이 실패한다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "[contract.test.ts](/in/files/packages/sandbox/test/contract.test.ts:122)는 이미 중단된 신호 시험을 유지한다. 132–143행의 실행 중 중단 시험은 `started` 출력, 1.5초 이상 10초 미만의 소요 시간, 0이 아닌 종료 코드를 확인한다."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "pass",
+      "evidence": "[checks.yml](/in/files/.github/workflows/checks.yml:33)의 checks 작업 테스트 명령에 `packages/sandbox/test/`가 포함되어 있다. 변경 diff에서 W0-9 제외 주석도 제거됐다."
+    },
+    {
+      "criterion": "AC-7",
+      "result": "pass",
+      "evidence": "[2.1.332.md](/in/files/tools/verify/isolation/results/2.1.332.md:1)는 2026-12-06 sb.sh 재실행으로 C·SB 행을 갱신했다고 기록하고, 표의 C-00, C-00s, C-05b, SB-01~10을 통과로 표기한다. [DS-01](/in/files/docs/design/DS-01-execution-isolation.md:384)은 W0-9 구현과 macOS 미확인 항목을 기록한다."
+    }
+  ],
+  "findings": []
+}

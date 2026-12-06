@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M94BHQ656EKHH3311P0FQESX",
+  "head_sha": "cbc6b43cfc8e7b2dd383339786b75997ba016903",
+  "reviewer": {
+    "vendor": "openai",
+    "model": "GPT-6",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "[translate.ts](/in/files/packages/sandbox/src/policy/translate.ts:19)의 허용 루트와 28–37행의 하위 경로·실경로 검사가 루트 자체와 목록 밖 경로를 거부한다. 계약 테스트 41–53행에서 목록 밖 경로와 /etc를 가리키는 심볼릭 링크를 검사한다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "[seatbelt.ts](/in/files/packages/sandbox/src/policy/seatbelt.ts:14)의 변환은 `-p`와 프로파일을 반환하고, 18–25행에서 기본 거부 및 읽기·쓰기 하위 경로 규칙을 구성한다. 10행은 따옴표·역슬래시·제어 문자를 거부하며, [probe.ts](/in/files/packages/sandbox/src/probe.ts:16)는 macOS 백엔드를 등록하지 않는다. 해당 변환 검사는 [contract.test.ts](/in/files/packages/sandbox/test/contract.test.ts:62)에 있다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "[contract.test.ts](/in/files/packages/sandbox/test/contract.test.ts:160)의 SB-07은 fork 출력 전체를 검사하고, dd 출력의 `No space left` 및 파일 크기가 8 MiB 이하인지 확인한다(162–169행)."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "[contract.test.ts](/in/files/packages/sandbox/test/contract.test.ts:183)의 SB-10은 Python으로 `/dev/tty`의 ENXIO와 fd 0–2의 비터미널 상태를 확인하고, pty 대조군에서 터미널이 잡히는지 검사한다(187–202행)."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "[contract.test.ts](/in/files/packages/sandbox/test/contract.test.ts:108)의 기존 이미 중단된 신호 시험이 남아 있다. 실행 중 중단 시험은 118–129행에서 `started`, 1.5초 이상 10초 미만의 시간, 비정상 종료 코드를 검사한다."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "pass",
+      "evidence": "[checks.yml](/in/files/.github/workflows/checks.yml:31)의 checks 작업 테스트 명령에 `packages/sandbox/test/`가 포함되어 있다. `verify.json`도 해당 명령이 종료 코드 0으로 완료됐음을 기록한다."
+    },
+    {
+      "criterion": "AC-7",
+      "result": "pass",
+      "evidence": "[2.1.332.md](/in/files/tools/verify/isolation/results/2.1.332.md:1)는 WSL2 결과와 갱신된 C·SB 시험을 기록하며, C-00, C-00s, C-05b, SB-01~10을 통과로 표기한다. 확인된 W0-9 구현 및 macOS 미실측 항목은 [DS-01](/in/files/docs/design/DS-01-execution-isolation.md)에도 기록되어 있다."
+    }
+  ],
+  "findings": []
+}

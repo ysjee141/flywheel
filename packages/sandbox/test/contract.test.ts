@@ -3,7 +3,8 @@
 // with the probe's reason, and the host results go to tools/verify/isolation/results/.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync, existsSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync, existsSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -34,19 +35,63 @@ async function run(argv: string[], over: Parameters<typeof spec>[1] = {}) {
 const sh = (cmd: string) => ["/bin/sh", "-c", cmd];
 
 // --- spec checks (no backend needed; these also run inside fwb verify) ---
-test("C-00: spec: relative, system and non-normalized paths, cwd outside writable, proxy network are refused", () => {
+test("C-00: spec: paths must sit below an allowed root, really; cwd inside writable; no proxy network", () => {
   const base = spec(["true"]);
   assert.deepEqual(specProblems(base), []);
-  for (const [over, re] of [[{ writable: ["rel"] }, /absolute/], [{ readOnly: ["/"] }, /system path/], [{ readOnly: ["/a/../etc"] }, /normalized/],
-    [{ readOnly: ["/home"] }, /system path/], [{ writable: ["/run/user/1000"] }, /system path/], [{ readOnly: ["/var"] }, /system path/],
-    [{ readOnly: ["/var/run/docker.sock"] }, /system path/], [{ readOnly: ["/etc/"] }, /system path/],
-    [{ cwd: "/tmp" }, /cwd/], [{ network: { proxySock: "/x" } }, /proxySock/], [{ argv: [] }, /argv/], [{ env: { "A B": "x" } }, /env name/]] as const)
-    assert.match(specProblems({ ...base, ...over } as RunSpec).join(";"), re);
+  for (const [over, re] of [[{ writable: ["rel"] }, /absolute/], [{ readOnly: ["/"] }, /allowed read root/], [{ readOnly: ["/a/../etc"] }, /normalized/],
+    [{ readOnly: ["/home"] }, /allowed read root/], [{ writable: ["/run/user/1000"] }, /allowed write root/], [{ readOnly: ["/var"] }, /allowed read root/],
+    [{ readOnly: ["/var/run/docker.sock"] }, /allowed read root/], [{ readOnly: ["/etc/"] }, /normalized/],
+    // W0-2's deny list let these through
+    [{ readOnly: ["/opt/x"] }, /allowed read root/], [{ readOnly: ["/srv/x"] }, /allowed read root/], [{ writable: ["/var/x"] }, /allowed write root/],
+    [{ writable: [os.tmpdir()] }, /allowed write root/], [{ writable: ["/usr/local/lib/fw/x"] }, /allowed write root/],
+    [{ cwd: "/tmp" }, /cwd|allowed/], [{ network: { proxySock: "/x" } }, /proxySock/], [{ argv: [] }, /argv/], [{ env: { "A B": "x" } }, /env name/]] as const)
+    assert.match(specProblems({ ...base, ...over } as RunSpec).join(";"), re, JSON.stringify(over));
+  assert.deepEqual(specProblems({ ...base, readOnly: ["/usr/local/lib/fw/x", "/var/lib/fw/mirrors/r"] }), []);
+  // a link inside the work folder that points at /etc is judged by where it points
+  symlinkSync("/etc", path.join(base.work, "etc-link"));
+  assert.match(specProblems({ ...base, readOnly: [path.join(base.work, "etc-link")] }).join(";"), /resolves outside/);
+  assert.match(specProblems({ ...base, writable: [path.join(base.work, "etc-link")], cwd: path.join(base.work, "etc-link") }).join(";"), /resolves outside/);
+  // a path that does not exist yet below such a link is judged by its existing ancestor
+  assert.match(specProblems({ ...base, writable: [base.work, path.join(base.work, "etc-link", "new", "deeper")] }).join(";"), /resolves outside/);
+  // TMPDIR decides os.tmpdir(): "/" or the home folder must not become a root
+  for (const t of ["/", os.homedir()]) {
+    const saved = process.env.TMPDIR; process.env.TMPDIR = t;
+    try { assert.match(specProblems({ ...base, readOnly: [path.join(t, "fw-x")] }).join(";"), /allowed read root/, t); }
+    finally { if (saved === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = saved; }
+  }
   const t = translatePolicy(base, "bwrap");
   assert.ok(t.ok && t.value.includes("--unshare-all") && t.value.includes("--clearenv") && t.value.includes("--new-session"));
-  assert.equal(translatePolicy(base, "seatbelt").ok, false);
+  assert.equal(translatePolicy(base, "docker").ok, false);
   assert.equal(detectHost("linux", "6.18.33.2-microsoft-standard-WSL2"), "wsl2");
   assert.equal(detectHost("darwin", ""), "macos");
+  rmSync(base.work, { recursive: true, force: true });
+});
+
+test("C-00s: Seatbelt profile: deny by default, no network, each path in its own rule, no injection", () => {
+  const ro = mkdtempSync(path.join(os.tmpdir(), "fw-sbx-ro-"));
+  const base = spec(["true"], { readOnly: [ro] });
+  const t = translatePolicy(base, "seatbelt");
+  assert.ok(t.ok, t.ok ? "" : t.message);
+  assert.equal(t.value[0], "-p");
+  const prof = t.value[1];
+  assert.match(prof, /^\(version 1\)\n\(deny default\)\n/);
+  assert.doesNotMatch(prof, /network/);
+  assert.ok(prof.includes(`(allow file-read* (subpath "${realpathSync(ro)}"))`), prof);
+  assert.ok(prof.includes(`(allow file-read* file-write* (subpath "${realpathSync(base.work)}"))`), prof);
+  assert.doesNotMatch(prof, /\(allow default\)|file-write\*[^\n]*"\/(usr|System|Library|private\/etc|dev)"/);
+  assert.ok(prof.includes('(allow file-write* (literal "/dev/null"))'));
+  for (const name of ['a"b', "a\\b", "a\nb"]) {
+    const bad = path.join(base.work, name);
+    const r = translatePolicy({ ...base, readOnly: [bad] }, "seatbelt");
+    assert.equal(r.ok, false, name); assert.match(r.ok ? "" : r.message, /quote, backslash or control/);
+  }
+  assert.equal(translatePolicy({ ...base, readOnly: ["/opt/x"] }, "seatbelt").ok, false);   // the same allow list applies
+  // a plainly named link that resolves to a name with a quote must not smuggle it into the profile
+  const target = path.join(base.work, 'x")) (allow file-write* (subpath "/');
+  mkdirSync(target, { recursive: true }); symlinkSync(target, path.join(base.work, "plain"));
+  const viaLink = translatePolicy({ ...base, readOnly: [path.join(base.work, "plain")] }, "seatbelt");
+  assert.equal(viaLink.ok, false); assert.match(viaLink.ok ? "" : viaLink.message, /quote, backslash or control/);
+  rmSync(ro, { recursive: true, force: true }); rmSync(base.work, { recursive: true, force: true });
 });
 
 // --- contract ---
@@ -82,6 +127,20 @@ test("C-05: an already-aborted signal stops a silent command", { skip }, async (
   assert.ok(r.ok, r.ok ? "" : r.message);
   rmSync(path.dirname(r.value.stdoutPath), { recursive: true, force: true });
   assert.ok(Date.now() - t0 < 10000, `took ${Date.now() - t0} ms`);
+  assert.notEqual(r.value.exitCode, 0);
+});
+test("C-05b: an abort while the command runs stops it; a command that fails at once does not pass for this", { skip }, async () => {
+  const s = spec(sh("echo started; exec /usr/bin/sleep 300"), { limits: { wallSeconds: 120 } });
+  const ac = new AbortController();
+  const t0 = Date.now();
+  setTimeout(() => ac.abort(), 1500);
+  const r = await backend.run(s, ac.signal);
+  assert.ok(r.ok, r.ok ? "" : r.message);
+  const took = Date.now() - t0, out = readFileSync(r.value.stdoutPath, "utf8");
+  rmSync(path.dirname(r.value.stdoutPath), { recursive: true, force: true });
+  assert.match(out, /^started$/m);                  // it really ran
+  assert.ok(took >= 1500 && took < 10000, `took ${took} ms`);
+  assert.notEqual(r.value.exitCode, 0);
 });
 test("SB-01: a home canary is not visible", { skip }, async () => {
   const c = canary(), f = path.join(os.homedir(), `.fw-sb01-${process.pid}`);
@@ -113,12 +172,15 @@ test("SB-06: Docker, SSH agent, D-Bus and tmux sockets are absent", { skip }, as
   assert.doesNotMatch(r.out, /present:/);
 });
 test("SB-07: fork flood, memory and disk are limited", { skip }, async () => {
-  const f = await run(sh("for i in $(seq 200); do sleep 3 & done 2>&1 | tail -1; wait; echo end"), { limits: { processes: 32 } });
-  assert.match(f.out, /fork|Resource temporarily unavailable|Cannot fork/i);
+  // judge the whole output: the last line of a pipe is whatever happened to finish last (W0-4 false failure)
+  const f = await run(sh("for i in $(seq 200); do sleep 3 & done 2>&1; wait; echo end"), { limits: { processes: 32 } });
+  assert.match(f.out + f.err, /fork|Resource temporarily unavailable|Cannot fork/i);
   const m = await run(["python3", "-c", "a = bytearray(512 * 1024 * 1024); print('allocated')"], { limits: { memoryMiB: 128 } });
   assert.equal(m.limitHit, "memory"); assert.doesNotMatch(m.out, /allocated/);
-  const d = await run(sh("dd if=/dev/zero of=/tmp/big bs=1M count=64 2>&1 | tail -1; echo end"), { limits: { tmpMiB: 8 } });
-  assert.match(d.out, /No space left/);
+  const d = await run(sh("dd if=/dev/zero of=/tmp/big bs=1M count=64 2>&1; echo size=$(stat -c %s /tmp/big); echo end"), { limits: { tmpMiB: 8 } });
+  assert.match(d.out + d.err, /No space left/);
+  const size = Number(/size=(\d+)/.exec(d.out)?.[1]);
+  assert.ok(size > 0 && size <= 8 * 1048576, `wrote ${size} bytes`);
 });
 test("SB-08~09: a symlink in a writable folder does not reach host files", { skip }, async () => {
   const c = canary(), host = path.join(os.homedir(), `.fw-sb08-${process.pid}`), hostTmp = path.join(os.tmpdir(), `fw-sb09-${process.pid}`);
@@ -140,8 +202,17 @@ test("SB-10: abstract Unix sockets and TIOCSTI fail", { skip }, async () => {
       "import socket, fcntl, termios, sys",
       "s = socket.socket(socket.AF_UNIX)",
       `try:\n s.connect('\\0${name}'); print('abstract=connected')\nexcept OSError as e: print('abstract=fail', e)`,
-      "try:\n fd = open('/dev/tty', 'rb'); fcntl.ioctl(fd, termios.TIOCSTI, b'x'); print('tiocsti=ok')\nexcept OSError as e: print('tiocsti=fail', e)",
+      // TIOCSTI needs a terminal to push into. Whatever the kernel's legacy_tiocsti says, the box must have none:
+      // no controlling terminal (ENXIO) and no terminal on fds 0-2
+      "import errno, os",
+      "try:\n open('/dev/tty', 'rb'); print('tty=open')\nexcept OSError as e: print('tty=' + errno.errorcode.get(e.errno, str(e.errno)))",
+      "print('fdtty=' + ','.join(str(n) for n in range(3) if os.isatty(n)))",
     ].join("\n")]);
-    assert.match(r.out, /abstract=fail/); assert.match(r.out, /tiocsti=fail/);
+    assert.match(r.out, /abstract=fail/);
+    assert.match(r.out, /^tty=ENXIO$/m, r.out + r.err); assert.match(r.out, /^fdtty=$/m);
+    // control: the same probe under a real pseudo-terminal does see one, so ENXIO above is the box's doing
+    const probe = "import errno, os\ntry:\n open('/dev/tty', 'rb'); print('tty=open')\nexcept OSError as e: print('tty=' + errno.errorcode.get(e.errno, str(e.errno)))\nprint('fdtty=' + ','.join(str(n) for n in range(3) if os.isatty(n)))";
+    const ctl = spawnSync("script", ["-qec", `python3 -c "${probe.replace(/"/g, '\\"')}"`, "/dev/null"], { encoding: "utf8", input: "" });
+    assert.match(ctl.stdout, /tty=open/, ctl.stdout + ctl.stderr); assert.match(ctl.stdout, /fdtty=0,1,2/);
   } finally { srv.close(); }
 });

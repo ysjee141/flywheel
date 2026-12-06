@@ -1,0 +1,80 @@
+id: tsk_01M94BHQ656EKHH3311P0FQESX
+title: 'W0-9: 샌드박스 백엔드 인터페이스 정리, 허용 목록 변환, 시험 보강(macOS Seatbelt는 준비까지)'
+project: flywheel
+goal: 계획서 W0-9(샌드박스 백엔드 인터페이스, macOS Seatbelt)와 W0-2에서 넘긴 샌드박스 보완을 끝낸다. 이 PC에는 macOS가 없어 Seatbelt는 실행 확인 없이 프로파일 변환까지만 만든다. bind 경로 검사를 금지 목록에서
+  허용 목록으로 바꾸고(실제 경로 기준), 판정력이 약한 SB-07·SB-10·C-05 시험을 고쳐 packages/sandbox 시험을 CI에 넣는다.
+risk: R2
+kind: feature
+workflow: fwb/build
+acceptance:
+- id: AC-1
+  given: RunSpec의 readOnly·writable·cwd 경로
+  when: specProblems와 translatePolicy로 검사한다
+  then: 쓰기 경로는 임시 폴더(os.tmpdir()) 아래와 $FW_AGENT_HOME/work/ 아래만, 읽기 전용은 거기에 $FW_MIRROR와 $FW_LIB 아래를 더한 곳만 된다(DS-01 6.1, 루트 자체는 안 됨). 있는 경로는 실제
+    경로(realpath)로 다시 판정해서 임시 폴더 안의 상징 링크로 /etc를 가리키면 거부된다. /opt, /var/x, /srv 같은 목록 밖 경로도 거부된다
+  verify:
+    kind: test
+    ref: packages/sandbox/test/contract.test.ts
+- id: AC-2
+  given: 같은 RunSpec
+  when: translatePolicy(spec, "seatbelt")
+  then: sandbox-exec 인자(-p 프로파일)를 돌려준다. 프로파일은 (deny default)로 시작하고 네트워크 허용이 없으며, readOnly는 file-read*, writable은 file-read*·file-write*의 subpath로만
+    들어간다. 경로의 따옴표·역슬래시·제어 문자는 거부되어 프로파일에 규칙을 끼워 넣을 수 없다. macOS 백엔드 등록은 하지 않는다(실측 전)
+  verify:
+    kind: test
+    ref: packages/sandbox/test/contract.test.ts
+- id: AC-3
+  given: tmpMiB 8, processes 32 상한
+  when: SB-07의 디스크·fork 시험
+  then: dd 출력 전체에서 No space left를 찾고 쓴 파일이 8MiB를 넘지 않음을 확인한다. fork 시험도 출력 마지막 줄이 아니라 전체에서 실패를 센다
+  verify:
+    kind: test
+    ref: packages/sandbox/test/contract.test.ts
+- id: AC-4
+  given: 상자 안 명령
+  when: SB-10의 TIOCSTI 시험
+  then: 커널 설정(legacy_tiocsti)과 관계없이, 상자 안에 제어 터미널이 없고(/dev/tty 열기가 ENXIO) 표준 입출력 0~2가 터미널이 아님을 확인한다. python이 없거나 다른 이유로 실패하면 통과하지 않는다
+  verify:
+    kind: test
+    ref: packages/sandbox/test/contract.test.ts
+- id: AC-5
+  given: started를 찍고 오래 자는 명령
+  when: 실행 중에 AbortSignal을 보낸다(C-05)
+  then: 출력에 started가 있고, 걸린 시간이 중단 시점 이상 10초 미만이며, 종료 코드가 0이 아니다. 즉 빠른 실패(명령 없음, systemd 오류)와 구별된다. 이미 중단된 신호의 기존 시험도 남긴다
+  verify:
+    kind: test
+    ref: packages/sandbox/test/contract.test.ts
+- id: AC-6
+  given: GitHub Actions의 checks 작업
+  when: PR에서 checks가 돈다
+  then: packages/sandbox/test/가 CI 시험 목록에 들어가 통과한다(DS-06의 제외 이유가 사라짐)
+  verify:
+    kind: manual
+    ref: .github/workflows/checks.yml, PR의 checks 실행
+- id: AC-7
+  given: 이 PC(WSL2, bwrap, systemd 사용자 관리자)
+  when: tools/verify/isolation/sb.sh로 SB-01~10과 C-00~05를 돌린다
+  then: 모두 통과하고 결과를 tools/verify/isolation/results/2.1.332.md에 적는다. DS-01에 W0-9 결과와 macOS 남은 확인(V-01~05, OQ-04)을 적는다
+  verify:
+    kind: manual
+    ref: tools/verify/isolation/results/2.1.332.md, DS-01
+verify:
+- - node
+  - --test
+  - packages/sandbox/test/
+change_scope:
+  modify:
+  - .github/workflows/checks.yml
+  - docs/design/DS-01-execution-isolation.md
+  - docs/design/en/DS-01-execution-isolation.md
+  - docs/design/DS-06-github-repository-setup.md
+  - docs/design/en/DS-06-github-repository-setup.md
+  - tools/verify/isolation/results/2.1.332.md
+  create: []
+  allowed_dirs:
+  - packages/sandbox/
+non_goals:
+- 'Seatbelt 백엔드의 실행(run, rlimit, 감시 프로세스)과 macOS 실측(V-01~05, SB-13·14, DS-01 OQ-04): macOS 기기가 생길 때'
+- Docker 백엔드
+- 'fwb verify를 packages/sandbox로 바꾸기(DS-02 12절 9단계): 별도 작업'
+- autoMergeAllowed를 SB 결과 파일에 잇기, proxySock 네트워크(DS-12)

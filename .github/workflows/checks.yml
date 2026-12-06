@@ -29,6 +29,5 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       # fwb tests make commits in temporary repositories
       - run: git config --global user.name ci && git config --global user.email ci@invalid
-      # packages/sandbox/test is a host test (tools/verify/isolation/sb.sh): its SB-07 disk check reads only the
-      # last line of dd's output and misses "No space left" on this runner, although the limit holds (W0-9)
-      - run: node --test tools/fwb/test/ tools/launch/test/ tools/verify/github/test/ packages/approval-verify/test/ apps/approval-web/test/
+      # packages/sandbox/test also runs on the host through tools/verify/isolation/sb.sh (results table)
+      - run: node --test tools/fwb/test/ tools/launch/test/ tools/verify/github/test/ packages/approval-verify/test/ apps/approval-web/test/ packages/sandbox/test/

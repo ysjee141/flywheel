@@ -382,6 +382,7 @@ export function translatePolicy(policy: BasePolicy, backend: BackendId): Backend
 
 - `translatePolicy`는 하나의 정책 파일(§5.4.5)을 백엔드 형식으로 바꾼다. bwrap 인자 목록, Seatbelt 프로파일 문자열, Docker 실행 옵션이다.
 - **W0-2 구현:** 시그니처는 `translatePolicy(spec: RunSpec, backend): Result<string[]>`다. `BasePolicy`는 DS-05가 정하므로 그때까지 `RunSpec`이 정책을 담는다. bwrap 백엔드만 있다(Seatbelt·Docker는 W0-9). 명령은 `systemd-run --user` 서비스 안의 bwrap에서 돈다. `network`는 `"none"`만 되고, `proxySock`은 DS-12의 중계기가 생기면 연다. `autoMergeAllowed`는 SB 결과를 읽게 될 때까지 false다.
+- **W0-9 구현:** bind 경로 검사를 금지 목록에서 허용 목록으로 바꿨다. 쓰기는 임시 폴더(`os.tmpdir()`)와 `$FW_AGENT_HOME/work/` 아래, 읽기 전용은 여기에 `$FW_MIRROR/`, `$FW_LIB/` 아래를 더한 곳만 된다(6.1절의 Linux·macOS 값, 루트 자체는 안 됨). 있는 경로는 실제 경로로 다시 판정한다. `translatePolicy(spec, "seatbelt")`는 `sandbox-exec -p` 프로파일(`(deny default)`, 네트워크 규칙 없음, readOnly는 `file-read*`, writable은 `file-read* file-write*`의 `subpath`)을 만든다. 따옴표·역슬래시·제어 문자가 든 경로는 거부한다. macOS 기기가 없어 실행은 확인하지 못했으므로 Seatbelt는 `backendsFor("macos")`에 넣지 않았다. macOS 호스트에는 아직 백엔드가 없고 실행하지 않는다. 남은 확인: macOS에서 V-01~05, SB-13·14, OQ-04, 시스템 읽기 경로 목록. Docker 백엔드도 없다.
 - 모든 함수는 25 LOC 규칙을 따른다(§13.3).
 
 ### 7.2 `fw-agent-launch`
@@ -548,5 +549,5 @@ V-05는 리뷰 래퍼 시험이므로 DS-13에서 자세히 정한다. Gemini CL
 | OQ-01 | 인라인 설정의 `sandbox.filesystem`, `sandbox.credentials` 키 이름과 `~` 확장이 고정 버전에서 동작하는가? | 해결(W0-2): `credentials`는 객체 배열, 권한 규칙의 절대 경로는 `//`, `~/`는 동작. 본문 5.3절 | W0-2 |
 | OQ-02 | 작업마다 새 `CLAUDE_CONFIG_DIR`을 쓸 때 `-p` 실행이 첫 실행 안내 없이 진행되는가? | 해결(W0-2): 진행된다(L-01) | W0-2 |
 | OQ-03 | WSL2 `umask=077` 자동 마운트가 리더의 Windows 연동 작업(VS Code, Git for Windows)에 영향을 주는가? | 보류(W0-2 리더 결정). 적용하지 않고 R-27로 남긴다 | 미정 |
-| OQ-04 | macOS 숨김 사용자에서 `CLAUDE_CODE_OAUTH_TOKEN`만으로 인증이 되는가(Keychain 없음)? | 실측 | W0-9 |
+| OQ-04 | macOS 숨김 사용자에서 `CLAUDE_CODE_OAUTH_TOKEN`만으로 인증이 되는가(Keychain 없음)? | 실측. **W0-9:** macOS 기기가 없어 미확인. 기기가 생길 때 | W0-9 |
 | OQ-05 | 정책 배포 빈도가 높으면 root 배포가 부담이 되는가? | Phase 1 4주 기록 | W1-4 |

@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M94BHQ656EKHH3311P0FQESX",
+  "head_sha": "f6f50a82456edb1b5003eb3e42dc5414038afb29",
+  "reviewer": {
+    "vendor": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "translate.ts:19-26의 허용 루트는 쓰기가 tmpdir와 agent work, 읽기가 여기에 mirrors와 FW_LIB를 더한 것이고, DS-01 6.1의 Linux·macOS 값(290-296행)과 일치한다. translate.ts:28은 루트 자체를 거부하고, 37행은 있는 경로를 realpath로 다시 판정한다. contract.test.ts:41-53이 /opt, /srv, /var/x, tmpdir 자체, /etc를 가리키는 링크의 거부를 확인한다. os.tmpdir()가 환경 변수에 따라 넓어지는 점은 findings에 낮음으로 적었다. 시험은 직접 실행하지 않았고 코드를 읽어 판정했다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "1차 지적(realpath 경유 주입)은 고쳐졌다. seatbelt.ts:17-18은 원본 경로와 해석한 ro·rw를 모두 BAD로 검사하고, 27-28행은 검사한 그 값만 프로파일에 넣는다. contract.test.ts:80-84는 평범한 이름의 링크가 따옴표 든 폴더를 가리키는 경우의 거부를 확인한다. (version 1)(deny default)로 시작하고 네트워크 규칙이 없으며, probe.ts:17의 backendsFor(\"macos\")는 []라서 등록되지 않았다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "contract.test.ts:167-168은 fork 시험을 tail 없이 out+err 전체에서 판정한다. 171-174행은 dd 출력 전체에서 No space left를 찾고, 파일 크기가 0보다 크고 8MiB 이하인지 확인한다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "contract.test.ts:203은 ^tty=ENXIO$와 ^fdtty=$를 요구하므로 python이 없거나 실패하면 통과하지 않는다. 205-207행의 script pty 대조군은 tty=open과 fdtty=0,1,2를 요구한다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "contract.test.ts:123-135의 C-05b는 started 출력, 1500ms 이상 10000ms 미만, 종료 코드 0 아님을 확인한다. 이미 중단된 신호의 C-05(113-122행)는 남아 있고 종료 코드 단언이 추가되었다."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "pass",
+      "evidence": "checks.yml:33의 node --test 목록에 packages/sandbox/test/가 들어갔고 DS-06 한·영 문서도 갱신되었다. 실제 CI 통과는 PR의 checks 실행에서만 볼 수 있어 확인하지 못했고, 변경 내용만 판정했다."
+    },
+    {
+      "criterion": "AC-7",
+      "result": "pass",
+      "evidence": "results/2.1.332.md:54-69에 C-00~C-05b와 SB-01~10이 모두 통과로 적혀 있다. DS-01 7.1(385행)의 W0-9 결과와 552행의 OQ-04 미확인 표기가 있고 영문판도 같다. 호스트 실행 자체는 재현하지 않았다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "low",
+      "file": "packages/sandbox/src/policy/translate.ts",
+      "line": 24,
+      "claim": "허용 루트의 임시 폴더를 os.tmpdir() 그대로 쓰고 그 값을 검증하지 않는다. os.tmpdir()는 TMPDIR 같은 환경 변수를 따른다. TMPDIR=/ 이면 모든 절대 경로가 읽기·쓰기에 허용되고(28행의 r.endsWith(\"/\") 분기), TMPDIR=$HOME 이면 리더 홈 아래가 허용된다. 실제 경로 재판정도 같은 루트를 써서 걸러내지 못한다. design.md의 '허용 루트에 /home, /, 리더 홈을 넣지 않는다'와 어긋난다. 환경은 호출자(신뢰 쪽)가 정하고 AC-1이 os.tmpdir()를 명시하므로 낮음이다. tmpdir가 /, 홈, 홈의 상위이면 거부하면 된다.",
+      "reproduction": "코드를 읽어 도출했고 실행하지는 않았다. TMPDIR=/ 로 node를 띄워 specProblems({...base, readOnly:['/etc/shadow'], writable:['/root'], cwd:'/root'})를 호출하면 경로 문제가 나오지 않는다. TMPDIR=/home/u 로 띄우면 readOnly:['/home/u/.ssh']가 통과한다."
+    },
+    {
+      "severity": "low",
+      "file": "packages/sandbox/src/policy/seatbelt.ts",
+      "line": 28,
+      "claim": "design.md의 구조 절은 'writable과 임시 폴더 → file-read* file-write*'라고 하지만 프로파일에는 임시 폴더 규칙이 없고, '구현 중 바뀐 점'에도 기록이 없다. /dev는 읽기만 허용되어(7·26행) /dev/null 쓰기도 거부된다. 백엔드는 미등록이라 지금 영향은 없고, Mac에서 실측할 때 명령이 실패할 수 있다. AC-2의 'writable만 쓰기'에는 맞으므로 설계 문서를 고치거나 백엔드 작업의 확인 항목으로 남기면 된다.",
+      "reproduction": "writable:[work]인 spec으로 translatePolicy(spec,'seatbelt')를 호출하면 value[1]의 file-write* 규칙은 work 하나뿐이다. os.tmpdir()와 /dev/null에 대한 쓰기 규칙은 없다. macOS에서 이 프로파일로 'sh -c \"echo x >/dev/null\"'을 돌리면 거부될 것으로 예상하지만, macOS가 없어 실행 확인은 하지 않았다."
+    }
+  ]
+}
