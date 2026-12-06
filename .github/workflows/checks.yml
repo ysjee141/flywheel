@@ -15,6 +15,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # the LOC step diffs against the PR's base commit
+          fetch-depth: 0
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 12.5.1
@@ -22,6 +24,7 @@ jobs:
         with:
           node-version-file: .nvmrc
       - run: pnpm install --frozen-lockfile --ignore-scripts --dir tools/fwb
+      - run: pnpm install --frozen-lockfile --ignore-scripts --dir tools/checks
       # fwb verify runs commands inside bwrap. Ubuntu 24.04's AppArmor takes network
       # capabilities away in unprivileged user namespaces, so bwrap cannot bring up loopback without this.
       - run: |
@@ -30,4 +33,20 @@ jobs:
       # fwb tests make commits in temporary repositories
       - run: git config --global user.name ci && git config --global user.email ci@invalid
       # packages/sandbox/test also runs on the host through tools/verify/isolation/sb.sh (results table)
-      - run: node --test tools/fwb/test/ tools/launch/test/ tools/verify/github/test/ packages/approval-verify/test/ apps/approval-web/test/ packages/sandbox/test/
+      - run: node --test tools/fwb/test/ tools/launch/test/ tools/verify/github/test/ packages/approval-verify/test/ apps/approval-web/test/ packages/sandbox/test/ tools/checks/test/
+      # Function length (DS-05 5.2, KPI-06): new findings fail. On a PR the checker and its baseline come from the
+      # base commit, so a PR cannot change the rule that judges it (DS-05 13.3); the first PR that adds the checker
+      # uses its own copy. On main, the whole tree is checked against the committed baseline.
+      - name: LOC
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -z "$BASE" ]; then exec node tools/checks/src/cli.ts loc; fi
+          if git cat-file -e "$BASE:tools/checks/src/cli.ts" 2>/dev/null; then
+            git worktree add --detach "$RUNNER_TEMP/base" "$BASE"
+            pnpm install --frozen-lockfile --ignore-scripts --dir "$RUNNER_TEMP/base/tools/checks"
+            node "$RUNNER_TEMP/base/tools/checks/src/cli.ts" loc --root "$GITHUB_WORKSPACE" --changed-from "$BASE" \
+              --baseline "$RUNNER_TEMP/base/tools/checks/baseline/loc.json"
+          else
+            node tools/checks/src/cli.ts loc --changed-from "$BASE"
+          fi

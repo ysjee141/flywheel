@@ -34,6 +34,12 @@ test("extra-3: a baselined violation stays quiet when its file changes; a new on
   const bad = r.lint("--changed-from", base, "--json");
   assert.equal(bad.code, 1);
   assert.deepEqual(JSON.parse(bad.out).findings.map((f: { rule: string; file: string }) => `${f.rule} ${f.file}`), ["LOC-51 src/b.ts"]);
+  // the PR adds its own finding to the baseline; CI reads the base commit's baseline instead
+  const mainBaseline = path.join(r.root, "..", `${path.basename(r.root)}-base.json`);
+  writeFileSync(mainBaseline, readFileSync(path.join(r.root, "tools/checks/baseline/loc.json")));
+  assert.equal(r.lint("--write-baseline").code, 0); r.commit();
+  assert.equal(r.lint("--changed-from", base).code, 0);
+  assert.equal(r.lint("--changed-from", base, "--baseline", mainBaseline).code, 1);
 });
 
 test("--changed-from looks only at changed files", () => {
