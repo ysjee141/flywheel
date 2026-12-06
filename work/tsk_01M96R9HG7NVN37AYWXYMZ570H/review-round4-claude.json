@@ -1,0 +1,92 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M96R9HG7NVN37AYWXYMZ570H",
+  "head_sha": "c1b1f961934395fae5f122350e564c2d17900784",
+  "reviewer": {
+    "vendor": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "session_id": "unknown"
+  },
+  "verdict": "inconclusive",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "코드를 읽어 확인했고 실행하지는 않았다. count.ts:22-31이 LOC-51·LOC-26·LOC-REASON을 파일·줄·심볼·측정값·지문과 함께 만든다. cli.ts:41은 새 위반이 있으면 1을 반환한다. 시험은 loc.test.ts:17-29에 있다. U+2028이 든 파일의 예외 주석 오판은 low 발견이다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "count.ts:10-13, ts.ts:46-59, py_ranges.py:26-31이 빈 줄과 주석만 있는 줄을 뺀다. 중첩·화살표·메서드는 loc.test.ts:50-56이 검사한다. 3차의 TS 빈 줄·주석 시험(loc.test.ts:35-37)과 JSX 주석 처리(ts.ts:51, loc.test.ts:38-39)는 고쳐졌다. Python에 새로 넣은 시험(44-45행)은 실효가 없고, 여러 줄 JSX 텍스트 안의 빈 줄은 세어진다. 둘 다 발견에 적었다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "지문은 rule|file|symbol이라 줄 이동에도 같다(count.ts:16-17). run.test.ts:26-38이 줄 이동 뒤 통과와 새 위반만 실패하는 것을 검사한다. 순번 심볼 상속과 파일 이동 실패는 design.md에 받아들인 위험으로 적혀 있어 다시 올리지 않았다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "쓰이지 않은 면제와 기한 지난 면제는 run.ts:14-18, 형식 오류의 종료 코드 2는 baseline.ts:7-36과 cli.ts:54, PARSE-ERROR는 check.ts:29-30이 처리한다. 시험은 run.test.ts:55-72, 80-94, loc.test.ts:70-72에 있다. 3차의 '면제 중인 위반이 기준선에 들어감'은 run.ts:34와 cli.ts:37에서 고쳐졌고 run.test.ts:61-63이 검사한다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "not_checked",
+      "evidence": "기준선 31건(baseline/loc.json), 제외 목록(exclude.txt:2-5), 전체 검사 시험(run.test.ts:74-78)은 있다. 그러나 fwb verify의 깨끗한 복제본에는 node_modules가 없어 이 시험을 건너뛴다. 나는 실행할 수 없고 저장소 전체 파일도 받지 않아 기준선이 실제 트리와 맞는지 확인하지 못했다."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "not_checked",
+      "evidence": "checks.yml:44-52는 기준 커밋의 검사기와 기준선을 쓰고, 검사기가 없으면 PR 쪽을 쓴다. 로컬 실증은 design.md '구현 중 바뀐 점' 첫 항목에 기록되어 있다. 이 PR의 checks 실행 결과는 제공되지 않아 확인하지 못했다."
+    },
+    {
+      "criterion": "AC-7",
+      "result": "pass",
+      "evidence": "stages.ts:16의 HARNESS에 tools/checks/**가 있고, stages.ts:153-154는 R2가 아니면 FWB-RISK를 던진다. fwb.test.ts:97-101이 기준선을 바꾸는 R1 작업의 거부를 검사한다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "medium",
+      "file": "tools/checks/test/loc.test.ts",
+      "line": 45,
+      "claim": "3차의 빈 줄 시험 지적이 Python 쪽에서는 고쳐지지 않았다. 새 사례는 빈 줄·주석 10줄을 마지막 문장 뒤에 붙인다. ast의 end_lineno는 마지막 문장에서 끝나므로 이 10줄은 함수 범위 밖이고, 단언은 항상 통과한다. 남은 pyMixed(42행)는 코드 11줄이라 빈 줄만 세면 21줄로 통과한다. design.md의 '하나라도 세면 32로 실패'는 Python에는 사실이 아니다. 정적 분석이며 실행하지는 않았다.",
+      "reproduction": "44-45행 입력은 `def f():` + `x = 1` 21줄 + 빈 줄 10이다. 함수 범위는 1~22행이라 제외 로직이 어떻든 22줄이다. py_ranges.py의 code_lines가 원문이 빈 줄인 줄도 결과에 넣도록 바꿔도 Python 단언은 모두 통과한다(pyMixed는 21, 문자열 사례에는 빈 줄이 없다). 고치려면 extra 뒤에 `    return x`를 붙여 빈 줄이 범위 안에 들게 한다."
+    },
+    {
+      "severity": "low",
+      "file": "tools/checks/test/loc.test.ts",
+      "line": 73,
+      "claim": "Python 재귀 수정의 회귀 시험이 실효가 없다. 괄호 150겹은 AST 노드를 만들지 않아 `Assign(Name, Constant)`뿐이고, visit의 재귀 깊이는 몇 단계에 그친다. 3차에서 지적한 RecursionError 입력과 다르다.",
+      "reproduction": "py_ranges.py:34의 setrecursionlimit와 37-38행의 except RecursionError를 지워도 이 단언은 통과한다. 실제로 깊은 AST를 만드는 입력은 `x = ` + '+'.join(['1']*1500) 이다."
+    },
+    {
+      "severity": "low",
+      "file": "tools/checks/loc/ts.ts",
+      "line": 55,
+      "claim": "여러 줄에 걸친 JSX 텍스트 안의 빈 줄이 코드 줄로 세어진다. JsxText 토큰 하나가 첫 글자부터 닫는 태그 앞까지 모든 줄을 덮기 때문이다. 51행의 수정은 공백뿐인 텍스트만 뺀다. '빈 줄은 뺀다'(Q-08)와 어긋난다. 정적 분석으로 도출했다.",
+      "reproduction": "a.tsx: `function F() {\\n  return (\\n    <p>\\n` + `      word\\n\\n` 12번 반복 + `    </p>\\n  );\\n}`. 빈 줄을 빼면 18줄이어야 한다. 중간의 빈 줄 11개가 세어져 29줄이 되고 LOC-26이 예상된다."
+    },
+    {
+      "severity": "low",
+      "file": "tools/checks/loc/ts.ts",
+      "line": 66,
+      "claim": "줄 번호 체계가 서로 다르다. TS 컴파일러는 U+2028·U+2029(그리고 단독 CR)를 줄바꿈으로 세지만 lines는 \\n으로만 나눈다. 그런 문자가 앞에 있으면 count.ts:28이 엉뚱한 줄에서 LOC-EXCEPTION을 찾는다. 올바른 예외 주석이 무시되거나, 다른 위치의 주석이 적용될 수 있다.",
+      "reproduction": "a.ts 첫 줄에 `const s = \"<실제 U+2028 문자>\";`, 둘째 줄에 `// LOC-EXCEPTION: 상태 전이 표를 한곳에 둔다`, 그 아래에 30줄 함수 mid를 둔다. startLine은 4가 되고 lines[2]는 `function mid() {`라서, 예외가 있는데도 LOC-26이 예상된다."
+    },
+    {
+      "severity": "low",
+      "file": "tools/checks/src/cli.ts",
+      "line": 37,
+      "claim": "--write-baseline이 PARSE-ERROR도 기준선에 넣는다. 지문이 rule|file뿐이라, 그 파일이 계속 파싱되지 않는 동안에는 안에 어떤 함수를 넣거나 어떤 문법 오류를 더해도 통과한다.",
+      "reproduction": "문법 오류가 있는 src/bad.ts를 커밋하고 `cli.ts loc --write-baseline`을 돌린 뒤 커밋한다. 같은 파일에 80줄 함수를 추가해 커밋하고 `loc --changed-from <base>`를 돌리면, 발견은 기준선의 PARSE-ERROR 하나뿐이라 종료 코드 0이다."
+    },
+    {
+      "severity": "low",
+      "file": "tools/checks/loc/check.ts",
+      "line": 38,
+      "claim": "인덱스에는 있고 작업 트리에서 지워진 파일이 있으면 전체 검사가 readFileSync의 ENOENT로 중단된다. 위반 보고 없이 종료 코드 70이 된다. listFiles가 `git ls-files` 결과를 그대로 읽기 때문이다. CI의 깨끗한 체크아웃에는 영향이 없고 로컬 실행에서 난다.",
+      "reproduction": "추적 중인 src/a.ts를 `git rm` 없이 `rm src/a.ts`로 지운 뒤 `node tools/checks/src/cli.ts loc`를 돌리면 ENOENT 스택과 종료 코드 70이 예상된다."
+    }
+  ]
+}

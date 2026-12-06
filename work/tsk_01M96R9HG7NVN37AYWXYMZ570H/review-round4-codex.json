@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M96R9HG7NVN37AYWXYMZ570H",
+  "head_sha": "c1b1f961934395fae5f122350e564c2d17900784",
+  "reviewer": {
+    "vendor": "openai",
+    "model": "GPT-6",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "[files/tools/checks/loc/count.ts]에서 LOC-26·LOC-51·LOC-REASON과 측정값·지문을 만든다. [files/tools/checks/test/loc.test.ts]가 TS·Python의 51줄·30줄 함수, 예외 사유 유무와 길이를 검증한다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "[files/tools/checks/loc/ts.ts]의 컴파일러 스캐너와 [files/tools/checks/loc/py_ranges.py]의 AST·tokenize로 함수 범위와 코드 줄을 찾는다. [files/tools/checks/test/loc.test.ts]가 주석·빈 줄, 문자열 안 주석 기호, 중첩 함수·화살표·메서드 사례를 담고 있다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "[files/tools/checks/loc/count.ts]의 지문은 규칙·경로·심볼을 사용해 줄 번호 이동에 영향을 받지 않는다. [files/tools/checks/src/run.ts]가 기준선 지문을 제외하며, [files/tools/checks/test/run.test.ts]가 줄 이동 후 통과와 새 위반 실패를 검증한다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "[files/tools/checks/src/baseline.ts]가 기준선·면제 형식 및 달력상 유효하지 않은 날짜를 거부한다. [files/tools/checks/src/run.ts]가 미사용·만료 면제를 위반으로 만든다. 이전 라운드의 날짜 유효성 지적은 수정.diff에서 왕복 날짜 검사와 2026-02-30 테스트로 해결됐다. 단, 기준선 기록 모드에서 면제 위반을 무시하는 별도 문제를 findings에 기록했다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "[files/tools/checks/baseline/loc.json]에 기준선이 있고, [files/tools/checks/test/run.test.ts]에 저장소 전체 기준선 검사 및 node_modules 제외 검증이 있다. design.md의 구현 기록도 의존성이 있을 때 저장소 전체 검사가 통과했다고 명시한다."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "pass",
+      "evidence": "[files/.github/workflows/checks.yml]에서 검사기와 기준선은 기준 커밋에서 가져오며, 면제는 PR 트리의 파일을 사용한다. 검사기 부재 시 PR 검사기를 쓰는 분기도 있다. [design.md]의 구현 기록은 위반 커밋에서 종료 코드 1, 변경이 없을 때 0을 확인했다고 명시한다."
+    },
+    {
+      "criterion": "AC-7",
+      "result": "pass",
+      "evidence": "[files/tools/fwb/src/stages.ts]의 HARNESS가 tools/checks/** 변경을 위험도 검사 대상으로 포함한다. [files/tools/fwb/test/fwb.test.ts]에 R1에서 LOC 기준선 변경을 거부하는 사례가 있다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "medium",
+      "file": "files/tools/checks/src/cli.ts",
+      "line": 38,
+      "claim": "--write-baseline은 runChecks가 만든 미사용·만료 면제 위반을 검사하지 않고 기준선을 기록한 뒤 종료 코드 0을 반환한다. 따라서 이 모드에서는 AC-4의 면제 검증이 실패를 알리지 않는다.",
+      "reproduction": "검사 대상 파일에 LOC-26 위반을 둔 뒤 tools/checks/waivers.yaml에 그 파일과 일치하지 않는 면제(예: path: src/a.ts, symbol: gone)를 추가한다. `node tools/checks/src/cli.ts loc --root <repo> --write-baseline`을 실행하면 runChecks가 WAIVER-UNUSED를 만들지만, 이 줄에서 unwaived만 기록하고 바로 0을 반환한다. 일반 `loc` 실행은 같은 입력에서 종료 코드 1이다."
+    }
+  ]
+}
