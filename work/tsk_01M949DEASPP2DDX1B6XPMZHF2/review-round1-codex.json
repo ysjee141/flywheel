@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M949DEASPP2DDX1B6XPMZHF2",
+  "head_sha": "51feaadcda0f6147e4ce4156cca1d702603ae90d",
+  "reviewer": {
+    "vendor": "openai",
+    "model": "GPT-6",
+    "session_id": "unknown"
+  },
+  "verdict": "fail",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "[retro.ts](/in/files/tools/fwb/src/retro.ts:38)에서 마지막 기록의 confirm-merge, origin/main의 확인 파일, 기존 retro.md를 검사하고 템플릿 작성 뒤 사슬에 기록한다. [stages.ts](/in/files/tools/fwb/src/stages.ts:111)의 교차 작업 경로 허용 조건도 확인했다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "[retro.ts](/in/files/tools/fwb/src/retro.ts:48)에서 후보 형식·절·FB 존재 여부를 검사하고 [stages.ts](/in/files/tools/fwb/src/stages.ts:220)에서 검증 뒤 대장과 done 기록을 쓴다. 잘못된 입력 경로에서 대장을 먼저 쓰지 않는다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "[stages.ts](/in/files/tools/fwb/src/stages.ts:111)에서 변경 경로를 대장 또는 병합된 작업의 retro.md·chain.jsonl로 한정하고, 기존 사슬 보존과 추가 엔트리 stage를 확인한다. ID 없는 작업 선택에서 retro 단계와 confirm-merge 이후 작업을 제외한다([stages.ts](/in/files/tools/fwb/src/stages.ts:31))."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "fail",
+      "evidence": "목록은 닫힘·버림 제외, 영향×반복 내림차순 및 동률 오래된 순을 적용한다([feedback.ts](/in/files/tools/fwb/src/feedback.ts:28)). 하지만 working 전환은 인자로 받은 값이 아니라 기존 항목에 저장된 값을 재사용하므로 AC의 필수 --signal·--check-date 조건을 우회할 수 있다([feedback.ts](/in/files/tools/fwb/src/feedback.ts:40))."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "[review.ts](/in/files/tools/fwb/src/review/review.ts:130)에서 이번 실행의 saved 판정만으로 complete를 정하고, 모든 리뷰어 판정이 이번 실행에 저장된 경우에만 review.json을 쓴다."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "pass",
+      "evidence": "변경 파일에서 과거 작업별 retro 증거는 제공되지 않았지만, 요청에 명시된 수동 기준에 따라 회고 경로를 확인했다. 설계 문서에는 W0-8 브랜치에서 병합 작업 8개의 retro를 기록해 FB-0001~0013을 만들었다고 기재되어 있다([DS-02](/in/files/docs/design/DS-02-build-harness-fwb.md:401))."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "medium",
+      "file": "tools/fwb/src/feedback.ts",
+      "line": 40,
+      "claim": "working 상태로 바꿀 때 이번 명령에 --signal과 --check-date를 모두 주어야 한다는 AC-4 조건을 기존 값 재사용으로 우회할 수 있다.",
+      "reproduction": "work/feedback.jsonl에 success_signal=\"재발 0\", check_date=\"2026-12-20\"인 FB-0001 항목을 준비하고 `fwb feedback set FB-0001 --status checking` 실행 후 `fwb feedback set FB-0001 --status working`을 실행한다. 두 번째 명령에 --signal·--check-date가 없는데도 기존 값이 복사되어 working 전환이 성공한다. 기존 항목이 working 상태여도 같은 방식으로 재전환이 허용된다."
+    }
+  ]
+}

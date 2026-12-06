@@ -23,12 +23,14 @@ export interface Leak { key: string; output: number; kind: "whole" | "piece" }
  *  base64. Reports only which key, which output and which kind, never the text found. */
 export function findAuthLeak(outputs: string[], entries: AuthEntry[]): Leak | null {
   const whole = new Map<string, string>(), pieces = new Map<string, string>();
+  const forms = (v: string) => [v, JSON.stringify(v).slice(1, -1), Buffer.from(v, "utf8").toString("base64"), Buffer.from(v, "utf8").toString("base64url")];
   for (const { key, value: v } of entries) {
-    const b64 = Buffer.from(v, "utf8").toString("base64"), b64u = Buffer.from(v, "utf8").toString("base64url");
-    for (const f of [v, JSON.stringify(v).slice(1, -1), b64, b64u]) {
-      whole.set(f, key);
+    for (const f of forms(v)) whole.set(f, key);
+    // a JWT's header ({"alg":"RS256","kid":…}) is public and shared by every token, so any JWT in a reviewed file
+    // matched it (W0-7, W0-8 false discards). Pieces come from the payload and signature only.
+    const secret = /^eyJ[\w-]+\.[\w-]+\.[\w-]*$/.test(v) ? v.slice(v.indexOf(".") + 1) : v;
+    for (const f of forms(secret))
       for (let i = 0; i + FRAGMENT <= f.length; i++) if (!pieces.has(f.slice(i, i + FRAGMENT))) pieces.set(f.slice(i, i + FRAGMENT), key);
-    }
   }
   for (let n = 0; n < outputs.length; n++) {
     const o = outputs[n];

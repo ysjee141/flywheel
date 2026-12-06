@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M949DEASPP2DDX1B6XPMZHF2",
+  "head_sha": "aab53a36ea72910a9f9de761b2fb1aa9f72ef853",
+  "reviewer": {
+    "vendor": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "session_id": "unknown"
+  },
+  "verdict": "fail",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "retro.ts:39-45 startRetro가 마지막 기록이 confirm-merge인지, origin/main의 confirm-merge.json, retro.md 중복 여부를 검사해 모두 FWB-STAGE로 거부한다. retroTemplate(retro.ts:15-35)이 사슬에서 시각·걸린 시간·되돌림·리뷰 횟수를 계산한다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "1차 finding 수정 확인: retro.ts:61이 Object.hasOwn(CATEGORIES, m[1])을 써서 'constructor' 같은 상속 키를 거부한다. 테스트(retro.test.ts:89 부근)에 해당 사례가 추가됐다. 새 항목·기존 항목 처리(retro.ts:69-88)와 형식 오류 시 대장 불변도 맞다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "stages.ts:111-126 retroChange는 base 사슬 접두 해시 일치, 덧붙임이 retro·done뿐인지, done의 retro.md 해시 일치를 본다. stages.ts:129-135 ledgerKept가 대장 항목 삭제·중복을 FWB-PATH로 막는다(1차 low 반영). 테스트가 retro.md 덧붙임과 항목 삭제 거부를 다룬다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "fail",
+      "evidence": "feedback.ts:40 날짜 검사가 정규식을 통과한 값에 new Date(...).toISOString()을 바로 호출한다. 2026-99-99처럼 달·일이 범위를 크게 벗어나면 Invalid Date가 되어 RangeError가 던져지고, cli.ts:107이 FwbError가 아닌 오류로 보아 스택 출력과 종료 코드 70으로 끝난다. AC-4는 어기면 FWB-FEEDBACK이어야 한다고 한다. 파일은 그대로다. 테스트는 2026-02-31만 확인해 이 경로를 놓친다. 목록 정렬, working·closed·dropped 규칙은 맞다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "review.ts에서 complete와 review.json이 이번 실행의 saved만으로 정해지며, review.test.ts에 이전 Codex 파일이 있고 이번 판정이 버려질 때 review.json을 쓰지 않는 테스트가 있다."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "pass",
+      "evidence": "수동 기준이다. 작성자 안내에 따라 retro 코드 경로(fwb retro → retro.md → advance → feedback.jsonl)가 맞고 DS-02 15절 답이 diff에 있어 pass로 둔다. work/ 산출물은 직접 보지 못했다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "medium",
+      "file": "tools/fwb/src/feedback.ts",
+      "line": 40,
+      "claim": "--check-date 검증이 정규식 통과 뒤 new Date(...).toISOString()을 호출하는데, 2026-99-99나 2026-13-01 같은 값은 Invalid Date라 RangeError가 난다. FWB-FEEDBACK 대신 스택 트레이스와 종료 코드 70으로 끝나 AC-4(어기면 FWB-FEEDBACK)를 어긴다. 1차에서 지적한 입력(2026-99-99)이 여전히 규칙대로 거부되지 않는다. 파일은 바뀌지 않는다.",
+      "reproduction": "`fwb feedback set FB-0001 --status working --signal x --check-date 2026-99-99`를 실행하면 `RangeError: Invalid time value`가 출력되고 종료 코드가 70이다. FWB-FEEDBACK이 아니다. 수정은 isNaN(Date.parse(...))을 먼저 검사하거나 try/catch로 FwbError를 던지는 것이다."
+    }
+  ]
+}

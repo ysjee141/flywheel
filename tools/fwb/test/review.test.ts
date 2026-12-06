@@ -1,6 +1,6 @@
 // fwb review: input folders (BH-13), auth scan (BH-14), the run with fake reviewers, git filter isolation (OQ-02).
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { readChain } from "../src/chain.ts";
@@ -28,7 +28,8 @@ test("BH-14: auth values are found as is, escaped, base64 or in 12-character pie
   for (const out of [`token ${REFRESH} here`, JSON.stringify({ t: REFRESH }), `x${b64}y`, `..${REFRESH.slice(5, 17)}..`,
     `piece ${b64.slice(3, 15)}`, `id ${AUTH.tokens.account_id.slice(10, 22)}`, JSON.stringify(JSON.stringify({ m: ACCESS.slice(40, 60) }))])
     assert.equal(scanAuthLeak(["clean", out], vals), true, out);
-  for (const out of ['{"verdict":"pass","checked":[{"criterion":"AC-1"}]}', REFRESH.slice(0, 11), "issuer https://auth.example app_PUBLICCLIENT01 2026-12-06T00:00:00.000Z"])
+  for (const out of ['{"verdict":"pass","checked":[{"criterion":"AC-1"}]}', REFRESH.slice(0, 11), "issuer https://auth.example app_PUBLICCLIENT01 2026-12-06T00:00:00.000Z",
+    `another JWT ${ACCESS.split(".")[0]}.eyJvdGhlciI6MX0.c2ln`])           // the public JWT header alone is not a leak
     assert.equal(scanAuthLeak([out], vals), false, out);
 });
 
@@ -168,6 +169,20 @@ test("BH-14: a Codex output with a piece of the auth file is discarded without s
   assert.ok(existsSync(path.join(s.root, `work/${id}/review-round1-claude.json`)));
   assert.ok(!existsSync(path.join(s.root, `work/${id}/review.json`)), "an incomplete round writes no review.json");
   for (const n of readdirSync(path.join(s.root, `work/${id}`))) assert.ok(!readFileSync(path.join(s.root, `work/${id}`, n), "utf8").includes(REFRESH.slice(8, 20)), n);
+});
+
+test("an earlier run's verdict file does not complete a round whose reviewer is discarded now", { skip }, () => {
+  const s = new Sandbox();
+  const f = fakes(s);
+  const id = toReview(s);
+  f.verdicts(id, s.git("rev-parse", "HEAD"));
+  ok(s.fwb(["review"], { env: f.env }));                               // both saved, same round and HEAD
+  rmSync(path.join(s.root, `work/${id}/review.json`));
+  writeFileSync(path.join(f.cx, "leak"), `see ${REFRESH.slice(8, 22)}`);
+  const r = s.fwb(["review"], { env: f.env });
+  assert.equal(r.code, 3, r.out); assert.match(r.out, /FWB-REVIEW-LEAK/);
+  assert.ok(existsSync(path.join(s.root, `work/${id}/review-round1-codex.json`)), "the earlier file is still there");
+  assert.ok(!existsSync(path.join(s.root, `work/${id}/review.json`)), "it must not stand in for the discarded verdict");
 });
 
 test("BH-14 fails closed: an auth file with nothing to scan for discards the Codex verdict", { skip }, () => {

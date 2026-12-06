@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M949DEASPP2DDX1B6XPMZHF2",
+  "head_sha": "51feaadcda0f6147e4ce4156cca1d702603ae90d",
+  "reviewer": {
+    "vendor": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "session_id": "unknown"
+  },
+  "verdict": "fail",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "retro.ts:38-46 startRetro가 마지막 기록이 confirm-merge인지, origin/main에 work/<id>/confirm-merge.json이 있는지, retro.md가 없는지를 검사하고 모두 FWB-STAGE로 거부한다. retroTemplate(retro.ts:15-35)이 사슬에서 시작·병합 시각, 걸린 시간, 되돌림·리뷰 횟수를 계산한다. retro.test.ts AC-1 테스트가 이를 확인한다. 이 테스트는 node_modules가 없으면 건너뛴다(수용된 사항)."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "fail",
+      "evidence": "retro.ts:61이 `CATEGORIES[m[1]]`로 분류를 검사하는데 CATEGORIES는 일반 객체(feedback.ts:7)라서 'constructor', 'toString', '__proto__' 같은 상속 키도 참이 된다. 형식이 틀린 줄이 FWB-RETRO로 거부되지 않고 대장에 들어간다(finding 참조). 그 밖의 새 항목·기존 항목 처리(retro.ts:69-88)와 done 기록(stages.ts:217-224)은 맞다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "stages.ts retroChange(106-121 부근)는 base 사슬이 confirm-merge로 끝나는지, 사슬 앞부분 해시가 같은지, 덧붙인 기록이 retro·done 단계뿐인지, verifyEntries가 통과하는지를 본다. 그 밖의 경우는 buildChecks가 FWB-PATH로 거부한다. open()은 ID 없는 명령에서 retro 단계를 제외한다(stages.ts:33-36). 테스트가 네 가지 거부 경우를 모두 다룬다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "feedback.ts:29-32 listOpen이 closed·dropped를 빼고 영향×반복 내림차순, 같으면 오래된 순으로 정렬한다. setStatus(34-50)가 working의 signal·check-date, closed·dropped의 outcome, 날짜 형식을 검사하고 쓰기 전에 FWB-FEEDBACK를 던진다. 테스트에서 실패 뒤 파일이 그대로임을 확인한다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "review.ts:130-136에서 `complete`가 이번 실행의 saved[v]만으로 계산되고, review.json도 saved에서만 만든다. review.test.ts:711-722 테스트가 이전 Codex 파일을 남긴 채 이번 Codex를 누출로 버리게 해, review.json이 없는지 확인한다."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "pass",
+      "evidence": "수동 기준이다. 코드 경로(fwb retro → retro.md → advance → feedback.jsonl)가 맞다. DS-02 OQ-04·05·06 답이 diff에 있다(DS-02 §15 표). 작성자 안내에 따라 pass로 둔다. work/ 산출물은 직접 보지 못했다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "medium",
+      "file": "tools/fwb/src/retro.ts",
+      "line": 61,
+      "claim": "분류 검사가 `CATEGORIES[m[1]]`(일반 객체 조회)라서 'constructor', 'toString', '__proto__' 같은 상속 속성 이름이 유효한 분류로 통과한다. 이때 category가 함수가 되어 JSON.stringify에서 빠지므로, category 필드가 없는 항목이 대장에 기록된다. 그 뒤 `fwb feedback` 목록(cli.ts의 `e.category.padEnd(9)`)이 TypeError로 죽고, 이미 커밋된 대장이라 되돌리기도 어렵다. AC-2의 '형식이 틀린 줄은 FWB-RETRO로 거부, 대장 그대로'를 어긴다.",
+      "reproduction": "병합된 작업 <id>에서 `fwb retro <id>`를 실행하고 retro.md의 '## 개선 후보' 아래에 `- [constructor] 2 아무 설명` 한 줄을 쓴다. `fwb advance <id>`는 성공하고 work/feedback.jsonl에 category 없는 줄이 붙는다. 이어서 `fwb feedback`을 실행하면 `Cannot read properties of undefined (reading 'padEnd')`로 실패한다. 수정은 `Object.hasOwn(CATEGORIES, m[1])`이나 Map 사용이다."
+    },
+    {
+      "severity": "low",
+      "file": "tools/fwb/src/feedback.ts",
+      "line": 39,
+      "claim": "--check-date를 정규식 `^\\d{4}-\\d{2}-\\d{2}$`로만 검사해서 존재하지 않는 날짜(2026-99-99, 2026-02-31)가 working 상태의 확인 날짜로 저장된다. 확인 날짜가 의미 없는 값이 되어 §9.7.3 규칙 3을 형식만 맞춘다.",
+      "reproduction": "`fwb feedback set FB-0001 --status working --signal x --check-date 2026-99-99`가 성공하고 파일에 그대로 기록된다."
+    },
+    {
+      "severity": "low",
+      "file": "tools/fwb/src/stages.ts",
+      "line": 109,
+      "claim": "retroChange가 work/feedback.jsonl의 내용을 전혀 검사하지 않는다. 작업 브랜치가 대장 항목을 지우거나 repeat·status를 마음대로 바꿔도 FWB-PATH 없이 통과한다. 병합된 작업의 retro.md도 사슬 변화 없이(덧붙인 기록 0개) 임의로 바꿀 수 있다. fwb가 보안 경계가 아니라는 점은 수용됐으나, 대장 변경이 retro 기록과 연결되지 않는다.",
+      "reproduction": "build 단계 브랜치에서 work/feedback.jsonl의 FB-0001 줄을 지우고 커밋한 뒤 `fwb advance <id>`를 실행한다. 통과한다."
+    }
+  ]
+}

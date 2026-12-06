@@ -57,8 +57,9 @@ stateDiagram-v2
   review --> merge: all criteria checked, 0 major findings
   review --> build: findings (one review round)
   review --> design: "design is wrong" (one rollback)
-  merge --> retro: fwb confirm merge
-  retro --> [*]
+  merge --> retro: fwb retro (after merge, on a later task's branch)
+  retro --> done: retro check, ledger update
+  done --> [*]
   analysis --> cancelled: fwb cancel
   design --> cancelled: fwb cancel
   build --> cancelled: fwb cancel
@@ -92,7 +93,8 @@ After W0-2, results come in as a git bundle (section 5.6). The Leader user never
 | `fwb verify` | Verify | Section 5.5. Creates `verify.json` |
 | `fwb review [--context <path>…] [--note <text>] [--codex-over-limit]` | Review | Section 5.7. Creates per-round verdict files and `review.json` |
 | `fwb confirm merge` | Merge | Leader only. Section 5.8 |
-| `fwb retro` | Retro | Creates a `retro.md` template and moves improvement candidates to the feedback ledger |
+| `fwb retro <id>` | After merge | Creates a `retro.md` template (times and counts from the chain). `fwb advance <id>` moves improvement candidates to the feedback ledger and marks the task done (W0-8) |
+| `fwb feedback [set <FB> --status …]` | Any | Ledger list (by impact × repeat), status change (W0-8) |
 | `fwb cancel --reason <reason>` | Any stage | Cancel. Records are kept |
 | `fwb status [<ID>]`, `fwb log <ID>` | - | Queries |
 | `fwb doctor` | - | Recompute the hash chain, artifact hashes, and state; report mismatches |
@@ -203,7 +205,7 @@ In Phase 1, the patch import (DS-12, §5.5.3) replaces this procedure.
 - Claude runs in the input folder as `FWB_CLAUDE` (default `claude`), model `FWB_CLAUDE_MODEL` (default sonnet), with `--max-turns 30 --setting-sources "" --strict-mcp-config --tools Read,Grep,Glob --permission-mode dontAsk`.
 - The Codex box: only `/usr`, `/etc`, DNS, the input folder (`/in`), the schema, the Codex binary folder and the auth file, all read-only; `/home` and `/tmp` are empty tmpfs; only the network is shared. `codex exec --json --skip-git-repo-check --ephemeral --ignore-user-config --sandbox read-only --output-schema`.
 - Usage: `codex app-server` in the same box. app-server exits before answering when stdin closes, so stdin stays open until the answer arrives. At 90% or more, or when unread within 20 seconds, it is `FWB-REVIEW-BLOCKED`. `--codex-over-limit` is the Leader's exception and is recorded in the chain entry's `reason`.
-- Auth values: strings of 12+ characters in `auth.json` whose key contains token, secret or key, or ends in `_id` (`client_id` excluded). The raw value, JSON escape, base64 and base64url, and every 12-character piece of the raw value and its base64 are searched in Codex's stdout and stderr. A hit means the verdict is not saved and the command fails with `FWB-REVIEW-LEAK` (the value is never printed).
+- Auth values: strings of 12+ characters in `auth.json` whose key contains token, secret or key, or ends in `_id` (`client_id` excluded). The raw value, JSON escape, base64 and base64url, and every 12-character piece of the raw value and its base64 are searched in Codex's stdout and stderr. For JWT-shaped values, pieces come from the payload and signature only, not the public header (`{"alg":…}`) (W0-8: every JWT shares that header, so a fake JWT in a test file discarded a verdict twice). A hit means the verdict is not saved and the command fails with `FWB-REVIEW-LEAK` (the value is never printed).
 - A verdict is saved only when its `task_id` and `head_sha` match the task and HEAD. fwb writes `reviewer.vendor` as `anthropic` or `openai` and trims `checked.criterion` to `AC-n`. The verdict schema is read from the running fwb's own repository copy, so a task branch cannot change it.
 
 ### 5.8 Merge Confirmation (`fwb confirm merge`)
@@ -234,11 +236,20 @@ One line per item in `work/feedback.jsonl`. Fields are the same as §9.7.2. In P
 
 ```json
 { "id": "FB-0001", "source": "retro", "refs": ["tsk_…"], "category": "harness",
-  "impact": 2, "repeat": 1, "status": "open", "success_signal": null,
-  "check_date": null, "outcome": null, "at": 1795000000000 }
+  "impact": 2, "repeat": 1, "status": "open", "summary": "…",
+  "success_signal": null, "check_date": null, "outcome": null, "at": 1795000000000 }
 ```
 
 - `fwb retro` reads the "improvement candidates" list in `retro.md` and creates ledger candidates. For the same cause, it raises `repeat` instead of creating a new item (§9.7.3 rule 1).
+
+**As built in W0-8 (`tools/fwb/src/retro.ts`, `feedback.ts`):**
+
+- `main` cannot be written after a merge, so a retro starts on a later task's branch with `fwb retro <id>` and reaches `main` with that PR (OQ-05). Conditions: the last entry is `confirm-merge`, `origin/main` has `work/<id>/confirm-merge.json`, and there is no `retro.md` yet.
+- Scope exception: a task branch cannot change another task's record, except `work/feedback.jsonl` and the `retro.md` and `chain.jsonl` of a task whose chain at base ends with `confirm-merge`. That chain must be the base chain unchanged plus `retro` and `done` entries only.
+- One improvement candidate per line: a new item `- [category] impact text` (categories 제품·플랫폼·하네스·지식·운영, impact 1–3), or the same cause `- FB-nnnn text` (repeat +1, the task added to refs, a closed or dropped item reopens). Any other shape is `FWB-RETRO` and leaves the ledger unchanged. The same cause is not judged by comparing text.
+- The ledger gets a `summary` field. Statuses are `open|working|checking|closed|dropped`. working needs a success signal and a check date; closed and dropped need an outcome (§9.7.3 rules 3, 5, 6).
+- Commands without an ID do not count retro-stage tasks as active. retro→done skips the spec check (the spec cannot change after the merge).
+
 
 ### 5.11 Templates for Stage Outputs (D-25)
 
@@ -261,7 +272,7 @@ One line per item in `work/feedback.jsonl`. Fields are the same as §9.7.2. In P
 | Field | Format | Required |
 |---|---|---|
 | `id` | `tsk_` + 26 characters | Yes |
-| `kind` | Same as appendix D.1. The experiment flag is decided in W0-8 (OQ-06) | Yes |
+| `kind` | Same as appendix D.1. The experiment flag is a separate field `mode` (`task` or `experiment`, default `task`) (OQ-06, built with experiment mode) | Yes |
 | `verify` | Array of commands; each command is a string array | Yes (at least 1 even for R0) |
 | `supersedes` | Task ID | No |
 | `retired_ids` | Array of dropped acceptance criterion IDs | No |
@@ -387,7 +398,7 @@ Appendix E.5 of the plan defines BH as four groups (BH-01–04, 05–08, 09–12
 | 5. `confirm design`, `confirm merge`, PR squash merge and tree check | → verify: BH-06 (source), BH-07, BH-17, Extra-2 pass. This completes W0-6 (BH-01–12). **W0-6 result:** steps 1–5 plus BH-08 and the review verdict check (BH-05, BH-06 two vendors) pass with 13 cases in `tools/fwb/test/fwb.test.ts`. BH-09 and 11 remain in step 8 |
 | 6. Review input and Claude review | → verify: BH-05, BH-13 pass. **W0-7 result:** `tools/fwb/test/review.test.ts` |
 | 7. Codex wrapper and auth value scan | → verify: BH-14, BH-06 (two vendors) pass. **W0-7 result:** a fake Codex tested what the box shows (`/home` holds only the login, `/tmp` is empty, the repository is not visible), the usage block, and discarding on a leaked piece. BH-16 and build→design rollback are in `fwb.test.ts`. Real Claude and Codex runs are checked by W0-7's own review |
-| 8. Experiment mode, cancel, feedback ledger | → verify: BH-11, BH-16, BH-17 pass. This completes W0-7 and W0-8 |
+| 8. Experiment mode, cancel, feedback ledger | → verify: BH-11, BH-16, BH-17 pass. This completes W0-7 and W0-8. **W0-8 result:** retro, ledger and the scope exception are in `tools/fwb/test/retro.test.ts`. The retros of the 8 merged tasks were written on the W0-8 branch, making ledger items FB-0001–0013. Experiment mode (BH-11) comes with the first experiment task |
 | 9. Switch to `packages/sandbox` after W0-9 | → verify: BH-12 passes again with the same result |
 
 ## 13. Do Not
@@ -412,6 +423,6 @@ Appendix E.5 of the plan defines BH as four groups (BH-01–04, 05–08, 09–12
 | OQ-01 | Which identifying variables does Claude Code put in the Bash tool environment? | Check `env` in the pinned version. **Result (W0-10, 2.1.332):** `CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `CLAUDE_CODE_SESSION_ID`, `AI_AGENT`, and others | W0-6, resolved |
 | OQ-02 | Which `git` option combination reliably turns off filter and diff drivers for Leader-side clones and diffs? | **Resolved (W0-7):** cut off the global and system config (`GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`), add `--no-textconv --no-ext-diff`, and read files with `cat-file blob`. Section 9 item 2 | W0-7 |
 | OQ-03 | How to pre-fill a verification dependency cache from the lock file (network-less verification) | Check pnpm `fetch` and offline install. Deferred because W0-6 verify commands need no dependencies | W1-1 |
-| OQ-04 | Does committing `work/` to the repository make records too large? | Measure size at the end of Phase 0. If large, keep only `retro.md` and the chain, and archive the rest compressed | W0-8 |
-| OQ-05 | Where are the post-merge stages (retro, merge SHA) recorded? Nothing can be written to `main` directly, so W0-6 puts records up to `confirm-merge` in the PR | Consider bundling them into the next task's PR | W0-8 |
-| OQ-06 | Experiment mode flag: `kind` (task, experiment) in section 6.1 clashes with `kind` (feature, ...) in appendix D.1 | Choose another field name | W0-8 |
+| OQ-04 | Does committing `work/` to the repository make records too large? | Measure size at the end of Phase 0. If large, keep only `retro.md` and the chain, and archive the rest compressed. **W0-8 measurement:** 728 KB for 9 tasks (about 80 KB each, mostly review verdicts). Leave as is and measure again at the end of Phase 0 | W0-8 |
+| OQ-05 | Where are the post-merge stages (retro, merge SHA) recorded? Nothing can be written to `main` directly, so W0-6 puts records up to `confirm-merge` in the PR | **Resolved (W0-8):** write the retro on a later task's branch with `fwb retro <id>` and bundle it into that PR. See section 5.10, as built in W0-8 | W0-8 |
+| OQ-06 | Experiment mode flag: `kind` (task, experiment) in section 6.1 clashes with `kind` (feature, ...) in appendix D.1 | **Decided (W0-8):** field name `mode` (`task`, `experiment`). Built with the first experiment task | W0-8 |

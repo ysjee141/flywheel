@@ -57,8 +57,9 @@ stateDiagram-v2
   review --> merge: 기준 전부 확인, 주요 지적 0
   review --> build: 지적 있음 (리뷰 1회)
   review --> design: "설계가 틀림" (되돌리기 1회)
-  merge --> retro: fwb confirm merge
-  retro --> [*]
+  merge --> retro: fwb retro (병합 뒤, 다음 작업 브랜치에서)
+  retro --> done: 회고 검사, 대장 반영
+  done --> [*]
   analysis --> cancelled: fwb cancel
   design --> cancelled: fwb cancel
   build --> cancelled: fwb cancel
@@ -92,7 +93,8 @@ W0-2 이후 결과는 git 번들로 가져온다(본문 5.6절). 리더 사용�
 | `fwb verify` | 검증 | 본문 5.5절. `verify.json` 생성 |
 | `fwb review [--context <경로>…] [--note <글>] [--codex-over-limit]` | 리뷰 | 본문 5.7절. 라운드별 판정 파일과 `review.json` 생성 |
 | `fwb confirm merge` | 병합 | 리더만. 본문 5.8절 |
-| `fwb retro` | 회고 | `retro.md` 양식 생성, 개선 후보를 피드백 대장으로 옮김 |
+| `fwb retro <id>` | 병합 뒤 | `retro.md` 양식 생성(사슬에서 계산한 시간·횟수). `fwb advance <id>`가 개선 후보를 피드백 대장으로 옮기고 done으로 바꾼다(W0-8) |
+| `fwb feedback [set <FB> --status …]` | 아무 때 | 대장 목록(영향×반복 순), 상태 바꾸기(W0-8) |
 | `fwb cancel --reason <사유>` | 아무 단계 | 취소. 기록은 남긴다 |
 | `fwb status [<ID>]`, `fwb log <ID>` | - | 조회 |
 | `fwb doctor` | - | 해시 사슬, 산출물 해시, 상태를 다시 계산해 불일치를 보고 |
@@ -203,7 +205,7 @@ Phase 1의 패치 가져오기(DS-12, §5.5.3)는 이 절차를 대체한다.
 - Claude는 `FWB_CLAUDE`(기본 `claude`), 모델 `FWB_CLAUDE_MODEL`(기본 sonnet), `--max-turns 30 --setting-sources "" --strict-mcp-config --tools Read,Grep,Glob --permission-mode dontAsk`로 입력 폴더에서 돈다.
 - Codex 상자: `/usr`·`/etc`·DNS·입력 폴더(`/in`)·스키마·Codex 실행 파일 폴더·인증 파일만 읽기 전용, `/home`·`/tmp`는 빈 tmpfs, 네트워크만 공유. `codex exec --json --skip-git-repo-check --ephemeral --ignore-user-config --sandbox read-only --output-schema`.
 - 사용률: 같은 상자에서 `codex app-server`. app-server는 표준 입력이 닫히면 응답 전에 끝나므로, 답을 받을 때까지 표준 입력을 열어 둔다. 90% 이상이거나 20초 안에 못 읽으면 `FWB-REVIEW-BLOCKED`. `--codex-over-limit`는 리더 예외이며 사슬 기록의 `reason`에 남는다.
-- 인증 값: `auth.json`에서 키 이름이 token·secret·key를 담거나 `_id`로 끝나는 12자 이상 문자열(`client_id` 제외). 원문, JSON 이스케이프, base64·base64url, 원문과 base64의 12자 조각을 Codex의 표준 출력·오류에서 찾는다. 찾으면 판정을 저장하지 않고 `FWB-REVIEW-LEAK`(값은 출력하지 않는다).
+- 인증 값: `auth.json`에서 키 이름이 token·secret·key를 담거나 `_id`로 끝나는 12자 이상 문자열(`client_id` 제외). 원문, JSON 이스케이프, base64·base64url, 원문과 base64의 12자 조각을 Codex의 표준 출력·오류에서 찾는다. JWT 모양 값은 조각을 공개 머리(`{"alg":…}`)를 뺀 본문·서명에서만 만든다(W0-8: 모든 JWT가 같은 머리를 가져 시험 파일의 가짜 JWT로 판정이 두 번 버려졌다). 찾으면 판정을 저장하지 않고 `FWB-REVIEW-LEAK`(값은 출력하지 않는다).
 - 판정은 `task_id`와 HEAD의 `head_sha`가 맞아야 저장한다. `reviewer.vendor`는 fwb가 `anthropic`·`openai`로 쓰고, `checked.criterion`은 `AC-n`으로 맞춘다. 판정 스키마는 실행 중인 fwb의 저장소 사본을 읽는다(작업 브랜치가 바꿀 수 없다).
 
 ### 5.8 병합 확인 (`fwb confirm merge`)
@@ -234,11 +236,20 @@ Phase 1의 패치 가져오기(DS-12, §5.5.3)는 이 절차를 대체한다.
 
 ```json
 { "id": "FB-0001", "source": "retro", "refs": ["tsk_…"], "category": "harness",
-  "impact": 2, "repeat": 1, "status": "open", "success_signal": null,
-  "check_date": null, "outcome": null, "at": 1795000000000 }
+  "impact": 2, "repeat": 1, "status": "open", "summary": "…",
+  "success_signal": null, "check_date": null, "outcome": null, "at": 1795000000000 }
 ```
 
 - `fwb retro`는 `retro.md`의 "개선 후보" 목록을 읽어 대장 후보를 만든다. 같은 원인이면 새 항목 대신 `repeat`를 올린다(§9.7.3 규칙 1).
+
+**W0-8 실제 구현(`tools/fwb/src/retro.ts`, `feedback.ts`):**
+
+- 병합 뒤에는 `main`에 쓸 수 없으므로 회고는 다음 작업 브랜치에서 `fwb retro <id>`로 시작하고 그 PR로 `main`에 들어간다(OQ-05). 조건: 마지막 기록이 `confirm-merge`, `origin/main`에 `work/<id>/confirm-merge.json`이 있음, `retro.md`가 없음.
+- 범위 예외: 작업 브랜치는 다른 작업 기록을 바꿀 수 없지만, `work/feedback.jsonl`과, base에서 `confirm-merge`로 끝난 작업의 `retro.md`·`chain.jsonl`은 예외다. 사슬은 base 사슬 그대로에 `retro`·`done` 기록만 덧붙여야 한다.
+- 개선 후보 한 줄: 새 항목 `- [분류] 영향 설명`(분류 제품·플랫폼·하네스·지식·운영, 영향 1~3), 같은 원인 `- FB-nnnn 설명`(반복 +1, refs 더함, 닫힘·버림이면 다시 열림). 다른 모양은 `FWB-RETRO`이고 대장을 바꾸지 않는다. 같은 원인은 글 비교로 판정하지 않는다.
+- 대장 필드에 항목 설명 `summary`를 더했다. 상태 `open|working|checking|closed|dropped`. working은 성공 신호와 확인 날짜, closed·dropped는 결과가 있어야 한다(§9.7.3 규칙 3·5·6).
+- ID 없는 명령은 retro 단계 작업을 진행 중으로 세지 않는다. retro→done은 명세 검사를 하지 않는다(병합 뒤에는 명세가 바뀌지 않는다).
+
 
 ### 5.11 단계 산출물의 양식 (D-25)
 
@@ -261,7 +272,7 @@ Phase 1의 패치 가져오기(DS-12, §5.5.3)는 이 절차를 대체한다.
 | 필드 | 형식 | 필수 |
 |---|---|---|
 | `id` | `tsk_` + 26자 | 예 |
-| `kind` | 부록 D.1과 같다. 실험 표시는 W0-8에서 정한다(OQ-06) | 예 |
+| `kind` | 부록 D.1과 같다. 실험 표시는 별도 필드 `mode`(`task`·`experiment`, 기본 `task`)로 한다(OQ-06, 실험 모드와 함께 구현) | 예 |
 | `verify` | 명령 배열. 각 명령은 문자열 배열 | 예 (R0도 1개 이상) |
 | `supersedes` | 작업 ID | 아니오 |
 | `retired_ids` | 뺀 수용 기준 ID 배열 | 아니오 |
@@ -387,7 +398,7 @@ export function buildReviewInput(task: TaskRecord, contextPaths: string[]): Resu
 | 5. `confirm design`, `confirm merge`, PR squash 병합과 트리 대조 | → 검증: BH-06(출처), BH-07, BH-17, 추가-2 통과. 여기까지가 W0-6(BH-01~12). **W0-6 결과:** 1~5단계와 BH-08, 리뷰 판정 검사(BH-05, BH-06 공급자 2개)를 `tools/fwb/test/fwb.test.ts` 13건으로 통과. BH-09·11은 8단계에 남는다 |
 | 6. 리뷰 입력과 Claude 리뷰 | → 검증: BH-05, BH-13 통과. **W0-7 결과:** `tools/fwb/test/review.test.ts` |
 | 7. Codex 래퍼와 인증 값 검사 | → 검증: BH-14 통과, BH-06(공급자 2개) 통과. **W0-7 결과:** 가짜 Codex로 상자 안 시야(`/home`에 로그인만, `/tmp` 비었음, 저장소 안 보임), 사용률 차단, 조각 유출 폐기를 시험했다. BH-16과 구현→설계 되돌리기는 `fwb.test.ts`. 실제 Claude·Codex 실행은 W0-7 자신의 리뷰로 확인 |
-| 8. 실험 모드, 취소, 피드백 대장 | → 검증: BH-11, BH-16, BH-17 통과. 여기까지가 W0-7·W0-8 |
+| 8. 실험 모드, 취소, 피드백 대장 | → 검증: BH-11, BH-16, BH-17 통과. 여기까지가 W0-7·W0-8. **W0-8 결과:** 회고·대장·범위 예외는 `tools/fwb/test/retro.test.ts`. 병합된 작업 8개의 회고를 W0-8 브랜치에서 써서 대장 FB-0001~0013을 만들었다. 실험 모드(BH-11)는 첫 실험 작업 때 만든다 |
 | 9. W0-9 뒤 `packages/sandbox`로 교체 | → 검증: BH-12를 같은 결과로 다시 통과 |
 
 ## 13. 하지 말 것
@@ -412,6 +423,6 @@ export function buildReviewInput(task: TaskRecord, contextPaths: string[]): Resu
 | OQ-01 | Claude Code가 Bash 도구 환경에 넣는 식별 변수 이름은 무엇인가? | 고정 버전에서 `env` 확인. **결과(W0-10, 2.1.332):** `CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `CLAUDE_CODE_SESSION_ID`, `AI_AGENT` 등 | W0-6, 해결 |
 | OQ-02 | 리더 쪽 clone과 diff에서 필터·diff 드라이버를 확실히 끄는 `git` 옵션 조합은? | **해결(W0-7):** 전역·시스템 설정 끊기(`GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`)와 `--no-textconv --no-ext-diff`, 파일은 `cat-file blob`. 본문 9절 2번 | W0-7 |
 | OQ-03 | 검증용 의존성 캐시를 잠금 파일 기준으로 미리 채우는 방법(네트워크 없는 검증) | pnpm `fetch`와 오프라인 설치로 확인. W0-6의 검증 명령은 의존성이 필요 없어 미뤘다 | W1-1 |
-| OQ-04 | `work/`를 저장소에 커밋할 때 기록이 너무 커지지 않는가? | Phase 0 종료 때 크기 측정. 크면 `retro.md`와 사슬만 남기고 나머지는 압축 보관 | W0-8 |
-| OQ-05 | 병합 뒤 단계(회고, 병합 SHA 기록)를 어디에 남기는가? `main`에 직접 쓸 수 없어 W0-6은 `confirm-merge` 기록까지만 PR에 넣는다 | 다음 작업의 PR에 묶어 넣는 방식 검토 | W0-8 |
-| OQ-06 | 실험 모드 표시: 본문 6.1의 `kind`(task·experiment)가 부록 D.1의 `kind`(feature 등)와 이름이 겹친다 | 다른 필드 이름을 정한다 | W0-8 |
+| OQ-04 | `work/`를 저장소에 커밋할 때 기록이 너무 커지지 않는가? | Phase 0 종료 때 크기 측정. 크면 `retro.md`와 사슬만 남기고 나머지는 압축 보관. **W0-8 측정:** 작업 9개에 728KB(작업당 약 80KB, 대부분 리뷰 판정). 지금은 그대로 두고 Phase 0 종료 때 다시 잰다 | W0-8 |
+| OQ-05 | 병합 뒤 단계(회고, 병합 SHA 기록)를 어디에 남기는가? `main`에 직접 쓸 수 없어 W0-6은 `confirm-merge` 기록까지만 PR에 넣는다 | **해결(W0-8):** 다음 작업 브랜치에서 `fwb retro <id>`로 회고를 쓰고 그 PR에 묶는다. 5.10절 W0-8 실제 구현 | W0-8 |
+| OQ-06 | 실험 모드 표시: 본문 6.1의 `kind`(task·experiment)가 부록 D.1의 `kind`(feature 등)와 이름이 겹친다 | **결정(W0-8):** 필드 이름 `mode`(`task`·`experiment`). 구현은 첫 실험 작업 때 | W0-8 |

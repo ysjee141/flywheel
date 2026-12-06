@@ -1,0 +1,73 @@
+id: tsk_01M949DEASPP2DDX1B6XPMZHF2
+title: 'W0-8: 회고와 피드백 대장(fwb retro, 병합 뒤 done, fwb feedback), 지난 작업 회고 반영'
+project: flywheel
+goal: 계획서 W0-8(리더 편의, 피드백 대장 형식, 회고 반영)을 끝낸다. 지금은 병합한 작업이 모두 merge 단계에 남고 회고가 없다(DS-02 OQ-05). 병합 뒤 회고를 다음 작업의 브랜치에 기록하는 fwb retro와 retro→done을
+  만들고, 회고의 개선 후보를 피드백 대장 work/feedback.jsonl로 옮긴다(DS-02 5.10, 계획서 §9.7). 리더가 대장을 순위대로 보고 상태를 바꾸는 fwb feedback을 더한다. 지난 병합 작업 8개의 회고를 이 브랜치에서 실제로
+  써서 대장을 채운다. W0-7 리뷰의 남은 low 1건을 고친다.
+risk: R2
+kind: feature
+workflow: fwb/build
+acceptance:
+- id: AC-1
+  given: 마지막 기록이 confirm-merge이고 origin/main에 work/<id>/confirm-merge.json이 있는 작업. 그리고 병합되지 않은 작업, merge가 아닌 단계의 작업
+  when: 다른 작업의 브랜치에서 fwb retro <id>를 실행한다
+  then: 병합된 작업만 work/<id>/retro.md 양식(실제 시간, 잘못된 점, 개선 후보)이 사슬에서 계산한 시작·병합 확인 시각, 걸린 시간, 되돌리기·리뷰 횟수와 함께 생기고, 사슬에 retro 기록이 붙는다. 나머지와 retro.md가
+    이미 있는 경우는 FWB-STAGE로 거부된다
+  verify:
+    kind: test
+    ref: tools/fwb/test/retro.test.ts
+- id: AC-2
+  given: retro 단계의 작업. retro.md 개선 후보에 새 항목 줄('- [하네스] 2 설명')과 기존 항목 줄('- FB-0001 설명')이 있다
+  when: fwb advance <id>
+  then: 새 항목은 다음 FB 번호, source retro, refs [작업 ID], repeat 1, status open으로 work/feedback.jsonl에 붙는다. 기존 항목은 repeat가 1 오르고 refs에 작업 ID가 더해지며,
+    닫힘·버림이면 open으로 다시 열린다. 작업은 done이 되고 사슬에 retro.md와 feedback.jsonl 해시가 남는다. 형식이 틀린 줄, 없는 FB 번호, 절이 빠진 retro.md는 FWB-RETRO로 거부되고 대장은 바뀌지 않는다
+  verify:
+    kind: test
+    ref: tools/fwb/test/retro.test.ts
+- id: AC-3
+  given: build 단계의 작업 브랜치가 병합된 다른 작업의 retro.md·chain.jsonl과 work/feedback.jsonl을 바꿨다
+  when: fwb advance(build→verify)와 fwb verify
+  then: 사슬이 base의 사슬 뒤에 retro·done 기록만 덧붙인 것이면 통과한다. 다른 작업의 다른 파일을 바꾸거나, 사슬 앞부분을 바꾸거나, 병합되지 않은 작업의 사슬을 바꾸면 FWB-PATH로 거부된다. 작업 ID 없는 명령은 retro
+    단계 작업을 진행 중인 작업으로 세지 않는다
+  verify:
+    kind: test
+    ref: tools/fwb/test/retro.test.ts
+- id: AC-4
+  given: 여러 상태와 영향·반복 횟수의 대장 항목
+  when: fwb feedback와 fwb feedback set <FB> --status ...
+  then: 목록은 닫힘·버림을 빼고 영향×반복 내림차순, 같으면 오래된 순이다. working은 --signal과 --check-date(YYYY-MM-DD)가 있어야 하고(§9.7.3 규칙 3), closed·dropped는 --outcome이 있어야
+    한다(규칙 5·6). 어기면 FWB-FEEDBACK이고 파일은 그대로다
+  verify:
+    kind: test
+    ref: tools/fwb/test/retro.test.ts
+- id: AC-5
+  given: 같은 라운드·같은 HEAD의 이전 실행이 남긴 Codex 판정 파일이 있다
+  when: fwb review를 다시 실행했는데 이번 Codex 판정이 버려진다
+  then: review.json을 쓰지 않는다. 이번 실행에서 모든 리뷰어의 판정이 저장됐을 때만 review.json을 쓴다(W0-7 2차 리뷰 low)
+  verify:
+    kind: test
+    ref: tools/fwb/test/review.test.ts
+- id: AC-6
+  given: main에 병합된 작업 8개(W0-1 대체, W0-2, W0-3, fwb PR 본문, W0-2b, W0-4, W0-5, W0-7)
+  when: 이 브랜치에서 각각 fwb retro, retro.md 작성, fwb advance를 한다
+  then: 8개가 done이고 work/feedback.jsonl에 개선 후보가 모인다. fwb feedback 출력과 OQ-04(work/ 크기), OQ-05, OQ-06 답을 DS-02에 적는다
+  verify:
+    kind: manual
+    ref: work/*/retro.md, work/feedback.jsonl, DS-02 15절
+verify:
+- - node
+  - --test
+  - tools/fwb/test/
+change_scope:
+  modify:
+  - docs/design/DS-02-build-harness-fwb.md
+  - docs/design/en/DS-02-build-harness-fwb.md
+  - docs/runbooks/fwb.md
+  create: []
+  allowed_dirs:
+  - tools/fwb/
+non_goals:
+- '실험 모드(BH-11)와 fwb confirm verdict: 첫 실험 작업 때 만든다. OQ-06은 필드 이름만 정한다'
+- 검증 상자의 node_modules(e2e 건너뜀), merge 단계의 rebase, W0-2b·W0-3의 남은 low
+- 대장의 효과 확인 자동화, 반복 감지, 회고 외 출처(Phase 1 W1-13, Phase 3)
+- 취소된 작업의 회고

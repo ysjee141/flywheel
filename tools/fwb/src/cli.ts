@@ -3,7 +3,9 @@
 import { parseArgs } from "node:util";
 import { confirmDesign, confirmMerge, finalizeMerge } from "./confirm.ts";
 import { FwbError, RepoView } from "./repo.ts";
-import { advance, back, cancel, doctor, listTasks, newTask, open, specCheck, verify } from "./stages.ts";
+import { advance, back, cancel, doctor, listTasks, newTask, open, record, specCheck, verify } from "./stages.ts";
+import { listOpen, readLedger, setStatus } from "./feedback.ts";
+import { startRetro } from "./retro.ts";
 import { readChain } from "./chain.ts";
 import { review } from "./review/review.ts";
 import { loadTask, workDir } from "./task.ts";
@@ -15,6 +17,8 @@ const USAGE = `usage:
   fwb back --to design|build --reason <text> [id]
   fwb cancel --reason <text> [id]
   fwb confirm design [id]    fwb confirm merge [id]  fwb confirm merge --finalize <id>
+  fwb retro <id>             (after merge, on a later task's branch; then fwb advance <id>)
+  fwb feedback               fwb feedback set <FB-n> --status open|working|checking|closed|dropped [--signal <text>] [--check-date YYYY-MM-DD] [--outcome <text>]
   fwb status [id]            fwb log <id>            fwb doctor <id>`;
 
 async function main(argv: string[]): Promise<number> {
@@ -22,13 +26,14 @@ async function main(argv: string[]): Promise<number> {
     risk: { type: "string" }, title: { type: "string" }, supersedes: { type: "string" },
     "depends-on": { type: "string", multiple: true }, to: { type: "string" }, reason: { type: "string" },
     finalize: { type: "boolean" }, context: { type: "string", multiple: true }, note: { type: "string" },
-    "codex-over-limit": { type: "boolean" }, experiment: { type: "boolean" }, help: { type: "boolean", short: "h" } } });
+    "codex-over-limit": { type: "boolean" }, status: { type: "string" }, signal: { type: "string" },
+    "check-date": { type: "string" }, outcome: { type: "string" }, experiment: { type: "boolean" }, help: { type: "boolean", short: "h" } } });
   const repo = new RepoView(process.cwd());
   const [cmd, sub] = pos;
   const idAt = (i: number) => pos[i];
   switch (cmd) {
     case "new": {
-      if (o.experiment) throw new FwbError("FWB-UNSUPPORTED", "experiment mode comes with W0-8", 2);
+      if (o.experiment) throw new FwbError("FWB-UNSUPPORTED", "experiment mode is not built yet; it comes with the first experiment task (DS-02 OQ-06)", 2);
       console.log(newTask(repo, { risk: o.risk ?? "", title: o.title ?? "", supersedes: o.supersedes, dependsOn: o["depends-on"] }));
       return 0;
     }
@@ -61,6 +66,24 @@ async function main(argv: string[]): Promise<number> {
         const last = readChain(workDir(repo.root, id)).at(-1);
         console.log(`${id}  ${last?.stage.padEnd(9)}  ${loadTask(workDir(repo.root, id)).task.title}`);
       }
+      return 0;
+    }
+    case "retro": {
+      if (!idAt(1)) throw new FwbError("FWB-ID", "fwb retro needs the merged task's ID", 2);
+      const c = open(repo, idAt(1));
+      startRetro(c, record);
+      console.log(`work/${c.id}/retro.md written. Fill it in, then fwb advance ${c.id}`);
+      return 0;
+    }
+    case "feedback": {
+      if (sub === "set") {
+        const e = setStatus(repo, idAt(2) ?? "", { status: o.status, signal: o.signal, checkDate: o["check-date"], outcome: o.outcome });
+        console.log(`${e.id}: ${e.status}`);
+        return 0;
+      }
+      if (sub) break;
+      for (const e of listOpen(readLedger(repo)))
+        console.log(`${e.id}  ${String(e.impact * e.repeat).padStart(2)} (${e.impact}x${e.repeat})  ${e.status.padEnd(8)}  ${e.category.padEnd(9)}  ${e.summary}`);
       return 0;
     }
     case "log": for (const e of readChain(open(repo, idAt(1)).dir)) console.log(JSON.stringify(e)); return 0;

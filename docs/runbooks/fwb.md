@@ -20,6 +20,7 @@ alias fwb="node $PWD/src/cli.ts"                  # Node 24 이상. 빌드 없�
 | 리뷰 | AI | `fwb review`(R2는 Claude와 Codex) → `work/` 커밋 → 모두 pass면 `fwb advance`, 아니면 `fwb back --to build` |
 | 병합 확인 | 리더 | `fwb confirm merge` → 내용 해시 앞 12자 입력 → PR 생성 |
 | 병합 | 리더 | CI 통과 뒤 `fwb confirm merge --finalize <ID>` |
+| 회고 | AI | 다음 작업 브랜치에서 `fwb retro <병합된 ID>` → `retro.md` 작성 → `fwb advance <병합된 ID>`(개선 후보가 대장으로). 다음 작업의 PR에 함께 들어간다 |
 
 - 되돌리기: `fwb back --to build|design --reason "..."`. 구현 단계에서는 `--to design`만 된다(범위·기준을 고칠 때). R2는 설계 확인을 다시 받는다. 리뷰 라운드와 그 밖의 되돌리기는 각각 3회까지다.
 - 상태: `fwb status`, `fwb log <ID>`, `fwb doctor <ID>`.
@@ -35,6 +36,13 @@ alias fwb="node $PWD/src/cli.ts"                  # Node 24 이상. 빌드 없�
    ```
 3. `confirm merge`는 검증을 다시 실행한다. `verify.json`은 믿지 않는다. `task.yaml`의 검증 명령이 충분한지는 리더가 직접 본다(약한 명령은 약한 증거다).
 4. `FWB-TREE`가 나오면 다음 작업을 멈추고 원인을 찾는다.
+
+## 회고와 피드백 대장 (W0-8)
+
+- `retro.md`의 `## 개선 후보`에 한 줄씩: 새 항목 `- [하네스] 2 설명`(분류 제품·플랫폼·하네스·지식·운영, 영향 1~3), 같은 원인 `- FB-0003 설명`. 쓰기 전에 `fwb feedback`으로 기존 번호를 확인한다. 없으면 `없음`.
+- `fwb feedback`: 열린 항목을 영향×반복 순으로 본다(9 이상이면 다음 주 계획 후보, 계획서 §9.7.3 규칙 2).
+- `fwb feedback set FB-0003 --status working --signal "<성공 신호>" --check-date 2026-12-27`. 닫거나 버릴 때는 `--outcome "<결과나 이유>"`.
+- 회고와 대장에 인증 값, 고객 정보, 리더 평가를 쓰지 않는다.
 
 ## 리뷰 (`fwb review`, W0-7)
 
