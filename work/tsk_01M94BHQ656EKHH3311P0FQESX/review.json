@@ -2,67 +2,10 @@
   {
     "schema": 1,
     "task_id": "tsk_01M94BHQ656EKHH3311P0FQESX",
-    "head_sha": "cbc6b43cfc8e7b2dd383339786b75997ba016903",
+    "head_sha": "f6f50a82456edb1b5003eb3e42dc5414038afb29",
     "reviewer": {
       "vendor": "anthropic",
       "model": "claude-sonnet-5-5",
-      "session_id": "unknown"
-    },
-    "verdict": "fail",
-    "checked": [
-      {
-        "criterion": "AC-1",
-        "result": "pass",
-        "evidence": "translate.ts의 rootsFor/below/pathProblem이 쓰기=tmpdir+work, 읽기=+mirror·lib 허용 목록을 쓰고 루트 자체는 거부한다(startsWith(r+\"/\")). existsSync 후 realpath를 roots.map(real)로 재판정한다. contract.test.ts C-00이 /opt, /srv, /var/x, etc-link 상징 링크 거부를 확인한다."
-      },
-      {
-        "criterion": "AC-2",
-        "result": "fail",
-        "evidence": "seatbelt.ts:93,98은 원본 경로에만 따옴표·역슬래시·제어문자 검사를 하고, 프로파일에는 q()(seatbelt.ts:95)가 realpath한 경로를 넣는다. 검사를 통과한 상징 링크가 따옴표 든 실제 경로를 가리키면 규칙을 끼워 넣을 수 있다. 나머지(deny default, 네트워크 규칙 없음, 규칙 형태, 미등록)는 맞다."
-      },
-      {
-        "criterion": "AC-3",
-        "result": "pass",
-        "evidence": "contract.test.ts SB-07: fork 시험은 tail -1 없이 f.out+f.err 전체에서 실패 문구를 찾고, dd는 전체 출력에서 No space left를 찾으며 stat 크기가 0 초과 8MiB 이하인지 확인한다."
-      },
-      {
-        "criterion": "AC-4",
-        "result": "pass",
-        "evidence": "SB-10이 /^tty=ENXIO$/m과 /^fdtty=$/m을 요구해 python이 없거나 실패하면 통과하지 않는다. script로 pty 대조군(tty=open, fdtty=0,1,2)도 둔다."
-      },
-      {
-        "criterion": "AC-5",
-        "result": "pass",
-        "evidence": "C-05b가 started 출력, took>=1500 && <10000, exitCode!=0을 확인한다. 기존 C-05에도 exitCode!=0 단언을 추가했다."
-      },
-      {
-        "criterion": "AC-6",
-        "result": "pass",
-        "evidence": "checks.yml의 node --test 목록 끝에 packages/sandbox/test/가 추가되었다. DS-06 한·영 문서도 갱신되었다. CI 통과 여부는 PR 실행에서만 볼 수 있다."
-      },
-      {
-        "criterion": "AC-7",
-        "result": "pass",
-        "evidence": "results/2.1.332.md에 C-00s, C-05b 행이 통과로 추가되었고 DS-01 W0-9 절과 OQ-04 미확인 표기가 한·영 모두 있다. 호스트 실행은 직접 확인하지 못했고 변경 내용만 판정했다."
-      }
-    ],
-    "findings": [
-      {
-        "severity": "medium",
-        "file": "packages/sandbox/src/policy/seatbelt.ts",
-        "line": 95,
-        "claim": "따옴표·역슬래시 검사(BAD)는 원본 경로에만 걸리고, 프로파일에는 realpath 결과가 들어간다. 허용 루트 아래의 상징 링크가 따옴표 등이 든 이름의 디렉터리를 가리키면 검사를 통과해 realpath가 프로파일에 그대로 들어간다. 그러면 (allow file-write* (subpath \"/\")) 같은 규칙을 끼워 넣을 수 있다. AC-2의 규칙 주입 방지가 깨진다. 백엔드는 미등록이고 fwb는 보안 경계가 아니므로 심각도는 중간이다.",
-        "reproduction": "mkdir -p '/tmp/x/evil\"))(allow file-write* (subpath \"/'; ln -s '/tmp/x/evil\"))(allow file-write* (subpath \"/' /tmp/x/ln; translatePolicy({...spec, readOnly:['/tmp/x/ln']}, 'seatbelt')를 호출한다. '/tmp/x/ln'은 BAD에 걸리지 않고 허용 루트 아래라서 통과한다. 프로파일의 value[1]에 따옴표가 닫힌 뒤 새 allow 규칙이 나타난다. 해결책은 q() 결과(realpath)에도 BAD를 적용하는 것이다."
-      }
-    ]
-  },
-  {
-    "schema": 1,
-    "task_id": "tsk_01M94BHQ656EKHH3311P0FQESX",
-    "head_sha": "cbc6b43cfc8e7b2dd383339786b75997ba016903",
-    "reviewer": {
-      "vendor": "openai",
-      "model": "GPT-6",
       "session_id": "unknown"
     },
     "verdict": "pass",
@@ -70,39 +13,118 @@
       {
         "criterion": "AC-1",
         "result": "pass",
-        "evidence": "[translate.ts](/in/files/packages/sandbox/src/policy/translate.ts:19)의 허용 루트와 28–37행의 하위 경로·실경로 검사가 루트 자체와 목록 밖 경로를 거부한다. 계약 테스트 41–53행에서 목록 밖 경로와 /etc를 가리키는 심볼릭 링크를 검사한다."
+        "evidence": "translate.ts:19-26의 허용 루트는 쓰기가 tmpdir와 agent work, 읽기가 여기에 mirrors와 FW_LIB를 더한 것이고, DS-01 6.1의 Linux·macOS 값(290-296행)과 일치한다. translate.ts:28은 루트 자체를 거부하고, 37행은 있는 경로를 realpath로 다시 판정한다. contract.test.ts:41-53이 /opt, /srv, /var/x, tmpdir 자체, /etc를 가리키는 링크의 거부를 확인한다. os.tmpdir()가 환경 변수에 따라 넓어지는 점은 findings에 낮음으로 적었다. 시험은 직접 실행하지 않았고 코드를 읽어 판정했다."
       },
       {
         "criterion": "AC-2",
         "result": "pass",
-        "evidence": "[seatbelt.ts](/in/files/packages/sandbox/src/policy/seatbelt.ts:14)의 변환은 `-p`와 프로파일을 반환하고, 18–25행에서 기본 거부 및 읽기·쓰기 하위 경로 규칙을 구성한다. 10행은 따옴표·역슬래시·제어 문자를 거부하며, [probe.ts](/in/files/packages/sandbox/src/probe.ts:16)는 macOS 백엔드를 등록하지 않는다. 해당 변환 검사는 [contract.test.ts](/in/files/packages/sandbox/test/contract.test.ts:62)에 있다."
+        "evidence": "1차 지적(realpath 경유 주입)은 고쳐졌다. seatbelt.ts:17-18은 원본 경로와 해석한 ro·rw를 모두 BAD로 검사하고, 27-28행은 검사한 그 값만 프로파일에 넣는다. contract.test.ts:80-84는 평범한 이름의 링크가 따옴표 든 폴더를 가리키는 경우의 거부를 확인한다. (version 1)(deny default)로 시작하고 네트워크 규칙이 없으며, probe.ts:17의 backendsFor(\"macos\")는 []라서 등록되지 않았다."
       },
       {
         "criterion": "AC-3",
         "result": "pass",
-        "evidence": "[contract.test.ts](/in/files/packages/sandbox/test/contract.test.ts:160)의 SB-07은 fork 출력 전체를 검사하고, dd 출력의 `No space left` 및 파일 크기가 8 MiB 이하인지 확인한다(162–169행)."
+        "evidence": "contract.test.ts:167-168은 fork 시험을 tail 없이 out+err 전체에서 판정한다. 171-174행은 dd 출력 전체에서 No space left를 찾고, 파일 크기가 0보다 크고 8MiB 이하인지 확인한다."
       },
       {
         "criterion": "AC-4",
         "result": "pass",
-        "evidence": "[contract.test.ts](/in/files/packages/sandbox/test/contract.test.ts:183)의 SB-10은 Python으로 `/dev/tty`의 ENXIO와 fd 0–2의 비터미널 상태를 확인하고, pty 대조군에서 터미널이 잡히는지 검사한다(187–202행)."
+        "evidence": "contract.test.ts:203은 ^tty=ENXIO$와 ^fdtty=$를 요구하므로 python이 없거나 실패하면 통과하지 않는다. 205-207행의 script pty 대조군은 tty=open과 fdtty=0,1,2를 요구한다."
       },
       {
         "criterion": "AC-5",
         "result": "pass",
-        "evidence": "[contract.test.ts](/in/files/packages/sandbox/test/contract.test.ts:108)의 기존 이미 중단된 신호 시험이 남아 있다. 실행 중 중단 시험은 118–129행에서 `started`, 1.5초 이상 10초 미만의 시간, 비정상 종료 코드를 검사한다."
+        "evidence": "contract.test.ts:123-135의 C-05b는 started 출력, 1500ms 이상 10000ms 미만, 종료 코드 0 아님을 확인한다. 이미 중단된 신호의 C-05(113-122행)는 남아 있고 종료 코드 단언이 추가되었다."
       },
       {
         "criterion": "AC-6",
         "result": "pass",
-        "evidence": "[checks.yml](/in/files/.github/workflows/checks.yml:31)의 checks 작업 테스트 명령에 `packages/sandbox/test/`가 포함되어 있다. `verify.json`도 해당 명령이 종료 코드 0으로 완료됐음을 기록한다."
+        "evidence": "checks.yml:33의 node --test 목록에 packages/sandbox/test/가 들어갔고 DS-06 한·영 문서도 갱신되었다. 실제 CI 통과는 PR의 checks 실행에서만 볼 수 있어 확인하지 못했고, 변경 내용만 판정했다."
       },
       {
         "criterion": "AC-7",
         "result": "pass",
-        "evidence": "[2.1.332.md](/in/files/tools/verify/isolation/results/2.1.332.md:1)는 WSL2 결과와 갱신된 C·SB 시험을 기록하며, C-00, C-00s, C-05b, SB-01~10을 통과로 표기한다. 확인된 W0-9 구현 및 macOS 미실측 항목은 [DS-01](/in/files/docs/design/DS-01-execution-isolation.md)에도 기록되어 있다."
+        "evidence": "results/2.1.332.md:54-69에 C-00~C-05b와 SB-01~10이 모두 통과로 적혀 있다. DS-01 7.1(385행)의 W0-9 결과와 552행의 OQ-04 미확인 표기가 있고 영문판도 같다. 호스트 실행 자체는 재현하지 않았다."
       }
     ],
-    "findings": []
+    "findings": [
+      {
+        "severity": "low",
+        "file": "packages/sandbox/src/policy/translate.ts",
+        "line": 24,
+        "claim": "허용 루트의 임시 폴더를 os.tmpdir() 그대로 쓰고 그 값을 검증하지 않는다. os.tmpdir()는 TMPDIR 같은 환경 변수를 따른다. TMPDIR=/ 이면 모든 절대 경로가 읽기·쓰기에 허용되고(28행의 r.endsWith(\"/\") 분기), TMPDIR=$HOME 이면 리더 홈 아래가 허용된다. 실제 경로 재판정도 같은 루트를 써서 걸러내지 못한다. design.md의 '허용 루트에 /home, /, 리더 홈을 넣지 않는다'와 어긋난다. 환경은 호출자(신뢰 쪽)가 정하고 AC-1이 os.tmpdir()를 명시하므로 낮음이다. tmpdir가 /, 홈, 홈의 상위이면 거부하면 된다.",
+        "reproduction": "코드를 읽어 도출했고 실행하지는 않았다. TMPDIR=/ 로 node를 띄워 specProblems({...base, readOnly:['/etc/shadow'], writable:['/root'], cwd:'/root'})를 호출하면 경로 문제가 나오지 않는다. TMPDIR=/home/u 로 띄우면 readOnly:['/home/u/.ssh']가 통과한다."
+      },
+      {
+        "severity": "low",
+        "file": "packages/sandbox/src/policy/seatbelt.ts",
+        "line": 28,
+        "claim": "design.md의 구조 절은 'writable과 임시 폴더 → file-read* file-write*'라고 하지만 프로파일에는 임시 폴더 규칙이 없고, '구현 중 바뀐 점'에도 기록이 없다. /dev는 읽기만 허용되어(7·26행) /dev/null 쓰기도 거부된다. 백엔드는 미등록이라 지금 영향은 없고, Mac에서 실측할 때 명령이 실패할 수 있다. AC-2의 'writable만 쓰기'에는 맞으므로 설계 문서를 고치거나 백엔드 작업의 확인 항목으로 남기면 된다.",
+        "reproduction": "writable:[work]인 spec으로 translatePolicy(spec,'seatbelt')를 호출하면 value[1]의 file-write* 규칙은 work 하나뿐이다. os.tmpdir()와 /dev/null에 대한 쓰기 규칙은 없다. macOS에서 이 프로파일로 'sh -c \"echo x >/dev/null\"'을 돌리면 거부될 것으로 예상하지만, macOS가 없어 실행 확인은 하지 않았다."
+      }
+    ]
+  },
+  {
+    "schema": 1,
+    "task_id": "tsk_01M94BHQ656EKHH3311P0FQESX",
+    "head_sha": "f6f50a82456edb1b5003eb3e42dc5414038afb29",
+    "reviewer": {
+      "vendor": "openai",
+      "model": "GPT-6",
+      "session_id": "unknown"
+    },
+    "verdict": "fail",
+    "checked": [
+      {
+        "criterion": "AC-1",
+        "result": "fail",
+        "evidence": "[translate.ts](/in/files/packages/sandbox/src/policy/translate.ts:28)의 `existsSync(p)`는 입력 경로 자체가 없으면 실제 경로 검사를 생략한다. 허용 루트 아래의 기존 심볼릭 링크 디렉터리와 존재하지 않는 하위 경로를 조합하면 실제 대상이 허용 루트 밖이어도 검사를 통과한다."
+      },
+      {
+        "criterion": "AC-2",
+        "result": "pass",
+        "evidence": "[seatbelt.ts](/in/files/packages/sandbox/src/policy/seatbelt.ts:12)의 수정은 입력 경로와 realpath 결과 모두에서 프로파일 삽입 문자를 검사한다. [contract.test.ts](/in/files/packages/sandbox/test/contract.test.ts:80)는 따옴표가 든 디렉터리로 향하는 링크를 통해 이를 확인한다. 기본 거부, 네트워크 규칙 부재, 읽기·쓰기 경로별 규칙도 21–31행에 구현되어 있다."
+      },
+      {
+        "criterion": "AC-3",
+        "result": "fail",
+        "evidence": "[contract.test.ts](/in/files/packages/sandbox/test/contract.test.ts:166)는 `dd`의 `No space left` 문구를 `d.out`에서만 찾는다. `dd`는 이 진단을 표준 오류에 출력하며 `run()`은 stdout과 stderr를 분리하므로, 정상적인 용량 제한 동작에서 해당 검사가 실패한다. 파일 크기 검사는 167–169행에 있다."
+      },
+      {
+        "criterion": "AC-4",
+        "result": "pass",
+        "evidence": "[contract.test.ts](/in/files/packages/sandbox/test/contract.test.ts:200)는 `/dev/tty`가 ENXIO인지와 fd 0–2 중 터미널이 있는지 확인하며, 204–207행의 pty 대조군으로 Python 검사가 실제 실행됐는지도 검증한다. Python 부재나 명령 실패는 이 assertion들을 통과시키지 않는다."
+      },
+      {
+        "criterion": "AC-5",
+        "result": "pass",
+        "evidence": "[contract.test.ts](/in/files/packages/sandbox/test/contract.test.ts:108)는 이미 중단된 신호 시험을 유지한다. 118–129행의 실행 중 중단 시험은 `started` 출력, 1.5초 이상 10초 미만의 시간, 비정상 종료 코드를 검사한다."
+      },
+      {
+        "criterion": "AC-6",
+        "result": "pass",
+        "evidence": "[checks.yml](/in/files/.github/workflows/checks.yml:31)의 checks 작업 테스트 명령에 `packages/sandbox/test/`가 포함되어 있다."
+      },
+      {
+        "criterion": "AC-7",
+        "result": "pass",
+        "evidence": "[2.1.332.md](/in/files/tools/verify/isolation/results/2.1.332.md:1)는 WSL2에서 SB-01~10과 C-00, C-00s, C-05b 결과를 표기하고, DS-01에는 W0-9 구현 결과와 macOS 미실측 항목이 기록되어 있다."
+      }
+    ],
+    "findings": [
+      {
+        "severity": "high",
+        "file": "packages/sandbox/src/policy/translate.ts",
+        "line": 28,
+        "claim": "허용 루트 안의 심볼릭 링크 디렉터리 아래에 아직 존재하지 않는 경로를 지정하면 realpath 검사 없이 허용되어, 허용 루트 밖 경로를 바인드할 수 있다.",
+        "reproduction": "임시 디렉터리 안에 `escape -> /etc` 심볼릭 링크를 만들고 `p = path.join(os.tmpdir(), '.../escape/newdir')`처럼 대상은 아직 없는 경로를 지정한다. `existsSync(p)`는 false라 `pathProblem(p, 'write')`가 통과한다. 이 경로를 writable/cwd로 넣어 `specProblems` 또는 `translatePolicy(..., 'bwrap')`를 호출해 재현할 수 있다."
+      },
+      {
+        "severity": "medium",
+        "file": "packages/sandbox/test/contract.test.ts",
+        "line": 166,
+        "claim": "SB-07은 디스크 제한의 `No space left` 진단을 stdout에서만 찾으므로 정상적인 `dd`의 stderr 진단을 놓쳐 테스트가 실패한다.",
+        "reproduction": "SB-07의 `dd if=/dev/zero ... 2>&1` 명령에서 `2>&1`은 샌드박스 셸의 stderr로 출력하고, `run()`은 stderr를 `d.err`에 별도 저장한다. 파일 시스템의 8 MiB 제한이 정상 작동해도 `assert.match(d.out, /No space left/)`는 불일치한다. `d.out + d.err`에서 찾아야 한다."
+      }
+    ]
   }
 ]
