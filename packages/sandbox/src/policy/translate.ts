@@ -20,21 +20,34 @@ const AGENT_WORK = ["/var/lib/fw-agent/work", "/var/fw-agent/work"];
 const MIRRORS = ["/var/lib/fw/mirrors", "/usr/local/var/fw/mirrors"];
 const FW_LIB = ["/usr/local/lib/fw"];
 export type Access = "read" | "write";
+/** os.tmpdir() follows TMPDIR; a temp root of "/", the home folder or anything above it would open everything. */
+function tmpRoot(): string[] {
+  const t = os.tmpdir(), home = os.homedir();
+  return t === "/" || !path.isAbsolute(t) || inside(home, t) || inside(t, home) ? [] : [t];
+}
 export function rootsFor(access: Access): string[] {
-  const write = [os.tmpdir(), ...AGENT_WORK];
+  const write = [...tmpRoot(), ...AGENT_WORK];
   return access === "write" ? write : [...write, ...MIRRORS, ...FW_LIB];
 }
 
 const below = (p: string, roots: string[]) => roots.some((r) => p.startsWith(r.endsWith("/") ? r : r + "/"));
 const real = (p: string) => { try { return realpathSync(p); } catch { return p; } };
+/** Where a path really points, even when it does not exist yet: resolve the deepest existing ancestor. */
+function resolved(p: string): string {
+  let head = p;
+  const rest: string[] = [];
+  while (!existsSync(head) && head !== "/") { rest.unshift(path.basename(head)); head = path.dirname(head); }
+  return path.join(realpathSync(head), ...rest);
+}
 
-/** Absolute, normalized, below an allowed root; an existing path is judged again by where it really points. */
+/** Absolute, normalized, below an allowed root, and judged again by where it really points (existing or not). */
 export function pathProblem(p: string, access: Access = "read"): string | undefined {
   if (!path.isAbsolute(p) || p.includes("\0")) return `not an absolute path: ${p}`;
   if (path.normalize(p) !== p || (p.length > 1 && p.endsWith("/"))) return `not normalized: ${p}`;
   const roots = rootsFor(access);
   if (!below(p, roots)) return `not below an allowed ${access} root (${roots.join(", ")}): ${p}`;
-  if (existsSync(p) && !below(realpathSync(p), roots.map(real))) return `${p} resolves outside the allowed ${access} roots: ${realpathSync(p)}`;
+  const r = resolved(p);
+  if (!below(r, roots.map(real))) return `${p} resolves outside the allowed ${access} roots: ${r}`;
 }
 
 const inside = (p: string, dir: string) => p === dir || p.startsWith(dir.endsWith("/") ? dir : dir + "/");

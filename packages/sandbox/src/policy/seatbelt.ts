@@ -23,6 +23,8 @@ export function seatbeltProfile(s: RunSpec): Result<string[]> {
     "(allow process-exec process-fork)",
     "(allow signal (target self))",
     "(allow sysctl-read)",
+    // many programs write to /dev/null; nothing else under /dev is writable
+    '(allow file-write* (literal "/dev/null"))',
     `(allow file-read* ${SYSTEM_READ.map((p) => `(subpath ${q(p)})`).join(" ")})`,
     ...ro.map((p) => `(allow file-read* (subpath ${q(p)}))`),
     ...rw.map((p) => `(allow file-read* file-write* (subpath ${q(p)}))`),

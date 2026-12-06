@@ -51,6 +51,14 @@ test("C-00: spec: paths must sit below an allowed root, really; cwd inside writa
   symlinkSync("/etc", path.join(base.work, "etc-link"));
   assert.match(specProblems({ ...base, readOnly: [path.join(base.work, "etc-link")] }).join(";"), /resolves outside/);
   assert.match(specProblems({ ...base, writable: [path.join(base.work, "etc-link")], cwd: path.join(base.work, "etc-link") }).join(";"), /resolves outside/);
+  // a path that does not exist yet below such a link is judged by its existing ancestor
+  assert.match(specProblems({ ...base, writable: [base.work, path.join(base.work, "etc-link", "new", "deeper")] }).join(";"), /resolves outside/);
+  // TMPDIR decides os.tmpdir(): "/" or the home folder must not become a root
+  for (const t of ["/", os.homedir()]) {
+    const saved = process.env.TMPDIR; process.env.TMPDIR = t;
+    try { assert.match(specProblems({ ...base, readOnly: [path.join(t, "fw-x")] }).join(";"), /allowed read root/, t); }
+    finally { if (saved === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = saved; }
+  }
   const t = translatePolicy(base, "bwrap");
   assert.ok(t.ok && t.value.includes("--unshare-all") && t.value.includes("--clearenv") && t.value.includes("--new-session"));
   assert.equal(translatePolicy(base, "docker").ok, false);
@@ -70,7 +78,8 @@ test("C-00s: Seatbelt profile: deny by default, no network, each path in its own
   assert.doesNotMatch(prof, /network/);
   assert.ok(prof.includes(`(allow file-read* (subpath "${realpathSync(ro)}"))`), prof);
   assert.ok(prof.includes(`(allow file-read* file-write* (subpath "${realpathSync(base.work)}"))`), prof);
-  assert.doesNotMatch(prof, /\(allow default\)|file-write\*[^\n]*"\/(usr|System|Library|private\/etc)"/);
+  assert.doesNotMatch(prof, /\(allow default\)|file-write\*[^\n]*"\/(usr|System|Library|private\/etc|dev)"/);
+  assert.ok(prof.includes('(allow file-write* (literal "/dev/null"))'));
   for (const name of ['a"b', "a\\b", "a\nb"]) {
     const bad = path.join(base.work, name);
     const r = translatePolicy({ ...base, readOnly: [bad] }, "seatbelt");
@@ -169,7 +178,7 @@ test("SB-07: fork flood, memory and disk are limited", { skip }, async () => {
   const m = await run(["python3", "-c", "a = bytearray(512 * 1024 * 1024); print('allocated')"], { limits: { memoryMiB: 128 } });
   assert.equal(m.limitHit, "memory"); assert.doesNotMatch(m.out, /allocated/);
   const d = await run(sh("dd if=/dev/zero of=/tmp/big bs=1M count=64 2>&1; echo size=$(stat -c %s /tmp/big); echo end"), { limits: { tmpMiB: 8 } });
-  assert.match(d.out, /No space left/);
+  assert.match(d.out + d.err, /No space left/);
   const size = Number(/size=(\d+)/.exec(d.out)?.[1]);
   assert.ok(size > 0 && size <= 8 * 1048576, `wrote ${size} bytes`);
 });
