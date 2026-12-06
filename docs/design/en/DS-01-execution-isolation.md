@@ -382,6 +382,7 @@ export function translatePolicy(policy: BasePolicy, backend: BackendId): Backend
 
 - `translatePolicy` turns one policy file (§5.4.5) into each backend's format: a bwrap argument list, a Seatbelt profile string, or Docker run options.
 - **W0-2 implementation:** The signature is `translatePolicy(spec: RunSpec, backend): Result<string[]>`. DS-05 defines `BasePolicy`, so until then `RunSpec` carries the policy. Only the bwrap backend exists (Seatbelt and Docker come with W0-9). Commands run in bwrap inside a `systemd-run --user` service. `network` supports only `"none"`; `proxySock` opens when the DS-12 relay exists. `autoMergeAllowed` stays false until it reads the SB results.
+- **W0-9 implementation:** the bind path check moved from a deny list to an allow list. Writable paths must sit below the temp folder (`os.tmpdir()`) or `$FW_AGENT_HOME/work/`; read-only paths may also sit below `$FW_MIRROR/` or `$FW_LIB/` (the Linux and macOS values of section 6.1; a root itself is not allowed). An existing path is judged again by its real path. `translatePolicy(spec, "seatbelt")` builds a `sandbox-exec -p` profile (`(deny default)`, no network rule, `subpath` rules: `file-read*` for readOnly, `file-read* file-write*` for writable). Paths with a quote, backslash or control character are refused. There is no macOS machine, so the profile has not run; Seatbelt is not added to `backendsFor("macos")`, and a macOS host still has no backend and runs nothing. Still to check: V-01–05, SB-13 and 14, OQ-04 and the system read path list on macOS. There is no Docker backend yet.
 - Every function follows the 25 LOC rule (§13.3).
 
 ### 7.2 `fw-agent-launch`
@@ -548,5 +549,5 @@ V-05 is a review wrapper test and is detailed in DS-13. Reproduction with Gemini
 | OQ-01 | Do the inline `sandbox.filesystem` and `sandbox.credentials` key names and `~` expansion work in the pinned version? | Resolved (W0-2): `credentials` is an array of objects, absolute paths in permission rules use `//`, and `~/` works. Section 5.3 | W0-2 |
 | OQ-02 | With a fresh `CLAUDE_CONFIG_DIR` per task, does a `-p` run proceed without a first-run prompt? | Resolved (W0-2): it does (L-01) | W0-2 |
 | OQ-03 | Does the WSL2 `umask=077` automount affect the Leader's Windows integration (VS Code, Git for Windows)? | On hold (W0-2 Leader decision). Not applied; kept as R-27 | Undecided |
-| OQ-04 | Does a hidden macOS user authenticate with `CLAUDE_CODE_OAUTH_TOKEN` alone (no Keychain)? | Measure | W0-9 |
+| OQ-04 | Does a hidden macOS user authenticate with `CLAUDE_CODE_OAUTH_TOKEN` alone (no Keychain)? | Measure. **W0-9:** not checked, no macOS machine. When one is available | W0-9 |
 | OQ-05 | Does root deployment become a burden when policy deployments are frequent? | Records over 4 weeks of Phase 1 | W1-4 |

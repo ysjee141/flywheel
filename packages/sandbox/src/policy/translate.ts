@@ -1,5 +1,8 @@
 // RunSpec -> backend arguments (DS-01 7.1). Signature differs from DS-01: the policy is in RunSpec until DS-05.
+import { existsSync, realpathSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
+import { seatbeltProfile } from "./seatbelt.ts";
 import { err, type BackendId, type Result, type RunSpec } from "../types.ts";
 
 const SYSTEM = ["--ro-bind", "/usr", "/usr", "--symlink", "usr/bin", "/bin", "--symlink", "usr/sbin", "/sbin",
@@ -10,20 +13,35 @@ const SYSTEM = ["--ro-bind", "/usr", "/usr", "--symlink", "usr/bin", "/bin", "--
   "--proc", "/proc", "--dev", "/dev"];
 // new namespaces for everything (net, pid, ipc, uts, user, cgroup); new session blocks TIOCSTI
 const ISOLATE = ["--unshare-all", "--new-session", "--die-with-parent", "--clearenv", "--cap-drop", "ALL"];
-// a bind may not be one of these, inside one, or above one (binding "/var" would bring "/var/run")
-const FORBIDDEN = ["/proc", "/dev", "/sys", "/run", "/var/run", "/etc", "/usr", "/home", "/mnt", "/root", "/boot"];
+// Allow list (DS-01 6.1): a bind must sit below one of these roots, never be a root itself. Linux and macOS values
+// are both listed; a root that does not exist on this host matches nothing. W0-2 used a deny list, which let
+// /opt, /srv or /var/x through.
+const AGENT_WORK = ["/var/lib/fw-agent/work", "/var/fw-agent/work"];
+const MIRRORS = ["/var/lib/fw/mirrors", "/usr/local/var/fw/mirrors"];
+const FW_LIB = ["/usr/local/lib/fw"];
+export type Access = "read" | "write";
+export function rootsFor(access: Access): string[] {
+  const write = [os.tmpdir(), ...AGENT_WORK];
+  return access === "write" ? write : [...write, ...MIRRORS, ...FW_LIB];
+}
 
-/** Absolute, normalized, not a system root, no "..". */
-export function pathProblem(p: string): string | undefined {
+const below = (p: string, roots: string[]) => roots.some((r) => p.startsWith(r.endsWith("/") ? r : r + "/"));
+const real = (p: string) => { try { return realpathSync(p); } catch { return p; } };
+
+/** Absolute, normalized, below an allowed root; an existing path is judged again by where it really points. */
+export function pathProblem(p: string, access: Access = "read"): string | undefined {
   if (!path.isAbsolute(p) || p.includes("\0")) return `not an absolute path: ${p}`;
-  if (path.normalize(p) !== p) return `not normalized: ${p}`;
-  if (p === "/" || FORBIDDEN.some((f) => inside(p, f) || inside(f, p))) return `system path cannot be bound: ${p}`;
+  if (path.normalize(p) !== p || (p.length > 1 && p.endsWith("/"))) return `not normalized: ${p}`;
+  const roots = rootsFor(access);
+  if (!below(p, roots)) return `not below an allowed ${access} root (${roots.join(", ")}): ${p}`;
+  if (existsSync(p) && !below(realpathSync(p), roots.map(real))) return `${p} resolves outside the allowed ${access} roots: ${realpathSync(p)}`;
 }
 
 const inside = (p: string, dir: string) => p === dir || p.startsWith(dir.endsWith("/") ? dir : dir + "/");
 
 export function specProblems(s: RunSpec): string[] {
-  const p = [...s.readOnly, ...s.writable, s.cwd].map(pathProblem).filter((x): x is string => !!x);
+  const p = [...s.readOnly.map((d) => pathProblem(d, "read")), ...[...s.writable, s.cwd].map((d) => pathProblem(d, "write"))]
+    .filter((x): x is string => !!x);
   if (!s.argv.length) p.push("argv is empty");
   if (!s.writable.some((w) => inside(s.cwd, w))) p.push(`cwd ${s.cwd} is not inside a writable path`);
   for (const k of Object.keys(s.env)) if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(k)) p.push(`bad env name: ${k}`);
@@ -33,11 +51,12 @@ export function specProblems(s: RunSpec): string[] {
   return p;
 }
 
-/** bwrap arguments up to (not including) "--" and the command. */
+/** Backend arguments up to (not including) the command: bwrap's up to "--", sandbox-exec's "-p <profile>". */
 export function translatePolicy(s: RunSpec, backend: BackendId): Result<string[]> {
-  if (backend !== "bwrap") return err("FW-E-SANDBOX", `${backend} backend comes with W0-9`);
+  if (backend === "docker") return err("FW-E-SANDBOX", "the docker backend is not built yet");
   const p = specProblems(s);
   if (p.length) return err("FW-E-INPUT", p.join("; "));
+  if (backend === "seatbelt") return seatbeltProfile(s);
   return { ok: true, value: [
     ...ISOLATE, ...SYSTEM,
     "--size", String(s.limits.tmpMiB * 1048576), "--tmpfs", "/tmp",

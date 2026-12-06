@@ -113,7 +113,7 @@ jobs:
 **Phase 0 actual file (W0-4):** a Phase 0 version of the form above. The pnpm workspace, `fw lint`, and `fw map` come in W1-1.
 - Only `tools/fwb` is installed with `pnpm install --frozen-lockfile --ignore-scripts` (lockfile `tools/fwb/pnpm-lock.yaml`). Node is 26 from `.nvmrc` (in Node 24, `node --test` does not take a folder argument).
 - The fwb verify tests use bwrap, so the runner installs `bubblewrap` and sets `kernel.apparmor_restrict_unprivileged_userns=0`. The runner is a fresh VM each time.
-- `packages/sandbox/test` stays a host test and does not run in CI. Its SB-07 disk check reads only the last line of dd's output and fails falsely on the runner (the limit holds; W0-9).
+- `packages/sandbox/test` also runs in CI (W0-9). SB-07 read only the last line of dd's output; it now judges the whole output and the size of the written file. The host results table still comes from `tools/verify/isolation/sb.sh`.
 
 - No `pull_request_target`, `workflow_run`, or self-hosted runners (§5.6.2 rule 3).
 - No repository or environment secrets are created. Only the local deploy executor holds deploy secrets (§5.6.1 rule 7). So even if PR code prints secrets, there are no values (GH-05).

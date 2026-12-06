@@ -13,12 +13,12 @@ function readOsRelease(): string {
 }
 
 export function backendsFor(host: HostKind): SandboxBackend[] {
-  // seatbelt (macOS) and docker (all hosts) come with W0-9
+  // seatbelt: only the profile exists (W0-9, not run on a Mac yet), so macOS has no backend; docker is not built
   return host === "macos" ? [] : [new BwrapBackend(host)];
 }
 
 export async function probeAll(host = detectHost()): Promise<Result<ProbeResult>[]> {
   const list = backendsFor(host);
-  if (!list.length) return [err("FW-E-SANDBOX", `no backend for ${host} yet (W0-9)`)];
+  if (!list.length) return [err("FW-E-SANDBOX", `no backend for ${host} yet (Seatbelt is unchecked on a Mac, DS-01 7.1)`)];
   return Promise.all(list.map((b) => b.probe()));
 }

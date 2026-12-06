@@ -113,7 +113,7 @@ jobs:
 **Phase 0 실제 파일(W0-4):** 위 형태의 Phase 0판이다. pnpm 작업 공간, `fw lint`, `fw map`은 W1-1에서 넣는다.
 - `tools/fwb`만 `pnpm install --frozen-lockfile --ignore-scripts`(잠금 파일 `tools/fwb/pnpm-lock.yaml`), Node는 `.nvmrc`의 26(Node 24의 `node --test`는 폴더 인자를 받지 않는다).
 - fwb verify 시험이 bwrap을 쓰므로 러너에 `bubblewrap`을 설치하고 `kernel.apparmor_restrict_unprivileged_userns=0`으로 바꾼다. 러너는 매번 새로 만들어지는 VM이다.
-- `packages/sandbox/test`는 호스트 시험으로 두고 CI에서 돌리지 않는다. SB-07 디스크 검사가 dd 출력의 마지막 줄만 봐서 러너에서 거짓 실패한다(한도는 동작함, W0-9).
+- `packages/sandbox/test`도 CI에서 돈다(W0-9). SB-07이 dd 출력의 마지막 줄만 보던 결함을 고쳐 출력 전체와 쓴 파일 크기로 판정한다. 호스트 결과 표는 계속 `tools/verify/isolation/sb.sh`로 만든다.
 
 - `pull_request_target`, `workflow_run`, 자체 호스팅 러너를 쓰지 않는다(§5.6.2 규칙 3).
 - 저장소 비밀과 환경 비밀을 만들지 않는다. 배포 비밀은 로컬 배포 실행기만 가진다(§5.6.1 규칙 7). 그래서 PR 코드가 비밀을 출력해도 값이 없다(GH-05).
