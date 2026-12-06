@@ -45,6 +45,18 @@ test("each function counts: methods, arrows, nested, and call callbacks by their
   assert.deepEqual(rules(checkFile("a.py", py)), ["LOC-26 A.m 30", "LOC-26 outer 31", "LOC-26 outer.inner 30"]);
 });
 
+test("same-named functions get distinct symbols; TS decorators stay outside the range like Python's; a BOM is not an error", { skip }, () => {
+  const obj = `const a = {\n  run() {\n${body(28)}\n  },\n};\nconst b = {\n  run() {\n${body(28)}\n  },\n};`;
+  assert.deepEqual(rules(checkFile("a.ts", obj)), ["LOC-26 run 30", "LOC-26 run~2 30"]);
+  const acc = `class A {\n  get v() {\n${body(28)}\n  }\n  set v(x) {\n${body(28)}\n  }\n}`;
+  assert.deepEqual(rules(checkFile("a.ts", acc)), ["LOC-26 A.get v 30", "LOC-26 A.set v 30"]);
+  const deco = `class A {\n  @a\n  @b()\n  // LOC-EXCEPTION: 이벤트 처리 순서를 한곳에서 보인다.\n  m() {\n${body(28)}\n  }\n}`;
+  assert.deepEqual(rules(checkFile("a.ts", deco)), []);
+  const py = `class A:\n    @property\n    def v(self):\n${body(29, "        x = 1")}\n    @v.setter\n    def v(self, y):\n${body(29, "        x = 1")}`;
+  assert.deepEqual(rules(checkFile("a.py", py)), ["LOC-26 A.v 30", "LOC-26 A.v~2 30"]);
+  assert.deepEqual(rules(checkFile("a.py", "\uFEFF" + pyFn("ok", 5))), []);
+});
+
 test("a file that does not parse is a PARSE-ERROR finding", { skip }, () => {
   assert.deepEqual(checkFile("a.ts", "function (").map((f) => f.rule), ["PARSE-ERROR"]);
   assert.deepEqual(checkFile("a.py", "def f(:\n").map((f) => f.rule), ["PARSE-ERROR"]);

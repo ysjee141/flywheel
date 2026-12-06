@@ -62,6 +62,27 @@ test("extra-4: unused and expired waivers fail; a used one passes", { skip }, ()
   const unused = r.lint(); assert.equal(unused.code, 1); assert.match(unused.out, /WAIVER-UNUSED/);
   r.write("tools/checks/waivers.yaml", w("2000-01-01")); r.commit();
   const expired = r.lint(); assert.equal(expired.code, 1); assert.match(expired.out, /WAIVER-EXPIRED/); assert.match(expired.out, /LOC-26/);
+  // a waiver for a file the checker never sees is unused, also when only other files changed
+  r.write("tools/checks/waivers.yaml", w("2999-01-01") + w("2999-01-01").replace("src/a.ts", "src/typo.ts")); const base = r.commit();
+  r.write("src/c.ts", fn("ok", 5)); r.commit();
+  const typo = r.lint("--changed-from", base); assert.equal(typo.code, 1); assert.match(typo.out, /WAIVER-UNUSED src\/typo.ts/);
+});
+
+test("CI reads waivers from the base commit: a PR cannot waive its own finding", { skip }, () => {
+  const r = repo();
+  r.write("src/a.ts", fn("ok", 5)); const base = r.commit();
+  r.write("src/a.ts", fn("mid", 30));
+  r.write("tools/checks/waivers.yaml", "- rule: LOC-26\n  path: src/a.ts\n  reason: 이 PR이 스스로 넣은 면제다\n  expires: \"2999-01-01\"\n"); r.commit();
+  assert.equal(r.lint("--changed-from", base).code, 0);
+  const mainWaivers = path.join(r.root, "..", `${path.basename(r.root)}-waivers.yaml`);
+  writeFileSync(mainWaivers, "[]\n");
+  assert.equal(r.lint("--changed-from", base, "--waivers", mainWaivers).code, 1);
+});
+
+test("AC-5: this repository passes against its committed baseline", { skip }, () => {
+  const root = path.resolve(import.meta.dirname, "../../..");
+  const r = spawnSync(process.execPath, [CLI, "loc", "--root", root], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
 });
 
 test("malformed baseline or waivers, YAML anchors and tags, bad arguments: exit 2", { skip }, () => {
@@ -69,7 +90,8 @@ test("malformed baseline or waivers, YAML anchors and tags, bad arguments: exit 
   r.write("src/a.ts", fn("ok", 5)); r.commit();
   for (const [f, t] of [["tools/checks/baseline/loc.json", "{\"schema\":1}"], ["tools/checks/baseline/loc.json", "not json"],
     ["tools/checks/waivers.yaml", "- rule: LOC-26\n  path: x\n"], ["tools/checks/waivers.yaml", "- &a {rule: LOC-26}\n- *a\n"],
-    ["tools/checks/waivers.yaml", "- !!js/function 'x'\n"]] as const) {
+    ["tools/checks/waivers.yaml", "- !!js/function 'x'\n"],
+    ["tools/checks/waivers.yaml", "- rule: LOC-26\n  path: src/a.ts\n  reason: 0123456789ab\n  expires: \"2026-02-30\"\n"]] as const) {
     r.write(f, t);
     assert.equal(r.lint().code, 2, `${f}: ${t}`);
     r.write(f, f.endsWith(".json") ? JSON.stringify({ schema: 1, checker: "loc", fingerprints: [] }) : "[]\n");

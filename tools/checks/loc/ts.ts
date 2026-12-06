@@ -27,9 +27,13 @@ function ranges(sf: ts.SourceFile): FnRange[] {
     let inner = scope, next = counter;
     if (ts.isClassLike(node)) inner = scope ? `${scope}.${node.name?.text ?? "class"}` : node.name?.text ?? "class";
     if (ts.isFunctionLike(node) && (node as { body?: ts.Node }).body) {
-      const name = nameOf(node) ?? `${ts.isArrowFunction(node) ? "arrow" : "function"}#${++counter.n}`;
+      const accessor = ts.isGetAccessor(node) ? "get " : ts.isSetAccessor(node) ? "set " : "";
+      const name = accessor + (nameOf(node) ?? `${ts.isArrowFunction(node) ? "arrow" : "function"}#${++counter.n}`);
       inner = scope ? (nameOf(node) ? `${scope}.${name}` : `${scope}>${name}`) : name;
-      out.push({ symbol: inner, startLine: lineOf(sf, node.getStart(sf)), endLine: lineOf(sf, node.end) });
+      // decorators sit outside the range, as in Python, so LOC-EXCEPTION goes right above the signature
+      const deco = ts.canHaveDecorators(node) ? ts.getDecorators(node)?.at(-1) : undefined;
+      const start = deco ? ts.skipTrivia(sf.text, deco.end) : node.getStart(sf);
+      out.push({ symbol: inner, startLine: lineOf(sf, start), endLine: lineOf(sf, node.end) });
       next = { n: 0 };
     }
     ts.forEachChild(node, (c) => visit(c, inner, next));

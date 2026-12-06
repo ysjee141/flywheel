@@ -1,0 +1,158 @@
+[
+  {
+    "schema": 1,
+    "task_id": "tsk_01M96R9HG7NVN37AYWXYMZ570H",
+    "head_sha": "74f0bc4fca828afce75f82a8e7a2c4b95300e750",
+    "reviewer": {
+      "vendor": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "session_id": "unknown"
+    },
+    "verdict": "fail",
+    "checked": [
+      {
+        "criterion": "AC-1",
+        "result": "pass",
+        "evidence": "코드를 읽어 확인했고 실행하지는 않았다. count.ts:22-31이 LOC-51, LOC-26, LOC-REASON을 file, line, symbol, measured, fingerprint와 함께 만든다. cli.ts:37은 위반이 있으면 1을 반환한다. 시험은 loc.test.ts:17-29, run.test.ts:35-38에 있다."
+      },
+      {
+        "criterion": "AC-2",
+        "result": "fail",
+        "evidence": "빈 줄·주석 제외(count.ts:10-13, ts.ts:42-52, py_ranges.py:26-31)와 중첩·화살표·메서드 처리(loc.test.ts:40-45)는 코드상 맞다. 그러나 ts.ts:32의 node.getStart는 데코레이터 줄을 범위에 넣고, py_ranges.py:19는 데코레이터를 뺀다. 그래서 '시그니처 첫 줄부터'라는 단일 규칙이 깨진다. AC가 말한 Python의 빈 줄 10 + 주석 10 혼합 사례도 시험에 그대로는 없다."
+      },
+      {
+        "criterion": "AC-3",
+        "result": "fail",
+        "evidence": "줄 이동에도 지문이 같은 것은 맞다(count.ts:16-17, run.test.ts:32-33). 그러나 지문이 rule|file|symbol뿐이고 심볼이 한 파일 안에서 겹칠 수 있다. 그래서 기준선에 없는 새 위반이 기존 위반으로 간주되어 통과한다."
+      },
+      {
+        "criterion": "AC-4",
+        "result": "fail",
+        "evidence": "형식 오류는 종료 코드 2(baseline.ts:10-35), 문법 오류는 PARSE-ERROR(check.ts:16-17)로 처리한다. 그러나 run.ts:13은 검사 파일 목록에 없는 path의 면제를 버린다. 전체 검사에서도 쓰이지 않거나 기한이 지난 면제가 통과한다."
+      },
+      {
+        "criterion": "AC-5",
+        "result": "not_checked",
+        "evidence": "baseline/loc.json에 31개 지문이 있고 exclude.txt:2-5가 있다. 그러나 tools/checks/test/에는 이 저장소 전체를 검사하는 시험이 없다(run.test.ts는 임시 저장소만 쓴다). 나는 검사기를 실행할 수 없었다. verify.json의 깨끗한 복제본에서는 tools/checks 시험이 건너뛰어진다."
+      },
+      {
+        "criterion": "AC-6",
+        "result": "fail",
+        "evidence": "checks.yml:45-49는 기준 커밋의 cli와 기준선을 쓴다. 그러나 cli.ts:31은 waivers.yaml을 --root, 즉 PR 트리에서 읽으므로 PR이 자기 위반을 끌 수 있다. AC가 요구한 로컬 실증 기록(design.md '구현 중 바뀐 점')은 제공된 design.md에 없다. PR checks 결과도 확인할 자료가 없다."
+      },
+      {
+        "criterion": "AC-7",
+        "result": "pass",
+        "evidence": "stages.ts:16의 HARNESS에 tools/checks/**가 있고 stages.ts:153-154가 R2가 아니면 FWB-RISK를 던진다. fwb.test.ts의 'BH-04: R1 task changing the LOC checker's baseline' 시험이 이를 검사한다(patch.diff:703-707)."
+      }
+    ],
+    "findings": [
+      {
+        "severity": "high",
+        "file": "tools/checks/src/cli.ts",
+        "line": 31,
+        "claim": "기준 커밋의 검사기로 PR을 검사해도 면제 파일은 PR 트리(--root)에서 읽는다. 기준선은 --baseline으로 막았지만 면제는 막지 않았다. PR이 자기 새 위반에 면제를 함께 넣으면 CI(checks.yml:48-49)가 통과하므로 KPI-06과 AC-6의 '기준 커밋의 tools/checks'가 우회된다. R2 제한은 fwb 로컬 절차일 뿐 이 CI 단계는 강제하지 않는다.",
+        "reproduction": "main에 검사기가 있는 상태에서 PR에 80줄 함수 big이 든 src/b.ts를 추가한다. 같은 PR에 tools/checks/waivers.yaml을 `- {rule: LOC-51, path: src/b.ts, reason: 임시로 면제해 둔다 정말로, expires: \"9999-12-31\"}`로 추가한다. 기준 cli를 `loc --root <PR> --changed-from <base> --baseline <base 기준선>`으로 돌리면 run.ts:27-29에서 면제가 적용되어 종료 코드 0이다. symbol을 생략하면 파일 전체가 면제된다."
+      },
+      {
+        "severity": "high",
+        "file": "tools/checks/loc/ts.ts",
+        "line": 31,
+        "claim": "심볼이 파일 안에서 유일하지 않아 지문이 충돌한다. 객체 리터럴 메서드는 객체 이름 없이 메서드 이름만 쓴다. get/set 쌍, 같은 라벨의 콜백, Python의 property/setter와 재정의도 같다. 기준선에 하나가 있으면 같은 이름의 새 위반 함수가 CI를 통과한다. 받아들인 위험으로 적힌 arrow#n 순번 문제와는 다른 문제다.",
+        "reproduction": "src/a.ts에 `const a = { run() { /* x++; 28줄 */ } };`를 두고 --write-baseline 후 커밋한다. 이어서 `const b = { run() { /* x++; 28줄 */ } };`를 추가해 커밋하고 `loc --changed-from <base>`를 돌린다. 두 함수의 심볼이 모두 `run`이고 지문이 sha256('LOC-26|src/a.ts|run')으로 같아 새 위반 0건, 종료 코드 0이다. `x.on(\"data\", () => {...})`를 두 번 쓰거나 Python의 `@property def v`와 `@v.setter def v`를 써도 같다."
+      },
+      {
+        "severity": "medium",
+        "file": "tools/checks/src/run.ts",
+        "line": 13,
+        "claim": "면제의 path가 검사 목록에 없으면 unused와 expired 판정에서 빠진다. 오타 경로, 삭제되었거나 이름이 바뀐 파일, 제외 경로의 면제는 전체 검사에서도 영원히 통과한다. PR에서 waivers.yaml만 바꿔 쓰이지 않는 면제를 넣으면 --changed-from 검사는 통과하고, 병합 뒤 main 전체 검사에서야 실패한다.",
+        "reproduction": "(1) waivers.yaml에 `path: src/nope.ts`, `expires: \"2000-01-01\"` 항목을 넣고 `cli.ts loc`를 돌리면 종료 코드 0이다. (2) 기존 파일 src/a.ts를 가리키는 쓰이지 않는 면제만 추가한 PR에서 `loc --changed-from <base>`를 돌리면 files에 src/a.ts가 없어 0이고, main push의 `loc`는 WAIVER-UNUSED로 1이다."
+      },
+      {
+        "severity": "medium",
+        "file": "tools/checks/loc/ts.ts",
+        "line": 32,
+        "claim": "TS는 데코레이터 줄을 함수 길이에 포함하고 LOC-EXCEPTION도 데코레이터 위에서 찾는다. Python은 데코레이터를 제외하고 def 바로 위에서 찾는다. 설계의 '데코레이터는 범위 밖', '언어마다 다른 세기 규칙 금지'와 어긋나며 TS에서 오탐이 난다.",
+        "reproduction": "`class A {\\n  @a\\n  @b\\n  m() {\\n    (x++; 22줄)\\n  }\\n}` — 시그니처부터 닫는 줄까지는 24줄인데 26줄로 측정되어 LOC-26이다. 같은 모양의 Python 데코레이터 함수는 24줄로 통과한다."
+      },
+      {
+        "severity": "medium",
+        "file": "tools/checks/loc/python.ts",
+        "line": 9,
+        "claim": "UTF-8 BOM이 있는 정상 Python 파일이 PARSE-ERROR가 된다. readFileSync('utf8')가 BOM을 남기고 py_ranges.py가 sys.stdin.read()한 문자열을 그대로 ast.parse에 넘기기 때문이다. python은 이 파일을 정상 실행한다. 정적 분석으로 도출했고 실행하지는 않았다.",
+        "reproduction": "`printf '\\xef\\xbb\\xbfdef f():\\n    return 1\\n' > b.py`를 커밋하고 `cli.ts loc`를 돌리면 'PARSE-ERROR b.py:1 invalid non-printable character U+FEFF'와 종료 코드 1이 예상된다."
+      },
+      {
+        "severity": "low",
+        "file": "tools/checks/src/baseline.ts",
+        "line": 21,
+        "claim": "expires를 모양(\\d{4}-\\d{2}-\\d{2})만 검사한다. 없는 날짜가 형식 오류(종료 코드 2)가 되지 않고, 문자열 비교로 사실상 만료되지 않는 면제가 된다.",
+        "reproduction": "waivers.yaml에 `expires: \"2026-99-99\"`를 넣으면 오늘(2026-12-07)에도 `w.expires < today`가 거짓이라 면제가 유효하고 종료 코드 2가 나지 않는다."
+      },
+      {
+        "severity": "low",
+        "file": "tools/checks/test/run.test.ts",
+        "line": 26,
+        "claim": "AC-5는 verify kind가 test(tools/checks/test/)인데 저장소 전체가 커밋된 기준선으로 통과하는지 보는 시험이 없다. PR의 CI는 --changed-from만 돌리므로 기준선이 어긋나도 병합 전에는 드러나지 않을 수 있다.",
+        "reproduction": "tools/checks/baseline/loc.json에서 지문 하나를 지워도 tools/checks/test/의 모든 시험은 그대로 통과한다. 시험이 이 파일을 읽지 않기 때문이다."
+      }
+    ]
+  },
+  {
+    "schema": 1,
+    "task_id": "tsk_01M96R9HG7NVN37AYWXYMZ570H",
+    "head_sha": "74f0bc4fca828afce75f82a8e7a2c4b95300e750",
+    "reviewer": {
+      "vendor": "openai",
+      "model": "GPT-6",
+      "session_id": "unknown"
+    },
+    "verdict": "fail",
+    "checked": [
+      {
+        "criterion": "AC-1",
+        "result": "pass",
+        "evidence": "[loc/count.ts] LOC-51·LOC-26 판정과 측정값을 만들고, [loc/check.ts]가 위반을 파일별로 생성한다. [test/loc.test.ts]에 TS·Python 각각 51줄·30줄 입력과 예상 위반이 있다."
+      },
+      {
+        "criterion": "AC-2",
+        "result": "pass",
+        "evidence": "[loc/ts.ts] 스캐너 토큰 줄과 함수 범위를 구하고, [loc/py_ranges.py]가 tokenize 토큰 줄과 AST 함수 범위를 구한다. [test/loc.test.ts]에 공백·주석 및 여러 줄 문자열, 중첩·화살표·메서드 사례가 있다."
+      },
+      {
+        "criterion": "AC-3",
+        "result": "pass",
+        "evidence": "[src/count.ts] 지문은 규칙·경로·심볼만 해시한다. [src/run.ts]가 기준선 지문을 제외하며, [test/run.test.ts]가 줄 이동 후 통과와 새 위반 실패를 확인한다."
+      },
+      {
+        "criterion": "AC-4",
+        "result": "fail",
+        "evidence": "[src/baseline.ts:13] 면제 만료일은 YYYY-MM-DD 정규식만 검사한다. 예를 들어 2025-02-31도 통과해 달력상 유효하지 않은 면제 파일이 종료 코드 2가 아니라 정상 입력으로 처리된다."
+      },
+      {
+        "criterion": "AC-5",
+        "result": "not_checked",
+        "evidence": "제공 파일에서 기준선 JSON은 확인했지만, 저장소 전체 검사 결과와 제외 경로 적용을 재실행할 저장소 전체 파일은 제공되지 않았다."
+      },
+      {
+        "criterion": "AC-6",
+        "result": "not_checked",
+        "evidence": "[.github/workflows/checks.yml]에 기준 커밋 검사기·기준선 선택 단계가 있으나, 실제 PR checks 및 위반 커밋의 로컬 종료 코드는 제공 자료만으로 확인할 수 없다."
+      },
+      {
+        "criterion": "AC-7",
+        "result": "pass",
+        "evidence": "[tools/fwb/src/stages.ts] HARNESS에 tools/checks/**가 포함되어 있고, [tools/fwb/test/fwb.test.ts]가 R1 변경 거부 테스트를 담고 있다."
+      }
+    ],
+    "findings": [
+      {
+        "severity": "medium",
+        "file": "files/tools/checks/src/baseline.ts",
+        "line": 13,
+        "claim": "면제 expires는 날짜 모양만 검사해 존재하지 않는 달력 날짜를 허용한다. 이런 형식 오류가 입력 오류(종료 코드 2)로 거부되지 않아 AC-4를 충족하지 못한다.",
+        "reproduction": "`tools/checks/waivers.yaml`에 `- rule: LOC-26\\n  path: src/a.ts\\n  reason: 충분히 긴 면제 사유입니다\\n  expires: \"2025-02-31\"\\n`를 넣고 검사한다. readWaivers의 정규식은 이 문자열을 승인한다. 대상 경로가 검사되면 해당 날짜가 오늘보다 과거이므로 형식 오류 종료 코드 2 대신 WAIVER-EXPIRED로 종료 코드 1이 된다."
+      }
+    ]
+  }
+]

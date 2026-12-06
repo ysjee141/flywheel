@@ -18,7 +18,7 @@ export interface Waiver { rule: string; path: string; symbol?: string; reason: s
 
 const isWaiver = (w: Record<string, unknown>) =>
   typeof w.rule === "string" && typeof w.path === "string" && (w.symbol === undefined || typeof w.symbol === "string") &&
-  typeof w.reason === "string" && w.reason.trim().length >= 10 && typeof w.expires === "string" && /^\d{4}-\d{2}-\d{2}$/.test(w.expires) &&
+  typeof w.reason === "string" && w.reason.trim().length >= 10 && typeof w.expires === "string" && /^\d{4}-\d{2}-\d{2}$/.test(w.expires) && new Date(`${w.expires}T00:00:00Z`).toJSON()?.startsWith(w.expires) === true &&
   Object.keys(w).every((k) => ["rule", "path", "symbol", "reason", "expires"].includes(k));
 
 /** YAML without anchors, aliases or custom tags (DS-05 5.5, 9.2). */
