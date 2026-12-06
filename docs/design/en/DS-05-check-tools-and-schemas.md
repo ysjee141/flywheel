@@ -101,6 +101,8 @@ flowchart LR
 | Only per-language linters | Each tool treats blank lines, comments, and signatures differently and cannot follow the Q-08 rule |
 | Find functions with regexes | Wrong on nested functions and braces inside strings |
 
+- **W0-12 implementation:** there is no `fw` CLI yet, so it runs as `node tools/checks/src/cli.ts loc [--changed-from <sha>] [--json] [--write-baseline] [--root <dir>] [--baseline <file>]`. Language code returns the function ranges and the set of lines a code token touches (TS: tokens from the compiler API 6.0.3, where comments are not tokens; Python: `ast` and `tokenize` under `python3 -I`), and `count.ts` counts those lines inside a range. Lines a multi-line string covers are code. The fingerprint is the first 16 hex of sha256 over `rule|file|symbol` (the rule ID stands for the measured band). Symbols are `Class.method`, the variable name, `call("first string argument")` for a callback passed to a call, and `outer>arrow#n` for other anonymous functions. On a PR, CI checks only changed files with the base commit's checker and baseline (the PR's own copy when the base has no checker); on a push to main it checks the whole tree. The first baseline holds 31 findings. Kotlin, Swift and Go are skipped since the repository has none. The shared runner takes one checker; it grows with the document and schema checkers.
+
 ### 5.3 Document Checker
 
 | Rule ID | Check | Target |
