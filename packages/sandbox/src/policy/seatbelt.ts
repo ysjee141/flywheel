@@ -9,10 +9,13 @@ const SYSTEM_READ = ["/usr", "/bin", "/sbin", "/System", "/Library", "/private/e
 // a path goes into the profile as a quoted string: a quote, backslash or control character could end it early
 const BAD = /["\\\u0000-\u001f\u007f]/;
 // Seatbelt matches resolved paths (macOS /var/folders is really /private/var/folders)
-const q = (p: string) => { try { return `"${realpathSync(p)}"`; } catch { return `"${p}"`; } };
+const resolve = (p: string) => { try { return realpathSync(p); } catch { return p; } };
+const q = (p: string) => `"${p}"`;
 
 export function seatbeltProfile(s: RunSpec): Result<string[]> {
-  const bad = [...s.readOnly, ...s.writable, s.cwd].find((p) => BAD.test(p));
+  // check what goes into the profile: a link with a plain name can resolve to a name with a quote
+  const ro = s.readOnly.map(resolve), rw = s.writable.map(resolve);
+  const bad = [...s.readOnly, ...s.writable, s.cwd, ...ro, ...rw].find((p) => BAD.test(p));
   if (bad !== undefined) return err("FW-E-INPUT", `path has a quote, backslash or control character: ${JSON.stringify(bad)}`);
   const lines = [
     "(version 1)",
@@ -21,8 +24,8 @@ export function seatbeltProfile(s: RunSpec): Result<string[]> {
     "(allow signal (target self))",
     "(allow sysctl-read)",
     `(allow file-read* ${SYSTEM_READ.map((p) => `(subpath ${q(p)})`).join(" ")})`,
-    ...s.readOnly.map((p) => `(allow file-read* (subpath ${q(p)}))`),
-    ...s.writable.map((p) => `(allow file-read* file-write* (subpath ${q(p)}))`),
+    ...ro.map((p) => `(allow file-read* (subpath ${q(p)}))`),
+    ...rw.map((p) => `(allow file-read* file-write* (subpath ${q(p)}))`),
     // no network rule: (deny default) covers network*; proxySock comes with DS-12
   ];
   return { ok: true, value: ["-p", lines.join("\n")] };

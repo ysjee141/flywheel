@@ -3,7 +3,7 @@
 // with the probe's reason, and the host results go to tools/verify/isolation/results/.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync, existsSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync, existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import net from "node:net";
 import os from "node:os";
@@ -77,6 +77,11 @@ test("C-00s: Seatbelt profile: deny by default, no network, each path in its own
     assert.equal(r.ok, false, name); assert.match(r.ok ? "" : r.message, /quote, backslash or control/);
   }
   assert.equal(translatePolicy({ ...base, readOnly: ["/opt/x"] }, "seatbelt").ok, false);   // the same allow list applies
+  // a plainly named link that resolves to a name with a quote must not smuggle it into the profile
+  const target = path.join(base.work, 'x")) (allow file-write* (subpath "/');
+  mkdirSync(target, { recursive: true }); symlinkSync(target, path.join(base.work, "plain"));
+  const viaLink = translatePolicy({ ...base, readOnly: [path.join(base.work, "plain")] }, "seatbelt");
+  assert.equal(viaLink.ok, false); assert.match(viaLink.ok ? "" : viaLink.message, /quote, backslash or control/);
   rmSync(ro, { recursive: true, force: true }); rmSync(base.work, { recursive: true, force: true });
 });
 
