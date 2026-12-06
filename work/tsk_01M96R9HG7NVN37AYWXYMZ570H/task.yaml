@@ -1,0 +1,71 @@
+id: tsk_01M96R9HG7NVN37AYWXYMZ570H
+title: 'W0-12: LOC 검사기(공통 실행기, 기준선·면제, TS·Python 범위, CI 차단)'
+project: flywheel
+goal: 계획서 W0-12와 DS-05 12절 1~3단계를 끝낸다. 함수 길이 규칙(§13.3, Q-08)을 검사하는 공통 실행기와 LOC 검사기를 tools/checks에 만들고, 새 위반이 있는 PR을 CI가 막게 한다(KPI-06). 기존 위반은
+  기준선으로 둔다. TypeScript·JavaScript는 TypeScript 컴파일러 API, Python은 표준 ast로 함수 범위를 찾고, 줄 수는 언어와 관계없이 하나의 규칙으로 센다.
+risk: R2
+kind: feature
+workflow: fwb/build
+acceptance:
+- id: AC-1
+  given: 51줄 함수와 이유 주석 없는 30줄 함수가 든 TS 파일과 Python 파일
+  when: LOC 검사기를 돌린다
+  then: 'LOC-51, LOC-26 위반이 파일·줄·심볼·측정값·지문과 함께 나오고 종료 코드 1이다(KPI-06). 바로 위 줄에 ''LOC-EXCEPTION: <10자 이상 이유>''가 있는 26~50줄 함수는 통과, 이유가 10자 미만이면 LOC-REASON이다(추가-2)'
+  verify: &id001
+    kind: test
+    ref: tools/checks/test/
+- id: AC-2
+  given: 빈 줄 10, 주석만 있는 줄 10이 섞인 30줄 함수(TS, Python)
+  when: 줄 수를 센다
+  then: 시그니처 첫 줄부터 닫는 줄까지 중 빈 줄과 주석만 있는 줄을 뺀 값(10줄 이하)으로 통과한다(추가-1, Q-08). 여러 줄 문자열 안의 '#'·'//'은 주석으로 보지 않는다. 중첩 함수와 화살표 함수·메서드도 각각 센다
+  verify: *id001
+- id: AC-3
+  given: 기준선 파일에 지문이 있는 기존 위반
+  when: 그 파일을 1줄 고치고 --changed-from으로 검사한다
+  then: 통과한다(추가-3). 기준선에 없는 새 위반만 실패로 센다. 지문은 줄 번호가 바뀌어도 같다
+  verify: *id001
+- id: AC-4
+  given: waivers.yaml의 면제
+  when: 검사한다
+  then: '쓰이지 않은 면제, 기한이 지난 면제, 형식이 틀린 기준선·면제 파일은 실패한다(추가-4: 종료 코드 1, 파일 형식 오류는 2). 문법 오류 파일은 PARSE-ERROR 위반이다'
+  verify: *id001
+- id: AC-5
+  given: 이 저장소 전체
+  when: 검사기를 돌린다
+  then: tools/checks/baseline/loc.json에 지금의 위반이 기록되어 전체 검사가 통과한다. exclude.txt의 경로(node_modules 등)는 빠진다
+  verify: *id001
+- id: AC-6
+  given: GitHub Actions checks
+  when: PR에서 돈다
+  then: 변경 파일에 새 LOC 위반이 있으면 checks가 실패한다. 검사기는 PR 쪽이 아니라 기준 커밋(main)의 tools/checks로 돌린다(DS-05 13절 3). main에 검사기가 없을 때(이 작업)는 PR 쪽을 쓴다. 이 PR의
+    checks로 확인하고, 위반 커밋에 같은 명령이 1로 끝나는 것을 로컬에서 보인다
+  verify:
+    kind: manual
+    ref: .github/workflows/checks.yml, PR checks, design.md
+- id: AC-7
+  given: tools/checks/** 를 바꾸는 R1 작업
+  when: fwb advance(build→verify)
+  then: FWB-RISK로 거부된다(검사기·기준선·면제는 R2, DS-05 9절 1)
+  verify:
+    kind: test
+    ref: tools/fwb/test/fwb.test.ts
+verify:
+- - node
+  - --test
+  - tools/checks/test/
+  - tools/fwb/test/
+change_scope:
+  modify:
+  - .github/workflows/checks.yml
+  - tools/fwb/src/stages.ts
+  - tools/fwb/test/fwb.test.ts
+  - docs/design/DS-05-check-tools-and-schemas.md
+  - docs/design/en/DS-05-check-tools-and-schemas.md
+  create: []
+  allowed_dirs:
+  - tools/checks/
+non_goals:
+- 'Kotlin·Swift·Go(tree-sitter) 범위 찾기: 저장소에 그 언어가 없다. 지원하지 않는 언어는 건너뛴다'
+- 문서·Mermaid·스키마 검사기(W0-13·14), fw CLI 본체(fw lint는 node tools/checks/src/cli.ts로 부른다)
+- H-04 Hook 연결(DS-03), fwb verify 연결, DS-03 정책의 tools/checks 쓰기 거부
+- 기존 위반을 고치기(기준선에 둔다)
