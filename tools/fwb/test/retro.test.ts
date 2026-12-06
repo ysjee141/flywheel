@@ -86,7 +86,7 @@ test("AC-2: retro -> done moves candidates into the ledger; bad retros change no
   ok(s.fwb(["retro", b]));
   const before = sha(path.join(s.root, "work/feedback.jsonl"));
   for (const [bad, why] of [[RETRO("- 분류 없는 줄"), /line \d+/], [RETRO("- FB-0099 없는 항목"), /FB-0099/],
-    [RETRO("- [하네스] 4 영향 범위 밖"), /line \d+/], ["# 회고\n\n## 개선 후보\n\n없음\n", /lacks sections: 실제 시간, 잘못된 점/]] as const) {
+    [RETRO("- [하네스] 4 영향 범위 밖"), /line \d+/], [RETRO("- [constructor] 2 상속 속성 이름"), /line \d+/], ["# 회고\n\n## 개선 후보\n\n없음\n", /lacks sections: 실제 시간, 잘못된 점/]] as const) {
     s.write(`work/${b}/retro.md`, bad);
     const r = s.fwb(["advance", b]); fails(r, "FWB-RETRO"); assert.match(r.out, why);
     assert.equal(sha(path.join(s.root, "work/feedback.jsonl")), before);
@@ -101,6 +101,8 @@ test("AC-2: retro -> done moves candidates into the ledger; bad retros change no
 
 test("AC-3: a branch may carry a merged task's retro, and nothing else of another task", { skip }, () => {
   const s = new Sandbox();
+  s.write("work/feedback.jsonl", JSON.stringify({ id: "FB-0001", source: "retro", refs: [], category: "ops", impact: 1, repeat: 1,
+    status: "open", summary: "on main", success_signal: null, check_date: null, outcome: null, at: 0 }) + "\n");
   const merged = mergedTask(s, true);
   s.git("checkout", "-q", "-b", "other", "task");
   const unmerged = s.task("R0"); s.commit("spec");
@@ -133,6 +135,8 @@ test("AC-3: a branch may carry a merged task's retro, and nothing else of anothe
   fails(tryChange(() => {                                             // a task that never went through confirm merge
     appendChain(path.join(s.root, `work/${unmerged}`), { actor: "agent", stage: "retro", action: "retro", files: {}, content_hash: null, commit: "x", risk: "R0" });
   }), "FWB-PATH");
+  fails(tryChange(() => s.write(`work/${merged}/retro.md`, s.read(`work/${merged}/retro.md`) + "- 나중에 덧붙임\n")), "FWB-PATH");
+  fails(tryChange(() => s.write("work/feedback.jsonl", s.read("work/feedback.jsonl").split("\n").slice(1).join("\n"))), "FWB-PATH");   // FB-0001 from main disappears
   ok(s.fwb(["advance", next]));
 });
 
@@ -148,12 +152,14 @@ test("AC-4: fwb feedback lists by impact x repeat and guards status changes", { 
   const before = s.read("work/feedback.jsonl");
   fails(s.fwb(["feedback", "set", "FB-0001", "--status", "working", "--signal", "재발 0"]), "FWB-FEEDBACK");
   fails(s.fwb(["feedback", "set", "FB-0001", "--status", "working", "--signal", "재발 0", "--check-date", "12/20"]), "FWB-FEEDBACK");
+  fails(s.fwb(["feedback", "set", "FB-0001", "--status", "working", "--signal", "재발 0", "--check-date", "2026-02-31"]), "FWB-FEEDBACK");
   fails(s.fwb(["feedback", "set", "FB-0001", "--status", "closed"]), "FWB-FEEDBACK");
   fails(s.fwb(["feedback", "set", "FB-0001", "--status", "done"]), "FWB-FEEDBACK");
   fails(s.fwb(["feedback", "set", "FB-0099", "--status", "open"]), "FWB-FEEDBACK");
   assert.equal(s.read("work/feedback.jsonl"), before);
   ok(s.fwb(["feedback", "set", "FB-0001", "--status", "working", "--signal", "재발 0", "--check-date", "2026-12-20"]));
   ok(s.fwb(["feedback", "set", "FB-0001", "--status", "closed", "--outcome", "효과를 잴 수 없음"]));
+  fails(s.fwb(["feedback", "set", "FB-0001", "--status", "working"]), "FWB-FEEDBACK");   // old signal and date do not count
   const f1 = JSON.parse(s.read("work/feedback.jsonl").split("\n")[0]);
   assert.deepEqual([f1.status, f1.success_signal, f1.check_date, f1.outcome], ["closed", "재발 0", "2026-12-20", "효과를 잴 수 없음"]);
 });

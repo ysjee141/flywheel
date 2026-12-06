@@ -109,7 +109,7 @@ function checkClean(c: Ctx) {
 /** The one way to touch another task's record (DS-02 OQ-05): the ledger, or the retro of a task already merged at base,
  *  whose chain at HEAD is the chain at base plus retro and done entries only. */
 function retroChange(c: Ctx, base: string, p: string): boolean {
-  if (p === "work/feedback.jsonl") return true;
+  if (p === "work/feedback.jsonl") return ledgerKept(c, base);
   const m = /^work\/(tsk_[0-9A-Z]{26})\/(retro\.md|chain\.jsonl)$/.exec(p);
   if (!m) return false;
   const parse = (t: string | null) => (t ?? "").split("\n").filter(Boolean).map((l) => JSON.parse(l)) as ChainEntry[];
@@ -118,7 +118,20 @@ function retroChange(c: Ctx, base: string, p: string): boolean {
   catch { return false; }
   if (before.at(-1)?.action !== "confirm-merge" || verifyEntries(after).length) return false;
   const added = after.slice(before.length);
-  return before.every((e, i) => after[i]?.hash === e.hash) && added.every((e) => e.stage === "retro" || e.stage === "done");
+  if (!added.length || !before.every((e, i) => after[i]?.hash === e.hash) || !added.every((e) => e.stage === "retro" || e.stage === "done")) return false;
+  // a finished retro.md must be the one its done entry recorded
+  const done = added.find((e) => e.stage === "done");
+  const text = c.repo.show("HEAD", `work/${m[1]}/retro.md`);
+  return !done || (text !== null && done.files["retro.md"] === sha256(text));
+}
+
+/** The ledger may grow and change status, but no entry disappears and every line still parses. */
+function ledgerKept(c: Ctx, base: string): boolean {
+  const ids = (t: string | null) => (t ?? "").split("\n").filter(Boolean).map((l) => JSON.parse(l).id as string);
+  try {
+    const before = ids(c.repo.show(base, "work/feedback.jsonl")), after = ids(c.repo.show("HEAD", "work/feedback.jsonl"));
+    return new Set(after).size === after.length && before.every((id) => after.includes(id));
+  } catch { return false; }
 }
 
 /** Path, symlink and risk checks on base..HEAD (BH-02, BH-04). */

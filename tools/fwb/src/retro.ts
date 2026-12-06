@@ -58,7 +58,7 @@ export function parseRetro(text: string): Candidate[] {
     const l = lines[i].trim();
     if (!l || l === "없음") continue;
     let m;
-    if ((m = /^- \[(\S+)\] ([1-3]) (.+)$/.exec(l)) && CATEGORIES[m[1]]) out.push({ kind: "new", category: CATEGORIES[m[1]], impact: Number(m[2]), summary: m[3].trim() });
+    if ((m = /^- \[(\S+)\] ([1-3]) (.+)$/.exec(l)) && Object.hasOwn(CATEGORIES, m[1])) out.push({ kind: "new", category: CATEGORIES[m[1]], impact: Number(m[2]), summary: m[3].trim() });
     else if ((m = /^- (FB-\d{4}) (.+)$/.exec(l))) out.push({ kind: "repeat", id: m[1], summary: m[2].trim() });
     else throw new FwbError("FWB-RETRO", `retro.md line ${i + 1}: "${l.slice(0, 60)}" is not "- [분류] 영향 설명" or "- FB-nnnn 설명"`, 2);
   }

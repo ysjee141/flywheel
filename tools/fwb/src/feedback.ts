@@ -36,11 +36,14 @@ export function setStatus(repo: RepoView, id: string, o: { status?: string; sign
   const e = entries.find((x) => x.id === id);
   if (!e) throw new FwbError("FWB-FEEDBACK", `no ledger entry ${id}`, 5);
   if (!STATUSES.includes(o.status as Status)) throw new FwbError("FWB-FEEDBACK", `--status must be one of ${STATUSES.join(", ")}`, 2);
-  if (o.checkDate !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(o.checkDate)) throw new FwbError("FWB-FEEDBACK", "--check-date must be YYYY-MM-DD", 2);
+  // a real calendar date: 2026-02-31 does not survive the round trip
+  if (o.checkDate !== undefined && !(/^\d{4}-\d{2}-\d{2}$/.test(o.checkDate) && new Date(`${o.checkDate}T00:00:00Z`).toISOString().startsWith(o.checkDate)))
+    throw new FwbError("FWB-FEEDBACK", "--check-date must be a real date, YYYY-MM-DD", 2);
   const next = { ...e, status: o.status as Status, success_signal: o.signal ?? e.success_signal,
     check_date: o.checkDate ?? e.check_date, outcome: o.outcome ?? e.outcome };
   // §9.7.3 rule 3: no work without a success signal and a check date; rules 5-6: closing or dropping says why
-  if (next.status === "working" && (!next.success_signal || !next.check_date))
+  // starting work names its signal and date in the same command, not left over from an earlier round
+  if (next.status === "working" && (!o.signal || !o.checkDate))
     throw new FwbError("FWB-FEEDBACK", "working needs --signal and --check-date (plan §9.7.3 rule 3)", 2);
   if ((next.status === "closed" || next.status === "dropped") && !next.outcome)
     throw new FwbError("FWB-FEEDBACK", `${next.status} needs --outcome (plan §9.7.3 rules 5, 6)`, 2);
