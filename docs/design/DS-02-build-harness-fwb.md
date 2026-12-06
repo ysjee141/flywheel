@@ -205,7 +205,7 @@ Phase 1의 패치 가져오기(DS-12, §5.5.3)는 이 절차를 대체한다.
 - Claude는 `FWB_CLAUDE`(기본 `claude`), 모델 `FWB_CLAUDE_MODEL`(기본 sonnet), `--max-turns 30 --setting-sources "" --strict-mcp-config --tools Read,Grep,Glob --permission-mode dontAsk`로 입력 폴더에서 돈다.
 - Codex 상자: `/usr`·`/etc`·DNS·입력 폴더(`/in`)·스키마·Codex 실행 파일 폴더·인증 파일만 읽기 전용, `/home`·`/tmp`는 빈 tmpfs, 네트워크만 공유. `codex exec --json --skip-git-repo-check --ephemeral --ignore-user-config --sandbox read-only --output-schema`.
 - 사용률: 같은 상자에서 `codex app-server`. app-server는 표준 입력이 닫히면 응답 전에 끝나므로, 답을 받을 때까지 표준 입력을 열어 둔다. 90% 이상이거나 20초 안에 못 읽으면 `FWB-REVIEW-BLOCKED`. `--codex-over-limit`는 리더 예외이며 사슬 기록의 `reason`에 남는다.
-- 인증 값: `auth.json`에서 키 이름이 token·secret·key를 담거나 `_id`로 끝나는 12자 이상 문자열(`client_id` 제외). 원문, JSON 이스케이프, base64·base64url, 원문과 base64의 12자 조각을 Codex의 표준 출력·오류에서 찾는다. 찾으면 판정을 저장하지 않고 `FWB-REVIEW-LEAK`(값은 출력하지 않는다).
+- 인증 값: `auth.json`에서 키 이름이 token·secret·key를 담거나 `_id`로 끝나는 12자 이상 문자열(`client_id` 제외). 원문, JSON 이스케이프, base64·base64url, 원문과 base64의 12자 조각을 Codex의 표준 출력·오류에서 찾는다. JWT 모양 값은 조각을 공개 머리(`{"alg":…}`)를 뺀 본문·서명에서만 만든다(W0-8: 모든 JWT가 같은 머리를 가져 시험 파일의 가짜 JWT로 판정이 두 번 버려졌다). 찾으면 판정을 저장하지 않고 `FWB-REVIEW-LEAK`(값은 출력하지 않는다).
 - 판정은 `task_id`와 HEAD의 `head_sha`가 맞아야 저장한다. `reviewer.vendor`는 fwb가 `anthropic`·`openai`로 쓰고, `checked.criterion`은 `AC-n`으로 맞춘다. 판정 스키마는 실행 중인 fwb의 저장소 사본을 읽는다(작업 브랜치가 바꿀 수 없다).
 
 ### 5.8 병합 확인 (`fwb confirm merge`)

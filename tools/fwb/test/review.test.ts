@@ -28,7 +28,8 @@ test("BH-14: auth values are found as is, escaped, base64 or in 12-character pie
   for (const out of [`token ${REFRESH} here`, JSON.stringify({ t: REFRESH }), `x${b64}y`, `..${REFRESH.slice(5, 17)}..`,
     `piece ${b64.slice(3, 15)}`, `id ${AUTH.tokens.account_id.slice(10, 22)}`, JSON.stringify(JSON.stringify({ m: ACCESS.slice(40, 60) }))])
     assert.equal(scanAuthLeak(["clean", out], vals), true, out);
-  for (const out of ['{"verdict":"pass","checked":[{"criterion":"AC-1"}]}', REFRESH.slice(0, 11), "issuer https://auth.example app_PUBLICCLIENT01 2026-12-06T00:00:00.000Z"])
+  for (const out of ['{"verdict":"pass","checked":[{"criterion":"AC-1"}]}', REFRESH.slice(0, 11), "issuer https://auth.example app_PUBLICCLIENT01 2026-12-06T00:00:00.000Z",
+    `another JWT ${ACCESS.split(".")[0]}.eyJvdGhlciI6MX0.c2ln`])           // the public JWT header alone is not a leak
     assert.equal(scanAuthLeak([out], vals), false, out);
 });
 

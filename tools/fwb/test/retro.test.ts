@@ -153,6 +153,7 @@ test("AC-4: fwb feedback lists by impact x repeat and guards status changes", { 
   fails(s.fwb(["feedback", "set", "FB-0001", "--status", "working", "--signal", "재발 0"]), "FWB-FEEDBACK");
   fails(s.fwb(["feedback", "set", "FB-0001", "--status", "working", "--signal", "재발 0", "--check-date", "12/20"]), "FWB-FEEDBACK");
   fails(s.fwb(["feedback", "set", "FB-0001", "--status", "working", "--signal", "재발 0", "--check-date", "2026-02-31"]), "FWB-FEEDBACK");
+  fails(s.fwb(["feedback", "set", "FB-0001", "--status", "working", "--signal", "재발 0", "--check-date", "2026-13-01"]), "FWB-FEEDBACK");
   fails(s.fwb(["feedback", "set", "FB-0001", "--status", "closed"]), "FWB-FEEDBACK");
   fails(s.fwb(["feedback", "set", "FB-0001", "--status", "done"]), "FWB-FEEDBACK");
   fails(s.fwb(["feedback", "set", "FB-0099", "--status", "open"]), "FWB-FEEDBACK");
