@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// fw lint loc for Phase 0 (DS-05 7): node tools/checks/src/cli.ts loc [--changed-from <sha>] [--json] [--write-baseline] [--root <dir>] [--baseline <file>] [--waivers <file>]
-// CI passes --baseline and --waivers from the base commit, so a PR cannot quiet its own finding (DS-05 13.3).
+// fw lint loc for Phase 0 (DS-05 7): node tools/checks/src/cli.ts loc [--changed-from <sha>] [--json] [--write-baseline] [--root <dir>] [--baseline <file>]
+// CI passes --baseline from the base commit, so a PR cannot quiet its own finding by baselining it. Waivers are read
+// from the checked tree: they are the reviewed way to allow one (R2, reason, expiry; DS-05 5.1).
 // Exit codes: 0 pass, 1 new findings, 2 input error, 70 internal error.
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -23,12 +24,14 @@ export function listFiles(root: string, changedFrom?: string): string[] {
 
 async function main(argv: string[]): Promise<number> {
   const { values: o, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
-    "changed-from": { type: "string" }, json: { type: "boolean" }, "write-baseline": { type: "boolean" }, root: { type: "string" }, baseline: { type: "string" }, waivers: { type: "string" } } });
-  if (positionals[0] !== "loc" || positionals.length !== 1) throw new InputError("usage: cli.ts loc [--changed-from <sha>] [--json] [--write-baseline] [--root <dir>] [--baseline <file>] [--waivers <file>]");
+    "changed-from": { type: "string" }, json: { type: "boolean" }, "write-baseline": { type: "boolean" }, root: { type: "string" }, baseline: { type: "string" } } });
+  if (positionals[0] !== "loc" || positionals.length !== 1) throw new InputError("usage: cli.ts loc [--changed-from <sha>] [--json] [--write-baseline] [--root <dir>] [--baseline <file>]");
   const root = path.resolve(o.root ?? git(process.cwd(), ["rev-parse", "--show-toplevel"]).trim());
+  // a baseline built from changed files only would drop every other file's entries
+  if (o["write-baseline"] && o["changed-from"]) throw new InputError("--write-baseline checks the whole tree; drop --changed-from");
   const files = listFiles(root, o["changed-from"]);
   const baseFile = o.baseline ? path.resolve(o.baseline) : path.join(root, "tools/checks/baseline/loc.json");
-  const waivers = readWaivers(o.waivers ? path.resolve(o.waivers) : path.join(root, "tools/checks/waivers.yaml"));
+  const waivers = readWaivers(path.join(root, "tools/checks/waivers.yaml"));
   const { report, all } = await runChecks(locChecker, files, o["changed-from"] ? listFiles(root) : files, root, o["write-baseline"] ? new Set() : readBaseline(baseFile, "loc"), waivers);
   if (o["write-baseline"]) return writeBaseline(baseFile, all.map((f) => f.fingerprint));
   if (o.json) console.log(JSON.stringify(report, null, 1));

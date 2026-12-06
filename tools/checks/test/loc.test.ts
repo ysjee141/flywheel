@@ -33,6 +33,8 @@ test("extra-1: blank and comment-only lines do not count; strings that look like
   assert.deepEqual(rules(checkFile("a.ts", mixed)), []);
   const tpl = ["function f() {", "  const s = `", ...Array(27).fill("// not a comment"), "`;", "}"].join("\n");
   assert.deepEqual(rules(checkFile("a.ts", tpl)), ["LOC-26 f 31"]);
+  const pyMixed = ["def f():", body(9, "    x = 1"), ...Array(10).fill(""), ...Array(10).fill("    # note"), "    return x"].join("\n");
+  assert.deepEqual(rules(checkFile("a.py", pyMixed)), []);
   const py = ["def f():", "    s = '''", ...Array(27).fill("# not a comment"), "'''", ...Array(10).fill("    # note"), "    return s"].join("\n");
   assert.deepEqual(rules(checkFile("a.py", py)), ["LOC-26 f 31"]);
 });

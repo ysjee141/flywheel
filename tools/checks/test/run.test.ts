@@ -68,17 +68,6 @@ test("extra-4: unused and expired waivers fail; a used one passes", { skip }, ()
   const typo = r.lint("--changed-from", base); assert.equal(typo.code, 1); assert.match(typo.out, /WAIVER-UNUSED src\/typo.ts/);
 });
 
-test("CI reads waivers from the base commit: a PR cannot waive its own finding", { skip }, () => {
-  const r = repo();
-  r.write("src/a.ts", fn("ok", 5)); const base = r.commit();
-  r.write("src/a.ts", fn("mid", 30));
-  r.write("tools/checks/waivers.yaml", "- rule: LOC-26\n  path: src/a.ts\n  reason: 이 PR이 스스로 넣은 면제다\n  expires: \"2999-01-01\"\n"); r.commit();
-  assert.equal(r.lint("--changed-from", base).code, 0);
-  const mainWaivers = path.join(r.root, "..", `${path.basename(r.root)}-waivers.yaml`);
-  writeFileSync(mainWaivers, "[]\n");
-  assert.equal(r.lint("--changed-from", base, "--waivers", mainWaivers).code, 1);
-});
-
 test("AC-5: this repository passes against its committed baseline", { skip }, () => {
   const root = path.resolve(import.meta.dirname, "../../..");
   const r = spawnSync(process.execPath, [CLI, "loc", "--root", root], { encoding: "utf8" });
@@ -97,5 +86,6 @@ test("malformed baseline or waivers, YAML anchors and tags, bad arguments: exit 
     r.write(f, f.endsWith(".json") ? JSON.stringify({ schema: 1, checker: "loc", fingerprints: [] }) : "[]\n");
   }
   assert.equal(spawnSync(process.execPath, [CLI, "docs"], { encoding: "utf8" }).status, 2);
+  assert.equal(r.lint("--write-baseline", "--changed-from", "HEAD").code, 2);
   assert.ok(readFileSync(path.join(r.root, "tools/checks/waivers.yaml"), "utf8").length > 0);
 });

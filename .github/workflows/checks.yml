@@ -34,9 +34,9 @@ jobs:
       - run: git config --global user.name ci && git config --global user.email ci@invalid
       # packages/sandbox/test also runs on the host through tools/verify/isolation/sb.sh (results table)
       - run: node --test tools/fwb/test/ tools/launch/test/ tools/verify/github/test/ packages/approval-verify/test/ apps/approval-web/test/ packages/sandbox/test/ tools/checks/test/
-      # Function length (DS-05 5.2, KPI-06): new findings fail. On a PR the checker, baseline and waivers come from the
+      # Function length (DS-05 5.2, KPI-06): new findings fail. On a PR the checker and baseline come from the
       # base commit, so a PR cannot change the rule that judges it (DS-05 13.3); the first PR that adds the checker
-      # uses its own copy. On main, the whole tree is checked against the committed baseline.
+      # uses its own copy. Waivers come from the PR: they are the reviewed exception path (R2, reason, expiry; DS-05 5.1). On main, the whole tree is checked against the committed baseline.
       - name: LOC
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
@@ -46,7 +46,7 @@ jobs:
             git worktree add --detach "$RUNNER_TEMP/base" "$BASE"
             pnpm install --frozen-lockfile --ignore-scripts --dir "$RUNNER_TEMP/base/tools/checks"
             node "$RUNNER_TEMP/base/tools/checks/src/cli.ts" loc --root "$GITHUB_WORKSPACE" --changed-from "$BASE" \
-              --baseline "$RUNNER_TEMP/base/tools/checks/baseline/loc.json" --waivers "$RUNNER_TEMP/base/tools/checks/waivers.yaml"
+              --baseline "$RUNNER_TEMP/base/tools/checks/baseline/loc.json"
           else
             node tools/checks/src/cli.ts loc --changed-from "$BASE"
           fi
