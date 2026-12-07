@@ -2,61 +2,61 @@
   {
     "schema": 1,
     "task_id": "tsk_01M96SXYGV31E8743MSSNMNBNW",
-    "head_sha": "b40cc1ad759f48f7c7765643699bed1ebb82b375",
+    "head_sha": "bdf202a8005cf5a73da0e5a562c4688bf2563f79",
     "reviewer": {
       "vendor": "anthropic",
       "model": "claude-sonnet-5-5",
       "session_id": "unknown"
     },
-    "verdict": "fail",
+    "verdict": "inconclusive",
     "checked": [
       {
         "criterion": "AC-1",
         "result": "pass",
-        "evidence": "정적 확인이다. loc.test.ts:50-51의 입력은 def 1줄, 본문 20줄, 빈 줄 또는 주석 10줄, return 1줄이다. 덧붙인 줄이 마지막 문장 앞이라 함수 범위 안에 있다. 코드 줄은 22이고, 빈 줄이나 주석을 세면 32가 되어 LOC-26이 나온다. 시험은 직접 실행하지 않았다."
+        "evidence": "정적 확인이며 시험은 실행하지 않았다. loc.test.ts:55-56의 입력은 def 1줄, 본문 20줄, 빈 줄 또는 주석 10줄, return 1줄이다. 덧붙인 줄이 함수 범위 안에 있어 코드는 22줄이고, 빈 줄이나 주석을 세면 32가 되어 실패한다."
       },
       {
         "criterion": "AC-2",
         "result": "pass",
-        "evidence": "정적 확인이다. cli.ts:38-42는 PARSE-ERROR나 WAIVER-* 위반이 있으면 출력하고 1을 반환하며 writeBaseline을 부르지 않는다. run.test.ts:68-71은 쓰이지 않는 면제와 기준선 불변을, run.test.ts:99-101은 PARSE-ERROR를 확인한다. 기한 지난 면제의 --write-baseline 사례는 시험에 없고 접두사 필터(cli.ts:40)로만 확인했다. run.ts는 제공되지 않았고 시험은 실행하지 않았다."
+        "evidence": "정적 확인이다. cli.ts:38-42는 PARSE-ERROR나 WAIVER-* 가 있으면 출력하고 1을 반환하며 writeBaseline을 부르지 않는다. run.test.ts:68-71은 쓰이지 않는 면제와 기준선 불변을, run.test.ts:99-101은 PARSE-ERROR를 확인한다. 기한 지난 면제와 --write-baseline 조합은 시험이 없고 접두사 필터(cli.ts:40)로만 확인했다. run.ts는 제공되지 않았다."
       },
       {
         "criterion": "AC-3",
         "result": "not_checked",
-        "evidence": "loc.test.ts:80에서 덧셈 1000개 사슬 입력은 확인했다. Python 범위 추출 코드(재귀 한도 설정)는 files/에 없고 시험도 실행할 수 없었다. 한도를 올리기 전 코드에서 실패한다는 것은 작성자 주장만 있다. verify.json의 깨끗한 복제본에서는 tools/checks 시험이 건너뛰어진다."
+        "evidence": "loc.test.ts:85에 덧셈 1000개 사슬 입력과 위반 없음 단언이 있다. 그러나 Python 범위 추출 코드는 files/와 patch.diff에 없어, 재귀 순회를 하는지와 한도를 올리는지 확인할 수 없었다. '한도를 올리기 전 코드에서 실패한다'는 것은 작성자 주장뿐이다. 시험을 실행할 수 없었고, 작성자 설명대로면 verify.json의 깨끗한 복제본에서도 tools/checks 시험은 건너뛴다."
       },
       {
         "criterion": "AC-4",
-        "result": "fail",
-        "evidence": "ts.ts:55-57에서 JsxText의 from은 getStart()의 줄이다. TypeScript의 getStart는 JsxText 앞의 공백과 개행을 건너뛴다. 반면 n.text는 그 앞 개행을 포함한다. 그래서 from+i가 아래로 밀려, 보이는 글자가 있는 줄은 빠지고 빈 줄이 코드로 잡힌다. 컴파일러 소스 지식에 근거한 정적 분석이며 실행 확인은 하지 못했다. U+2028·단독 CR 처리(ts.ts:65-68, loc.test.ts:43-44)는 맞아 보인다. U+2029 시험은 없다."
+        "result": "pass",
+        "evidence": "정적 확인이다. 1차 high는 고쳐졌다. ts.ts:57은 JsxText 줄 번호를 n.pos에서 시작하므로 n.text의 split 인덱스와 일치한다. 1차 재현 입력 두 가지도 올바른 줄에 기록된다. loc.test.ts:43-44의 정확 측정(34)은 이전 코드라면 4로 계산되어 실패하므로 1차 medium도 해소됐다. ts.ts:66-69는 getLineStarts()로 줄을 자르며, loc.test.ts:48-49는 U+2028과 단독 CR을 확인한다. U+2029는 전용 시험이 없고 컴파일러의 줄 나눔 규칙과 split 정규식(ts.ts:57)으로만 확인했다. count.ts는 제공되지 않았다."
       },
       {
         "criterion": "AC-5",
         "result": "pass",
-        "evidence": "정적 확인이다. cli.ts:23의 existsSync 필터가 작업 트리에 없는 파일을 목록에서 뺀다. run.test.ts:62는 삭제 후 WAIVER-UNUSED 출력을 확인하므로, 예전처럼 70으로 죽으면 실패한다. 다만 종료 코드를 직접 단언하지 않고, 남은 다른 파일을 검사하는지도 확인하지 않는다. 시험은 실행하지 않았다."
+        "evidence": "정적 확인이다. cli.ts:23의 existsSync 필터가 작업 트리에 없는 파일을 뺀다. run.test.ts:62는 삭제 후 WAIVER-UNUSED 출력을 확인하므로, 70으로 죽으면 실패한다. 종료 코드와 남은 파일 검사는 직접 단언하지 않는다. 시험은 실행하지 않았다."
       }
     ],
     "findings": [
       {
-        "severity": "high",
-        "file": "tools/checks/loc/ts.ts",
-        "line": 57,
-        "claim": "여러 줄 JSX 텍스트의 코드 줄 번호가 아래로 밀린다. from은 n.getStart(sf)의 줄인데, JsxText의 getStart는 앞 공백과 개행을 건너뛰어 첫 글자 위치를 준다. n.text는 앞 개행부터 시작하므로 from+i는 앞 개행 수만큼 크다. 그 결과 실제 텍스트 줄이 세어지지 않아 LOC-26·LOC-51 위반이 통과한다. 텍스트 앞에 빈 줄을 충분히 넣으면 길이 제한을 사실상 우회할 수 있다. 밀린 줄 번호가 함수 밖으로 나가 뒤따르는 함수의 빈 줄이나 주석 줄을 코드로 셀 수도 있다(거짓 위반). 이전 코드는 과다 계산만 했으므로 이번 변경이 만든 회귀다. 수정안은 from을 n.pos의 줄로 잡는 것이다(JsxText에만 적용).",
-        "reproduction": "입력 1(LOC-51 우회), a.tsx: [\"function G() {\", \"  return <p>\", ...Array(60).fill(\"\"), ...Array(60).fill(\"    word\"), \"  </p>;\", \"}\"].join(\"\\n\"). 기대는 코드 64줄로 LOC-51이다. 실제 계산은 JsxText의 from이 첫 word 줄(63)이고 첫 word의 split 인덱스가 61이라, word 줄이 124번 줄 이후로 기록된다. 함수에는 4줄 정도만 남아 checkFile(\"a.tsx\", src)가 []를 낸다.\n입력 2(평범한 코드, LOC-26 우회): [\"function F() {\",\"  return (\",\"    <div>\", ...Array(8).fill(\"      <p>\\n        a\\n      </p>\"), \"    </div>\",\"  );\",\"}\"].join(\"\\n\"). 실제 코드 줄은 30이다. 각 JsxText \"\\n        a\\n      \"가 'a' 줄 대신 </p> 줄을 기록하므로 22줄로 계산되어 통과한다.\n확인 방법: tools/checks에서 위 문자열을 checkFile에 넣는다. 기대는 각각 LOC-51 G 64, LOC-26 F 30이다."
+        "severity": "low",
+        "file": "tools/checks/test/loc.test.ts",
+        "line": 46,
+        "claim": "`after` 단언은 헛돈다. 주석은 줄이 밀리면 next()가 26줄이 된다고 하지만, next = tsFn(\"next\", 25)는 모든 줄이 이미 코드 줄이다. 밀린 줄 번호는 Set에 이미 있는 줄에 겹치므로 next는 25로 남는다. 따라서 1차 지적의 '뒤 함수에 거짓 위반' 경로는 시험되지 않는다. 줄 밀림 회귀 자체는 loc.test.ts:44가 잡는다.",
+        "reproduction": "ts.ts:57을 이전 코드(from = lineOf(sf, n.getStart(sf)))로 되돌리고 loc.test.ts:45의 입력을 검사한다. T는 1~10행, next는 11~35행이다. 'word'는 8행 대신 14행으로 기록되지만 14행은 next의 'x++;' 줄이라 결과는 여전히 []이고 단언이 통과한다. 보강안: next() 안의 밀린 위치(14행 부근)를 빈 줄이나 주석 줄로 만들고, next의 코드 줄을 25로 맞춘다."
       },
       {
-        "severity": "medium",
-        "file": "tools/checks/test/loc.test.ts",
-        "line": 41,
-        "claim": "AC-4의 JSX 시험은 위반이 없다는 것만 단언한다. 텍스트 줄이 누락되거나 엉뚱한 줄이 세어져도 통과하므로 ts.ts:57의 줄 밀림을 잡지 못한다. 이 입력에서도 'hello' 대신 바로 아래의 빈 줄이 코드로 기록된다.",
-        "reproduction": "ts.ts:57의 콜백을 아무 줄도 추가하지 않도록(JsxText 전부 무시) 바꿔도 loc.test.ts:40-41은 통과한다. 보강안: 보이는 텍스트 줄이 26줄 이상인 JSX 함수에서 정확한 측정값(예: 'LOC-26 T 30')을 단언하고, 텍스트 사이와 앞에 빈 줄을 함께 넣는다."
+        "severity": "low",
+        "file": "tools/checks/src/cli.ts",
+        "line": 23,
+        "claim": "existsSync 필터는 --write-baseline에도 적용된다. 인덱스에는 있고 작업 트리에만 없는 파일(스테이지하지 않은 삭제, sparse checkout 등)의 기존 기준선 항목이 알림 없이 사라지고 종료 코드는 0이다. 이전에는 70으로 멈춰 기준선이 보존됐다. 파일을 복원하면 검사가 실패하므로 위반이 통과되지는 않는다.",
+        "reproduction": "src/a.ts에 30줄 함수를 두고 커밋한 뒤 --write-baseline을 실행해 지문 1개를 기록한다. `rm src/a.ts`(git rm 아님) 후 `cli.ts loc --write-baseline`을 실행하면 종료 0, fingerprints: []가 된다. `git checkout -- src/a.ts` 후 `cli.ts loc`를 실행하면 LOC-26으로 종료 1이다."
       }
     ]
   },
   {
     "schema": 1,
     "task_id": "tsk_01M96SXYGV31E8743MSSNMNBNW",
-    "head_sha": "b40cc1ad759f48f7c7765643699bed1ebb82b375",
+    "head_sha": "bdf202a8005cf5a73da0e5a562c4688bf2563f79",
     "reviewer": {
       "vendor": "openai",
       "model": "GPT-6",
@@ -67,27 +67,27 @@
       {
         "criterion": "AC-1",
         "result": "pass",
-        "evidence": "`tools/checks/test/loc.test.ts`의 변경은 `body(20, ...)` 뒤, 마지막 `return x` 앞에 빈 줄 또는 주석 줄 10개를 넣어 두 경우 모두 위반 없음(빈 규칙 목록)을 단언한다. 주석·빈 줄을 세는 계산이면 총 32줄이 되어 실패한다고 시험 주석에 명시한다."
+        "evidence": "`tools/checks/test/loc.test.ts`는 마지막 `return x` 앞에 빈 줄 또는 주석 줄 10개를 넣은 사례를 검사한다. 변경된 사례는 함수 본문 22줄이며, LOC-26이 없음을 확인한다. 주석이나 빈 줄을 세면 32줄이 되어 이 단언과 맞지 않는다."
       },
       {
         "criterion": "AC-2",
         "result": "pass",
-        "evidence": "`tools/checks/src/cli.ts`에서 `--write-baseline` 처리 시 `PARSE-ERROR` 또는 `WAIVER-*` 결과를 출력하고 해당 결과가 있으면 코드 1로 반환하며 기준선을 쓰지 않는다. `tools/checks/test/run.test.ts`는 쓰이지 않은 면제에 대해 종료 코드 1, 결과 출력, 기준선 내용 보존을 확인하고 파싱 오류에도 코드 1과 `PARSE-ERROR` 출력을 확인한다."
+        "evidence": "`tools/checks/src/cli.ts`는 `--write-baseline`에서 `PARSE-ERROR` 또는 `WAIVER-*` 결과가 있으면 출력하고 코드 1로 반환하기 전에 기준선 쓰기를 건너뛴다. `tools/checks/test/run.test.ts`는 미사용 면제 시 기준선 파일이 유지되는 것과 파싱 오류 시 코드 1 및 오류 출력을 확인한다. 만료 면제도 `WAIVER-*` 필터에 포함된다."
       },
       {
         "criterion": "AC-3",
         "result": "pass",
-        "evidence": "`tools/checks/test/loc.test.ts`는 `a.py`에 1000개 항을 더하기로 연결한 입력을 검사해 위반 없음으로 끝나야 한다고 단언한다. 설계 문서는 이 입력이 재귀 한도를 올리기 전에는 `RecursionError`를 재현한다고 기록한다."
+        "evidence": "`tools/checks/test/loc.test.ts`는 1000개 항의 덧셈 사슬을 검사해 위반 없이 완료되는지 확인한다. `tools/checks/loc/ts.ts`의 관련 변경은 이 diff에 없으며, 리뷰 대상 변경은 이 회귀 사례를 추가한다."
       },
       {
         "criterion": "AC-4",
         "result": "pass",
-        "evidence": "`tools/checks/loc/ts.ts`는 JSX 텍스트를 줄바꿈 단위로 나눠 보이는 문자가 있는 줄만 코드로 표시하고, `byLine`은 TypeScript `getLineStarts()` 경계로 줄을 나눈다. `tools/checks/test/loc.test.ts`에는 여러 줄 JSX 텍스트의 빈 줄과 U+2028·단독 CR 뒤 LOC-EXCEPTION 사례가 있으며 둘 다 위반 없음으로 단언한다."
+        "evidence": "`tools/checks/loc/ts.ts`의 `byLine`은 TypeScript `getLineStarts()`를 사용하고, JSX 텍스트는 빈 줄을 코드 줄로 넣지 않는다. JSX 줄 번호는 `n.pos` 기준으로 계산한다. 시험에는 JSX 빈 줄과 U+2028·단독 CR 사례가 있다. U+2029는 별도 시험 사례가 없지만 줄 분할과 `getLineStarts()` 구현 모두 이를 처리한다."
       },
       {
         "criterion": "AC-5",
         "result": "pass",
-        "evidence": "`tools/checks/src/cli.ts`의 `listFiles`는 인덱스 목록 중 작업 트리에 존재하지 않는 파일을 제외한다. `tools/checks/test/run.test.ts`는 추적 중인 `src/a.ts`를 삭제한 뒤 전체 검사를 실행하고, 종료 코드 70 대신 면제 미사용 결과가 나오는지 확인한다."
+        "evidence": "`tools/checks/src/cli.ts`의 `listFiles`는 추적 목록에서 작업 트리에 없는 경로를 걸러낸다. `tools/checks/test/run.test.ts`는 추적 중인 `src/a.ts`를 작업 트리에서 삭제한 뒤 검사를 실행한다. `verify.json`은 시험 명령의 종료 코드 0을 기록하지만, 작성자 메모에 따르면 깨끗한 복제본에서는 tools/checks 시험이 건너뛰어진다. 따라서 실행 결과 자체는 이 사례의 검증 근거로 보지 않았다."
       }
     ],
     "findings": []

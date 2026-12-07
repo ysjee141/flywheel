@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M96SXYGV31E8743MSSNMNBNW",
+  "head_sha": "bdf202a8005cf5a73da0e5a562c4688bf2563f79",
+  "reviewer": {
+    "vendor": "openai",
+    "model": "GPT-6",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "`tools/checks/test/loc.test.ts`는 마지막 `return x` 앞에 빈 줄 또는 주석 줄 10개를 넣은 사례를 검사한다. 변경된 사례는 함수 본문 22줄이며, LOC-26이 없음을 확인한다. 주석이나 빈 줄을 세면 32줄이 되어 이 단언과 맞지 않는다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "`tools/checks/src/cli.ts`는 `--write-baseline`에서 `PARSE-ERROR` 또는 `WAIVER-*` 결과가 있으면 출력하고 코드 1로 반환하기 전에 기준선 쓰기를 건너뛴다. `tools/checks/test/run.test.ts`는 미사용 면제 시 기준선 파일이 유지되는 것과 파싱 오류 시 코드 1 및 오류 출력을 확인한다. 만료 면제도 `WAIVER-*` 필터에 포함된다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "`tools/checks/test/loc.test.ts`는 1000개 항의 덧셈 사슬을 검사해 위반 없이 완료되는지 확인한다. `tools/checks/loc/ts.ts`의 관련 변경은 이 diff에 없으며, 리뷰 대상 변경은 이 회귀 사례를 추가한다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "`tools/checks/loc/ts.ts`의 `byLine`은 TypeScript `getLineStarts()`를 사용하고, JSX 텍스트는 빈 줄을 코드 줄로 넣지 않는다. JSX 줄 번호는 `n.pos` 기준으로 계산한다. 시험에는 JSX 빈 줄과 U+2028·단독 CR 사례가 있다. U+2029는 별도 시험 사례가 없지만 줄 분할과 `getLineStarts()` 구현 모두 이를 처리한다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "`tools/checks/src/cli.ts`의 `listFiles`는 추적 목록에서 작업 트리에 없는 경로를 걸러낸다. `tools/checks/test/run.test.ts`는 추적 중인 `src/a.ts`를 작업 트리에서 삭제한 뒤 검사를 실행한다. `verify.json`은 시험 명령의 종료 코드 0을 기록하지만, 작성자 메모에 따르면 깨끗한 복제본에서는 tools/checks 시험이 건너뛰어진다. 따라서 실행 결과 자체는 이 사례의 검증 근거로 보지 않았다."
+    }
+  ],
+  "findings": []
+}

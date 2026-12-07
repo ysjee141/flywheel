@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M96SXYGV31E8743MSSNMNBNW",
+  "head_sha": "bdf202a8005cf5a73da0e5a562c4688bf2563f79",
+  "reviewer": {
+    "vendor": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "session_id": "unknown"
+  },
+  "verdict": "inconclusive",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "정적 확인이며 시험은 실행하지 않았다. loc.test.ts:55-56의 입력은 def 1줄, 본문 20줄, 빈 줄 또는 주석 10줄, return 1줄이다. 덧붙인 줄이 함수 범위 안에 있어 코드는 22줄이고, 빈 줄이나 주석을 세면 32가 되어 실패한다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "정적 확인이다. cli.ts:38-42는 PARSE-ERROR나 WAIVER-* 가 있으면 출력하고 1을 반환하며 writeBaseline을 부르지 않는다. run.test.ts:68-71은 쓰이지 않는 면제와 기준선 불변을, run.test.ts:99-101은 PARSE-ERROR를 확인한다. 기한 지난 면제와 --write-baseline 조합은 시험이 없고 접두사 필터(cli.ts:40)로만 확인했다. run.ts는 제공되지 않았다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "not_checked",
+      "evidence": "loc.test.ts:85에 덧셈 1000개 사슬 입력과 위반 없음 단언이 있다. 그러나 Python 범위 추출 코드는 files/와 patch.diff에 없어, 재귀 순회를 하는지와 한도를 올리는지 확인할 수 없었다. '한도를 올리기 전 코드에서 실패한다'는 것은 작성자 주장뿐이다. 시험을 실행할 수 없었고, 작성자 설명대로면 verify.json의 깨끗한 복제본에서도 tools/checks 시험은 건너뛴다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "정적 확인이다. 1차 high는 고쳐졌다. ts.ts:57은 JsxText 줄 번호를 n.pos에서 시작하므로 n.text의 split 인덱스와 일치한다. 1차 재현 입력 두 가지도 올바른 줄에 기록된다. loc.test.ts:43-44의 정확 측정(34)은 이전 코드라면 4로 계산되어 실패하므로 1차 medium도 해소됐다. ts.ts:66-69는 getLineStarts()로 줄을 자르며, loc.test.ts:48-49는 U+2028과 단독 CR을 확인한다. U+2029는 전용 시험이 없고 컴파일러의 줄 나눔 규칙과 split 정규식(ts.ts:57)으로만 확인했다. count.ts는 제공되지 않았다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "정적 확인이다. cli.ts:23의 existsSync 필터가 작업 트리에 없는 파일을 뺀다. run.test.ts:62는 삭제 후 WAIVER-UNUSED 출력을 확인하므로, 70으로 죽으면 실패한다. 종료 코드와 남은 파일 검사는 직접 단언하지 않는다. 시험은 실행하지 않았다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "low",
+      "file": "tools/checks/test/loc.test.ts",
+      "line": 46,
+      "claim": "`after` 단언은 헛돈다. 주석은 줄이 밀리면 next()가 26줄이 된다고 하지만, next = tsFn(\"next\", 25)는 모든 줄이 이미 코드 줄이다. 밀린 줄 번호는 Set에 이미 있는 줄에 겹치므로 next는 25로 남는다. 따라서 1차 지적의 '뒤 함수에 거짓 위반' 경로는 시험되지 않는다. 줄 밀림 회귀 자체는 loc.test.ts:44가 잡는다.",
+      "reproduction": "ts.ts:57을 이전 코드(from = lineOf(sf, n.getStart(sf)))로 되돌리고 loc.test.ts:45의 입력을 검사한다. T는 1~10행, next는 11~35행이다. 'word'는 8행 대신 14행으로 기록되지만 14행은 next의 'x++;' 줄이라 결과는 여전히 []이고 단언이 통과한다. 보강안: next() 안의 밀린 위치(14행 부근)를 빈 줄이나 주석 줄로 만들고, next의 코드 줄을 25로 맞춘다."
+    },
+    {
+      "severity": "low",
+      "file": "tools/checks/src/cli.ts",
+      "line": 23,
+      "claim": "existsSync 필터는 --write-baseline에도 적용된다. 인덱스에는 있고 작업 트리에만 없는 파일(스테이지하지 않은 삭제, sparse checkout 등)의 기존 기준선 항목이 알림 없이 사라지고 종료 코드는 0이다. 이전에는 70으로 멈춰 기준선이 보존됐다. 파일을 복원하면 검사가 실패하므로 위반이 통과되지는 않는다.",
+      "reproduction": "src/a.ts에 30줄 함수를 두고 커밋한 뒤 --write-baseline을 실행해 지문 1개를 기록한다. `rm src/a.ts`(git rm 아님) 후 `cli.ts loc --write-baseline`을 실행하면 종료 0, fingerprints: []가 된다. `git checkout -- src/a.ts` 후 `cli.ts loc`를 실행하면 LOC-26으로 종료 1이다."
+    }
+  ]
+}
