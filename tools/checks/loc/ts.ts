@@ -52,9 +52,10 @@ function codeLines(sf: ts.SourceFile): Set<number> {
     const kids = n.getChildren(sf);
     if (kids.length) return kids.forEach(walk);
     if (n.kind === ts.SyntaxKind.EndOfFileToken) return;
+    // multi-line JSX text: only its lines with visible characters are code. n.text starts at n.pos, not at the first
+    // visible character (getStart), so lines are numbered from n.pos
+    if (ts.isJsxText(n)) return n.text.split(/\r\n|[\n\r\u2028\u2029]/).forEach((t, i) => t.trim() && lines.add(lineOf(sf, n.pos) + i));
     const from = lineOf(sf, n.getStart(sf));
-    // multi-line JSX text: only its lines with visible characters are code
-    if (ts.isJsxText(n)) return n.text.split(/\r\n|[\n\r\u2028\u2029]/).forEach((t, i) => t.trim() && lines.add(from + i));
     for (let l = from, to = lineOf(sf, n.end); l <= to; l++) lines.add(l);
   };
   walk(sf);

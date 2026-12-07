@@ -39,6 +39,11 @@ test("extra-1: blank and comment-only lines do not count; strings that look like
   assert.deepEqual(rules(checkFile("a.tsx", jsx)), []);
   const text = ["function T() {", "  return <p>", "    hello", ...Array(30).fill(""), "    world", "  </p>;", "}"].join("\n");
   assert.deepEqual(rules(checkFile("a.tsx", text)), []);
+  // exact count: blank lines before the text must not shift it; 4 code lines + 30 text lines = 34
+  const lead = ["function T() {", "  return <p>", ...Array(30).fill(""), ...Array(30).fill("    word"), "  </p>;", "}"].join("\n");
+  assert.deepEqual(rules(checkFile("a.tsx", lead)), ["LOC-26 T 34"]);
+  const after = `${["function T() {", "  return <p>", ...Array(5).fill(""), "    word", "  </p>;", "}"].join("\n")}\n${tsFn("next", 25)}`;
+  assert.deepEqual(rules(checkFile("a.tsx", after)), []);   // shifted lines would land in next() and make it 26
   // U+2028 and a lone CR are line breaks for the compiler; the exception comment is still found right above
   const odd = `const s = "a";\u2028const t = 1;\r// LOC-EXCEPTION: 줄 번호 체계를 컴파일러와 맞춘다.\n${tsFn("mid", 30)}`;
   assert.deepEqual(rules(checkFile("a.ts", odd)), []);
