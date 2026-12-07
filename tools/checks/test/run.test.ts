@@ -58,10 +58,6 @@ test("extra-4: unused and expired waivers fail; a used one passes", { skip }, ()
   const w = (expires: string, symbol = "mid") => `- rule: LOC-26\n  path: src/a.ts\n  symbol: ${symbol}\n  reason: 생성기 출력과 같은 모양을 지킨다\n  expires: "${expires}"\n`;
   r.write("tools/checks/waivers.yaml", w("2999-01-01")); r.commit();
   assert.equal(r.lint().code, 0);
-  // a deleted but still indexed file is skipped
-  rmSync(path.join(r.root, "src/a.ts")); assert.equal(r.lint().out.includes("WAIVER-UNUSED"), true);
-  assert.equal(r.lint("--write-baseline").code, 2);   // would drop the deleted file's entries
-  r.git("checkout", "--", "src/a.ts");
   // a waived finding is not baselined, so the waiver's expiry still ends it
   assert.equal(r.lint("--write-baseline").code, 0);
   assert.deepEqual(JSON.parse(readFileSync(path.join(r.root, "tools/checks/baseline/loc.json"), "utf8")).fingerprints, []);
@@ -70,6 +66,8 @@ test("extra-4: unused and expired waivers fail; a used one passes", { skip }, ()
   const before = "{\"schema\":1,\"checker\":\"loc\",\"fingerprints\":[\"0000000000000000\"]}";
   r.write("tools/checks/baseline/loc.json", before);
   const noWrite = r.lint("--write-baseline"); assert.equal(noWrite.code, 1); assert.match(noWrite.out, /WAIVER-UNUSED/);
+  r.write("tools/checks/waivers.yaml", w("2000-01-01"));
+  const expiredNoWrite = r.lint("--write-baseline"); assert.equal(expiredNoWrite.code, 1); assert.match(expiredNoWrite.out, /WAIVER-EXPIRED/);
   assert.equal(readFileSync(path.join(r.root, "tools/checks/baseline/loc.json"), "utf8"), before);   // not written
   r.write("tools/checks/waivers.yaml", w("2000-01-01")); r.commit();
   const expired = r.lint(); assert.equal(expired.code, 1); assert.match(expired.out, /WAIVER-EXPIRED/); assert.match(expired.out, /LOC-26/);
@@ -83,6 +81,18 @@ test("AC-5: this repository passes against its committed baseline", { skip }, ()
   const root = path.resolve(import.meta.dirname, "../../..");
   const r = spawnSync(process.execPath, [CLI, "loc", "--root", root], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stdout + r.stderr);
+});
+
+test("AC-5: a file deleted from the working tree is skipped; the rest is checked; both modes judge its waiver alike", { skip }, () => {
+  const r = repo();
+  r.write("src/a.ts", fn("ok", 5)); r.write("src/b.ts", fn("ok", 5));
+  r.write("tools/checks/waivers.yaml", "- rule: LOC-26\n  path: src/a.ts\n  reason: 생성기 출력과 같은 모양을 지킨다\n  expires: \"2999-01-01\"\n");
+  const base = r.commit();
+  r.write("src/b.ts", fn("big", 51)); r.commit();
+  rmSync(path.join(r.root, "src/a.ts"));
+  const full = r.lint(); assert.equal(full.code, 1); assert.match(full.out, /LOC-51 src\/b.ts/); assert.match(full.out, /WAIVER-UNUSED src\/a.ts/);
+  const changed = r.lint("--changed-from", base); assert.equal(changed.code, 1); assert.match(changed.out, /LOC-51 src\/b.ts/); assert.match(changed.out, /WAIVER-UNUSED src\/a.ts/);
+  assert.equal(r.lint("--write-baseline").code, 2);   // would drop the deleted file's entries
 });
 
 test("malformed baseline or waivers, YAML anchors and tags, bad arguments: exit 2", { skip }, () => {
@@ -101,5 +111,6 @@ test("malformed baseline or waivers, YAML anchors and tags, bad arguments: exit 
   r.write("tools/checks/baseline/loc.json", JSON.stringify({ schema: 1, checker: "loc", fingerprints: [] }));
   r.write("src/broken.ts", "function ("); r.commit();
   const parse = r.lint("--write-baseline"); assert.equal(parse.code, 1); assert.match(parse.out, /PARSE-ERROR/);
+  assert.equal(readFileSync(path.join(r.root, "tools/checks/baseline/loc.json"), "utf8"), JSON.stringify({ schema: 1, checker: "loc", fingerprints: [] }));
   assert.ok(readFileSync(path.join(r.root, "tools/checks/waivers.yaml"), "utf8").length > 0);
 });

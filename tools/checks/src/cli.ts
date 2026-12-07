@@ -35,9 +35,11 @@ async function main(argv: string[]): Promise<number> {
   const missing = listed.filter((f) => !existsSync(path.join(root, f)));
   if (o["write-baseline"] && missing.length) throw new InputError(`files in the index but not in the working tree: ${missing.join(", ")}`);
   const files = listed.filter((f) => !missing.includes(f));
+  // the full set for waiver checks leaves out deleted files too, so both modes judge a waiver the same way
+  const known = o["changed-from"] ? listFiles(root).filter((f) => existsSync(path.join(root, f))) : files;
   const baseFile = o.baseline ? path.resolve(o.baseline) : path.join(root, "tools/checks/baseline/loc.json");
   const waivers = readWaivers(path.join(root, "tools/checks/waivers.yaml"));
-  const { report, unwaived } = await runChecks(locChecker, files, o["changed-from"] ? listFiles(root) : files, root, o["write-baseline"] ? new Set() : readBaseline(baseFile, "loc"), waivers);
+  const { report, unwaived } = await runChecks(locChecker, files, known, root, o["write-baseline"] ? new Set() : readBaseline(baseFile, "loc"), waivers);
   // a waived finding stays out of the baseline, so the waiver's expiry still ends it
   if (o["write-baseline"]) {
     // waiver problems and unparsable files must be fixed, never baselined
