@@ -19,8 +19,7 @@ const git = (root: string, args: string[]) =>
 export function listFiles(root: string, changedFrom?: string): string[] {
   const out = changedFrom ? git(root, ["diff", "--name-only", "-z", "--no-renames", "--diff-filter=d", `${changedFrom}...HEAD`]) : git(root, ["ls-files", "-z"]);
   const ex = readFileSync(path.join(HERE, "loc/exclude.txt"), "utf8").split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#"));
-  // a file deleted from the working tree but still in the index is skipped, not a crash
-  return out.split("\0").filter((f) => f && supported(f) && !ex.some((p) => path.matchesGlob(f, p)) && existsSync(path.join(root, f)));
+  return out.split("\0").filter((f) => f && supported(f) && !ex.some((p) => path.matchesGlob(f, p)));
 }
 
 async function main(argv: string[]): Promise<number> {
@@ -30,7 +29,12 @@ async function main(argv: string[]): Promise<number> {
   const root = path.resolve(o.root ?? git(process.cwd(), ["rev-parse", "--show-toplevel"]).trim());
   // a baseline built from changed files only would drop every other file's entries
   if (o["write-baseline"] && o["changed-from"]) throw new InputError("--write-baseline checks the whole tree; drop --changed-from");
-  const files = listFiles(root, o["changed-from"]);
+  const listed = listFiles(root, o["changed-from"]);
+  // a file deleted from the working tree but still in the index is skipped, not a crash; a baseline written without
+  // it would silently drop its entries, so --write-baseline refuses
+  const missing = listed.filter((f) => !existsSync(path.join(root, f)));
+  if (o["write-baseline"] && missing.length) throw new InputError(`files in the index but not in the working tree: ${missing.join(", ")}`);
+  const files = listed.filter((f) => !missing.includes(f));
   const baseFile = o.baseline ? path.resolve(o.baseline) : path.join(root, "tools/checks/baseline/loc.json");
   const waivers = readWaivers(path.join(root, "tools/checks/waivers.yaml"));
   const { report, unwaived } = await runChecks(locChecker, files, o["changed-from"] ? listFiles(root) : files, root, o["write-baseline"] ? new Set() : readBaseline(baseFile, "loc"), waivers);

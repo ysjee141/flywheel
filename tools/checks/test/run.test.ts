@@ -59,7 +59,9 @@ test("extra-4: unused and expired waivers fail; a used one passes", { skip }, ()
   r.write("tools/checks/waivers.yaml", w("2999-01-01")); r.commit();
   assert.equal(r.lint().code, 0);
   // a deleted but still indexed file is skipped
-  rmSync(path.join(r.root, "src/a.ts")); assert.equal(r.lint().out.includes("WAIVER-UNUSED"), true); r.git("checkout", "--", "src/a.ts");
+  rmSync(path.join(r.root, "src/a.ts")); assert.equal(r.lint().out.includes("WAIVER-UNUSED"), true);
+  assert.equal(r.lint("--write-baseline").code, 2);   // would drop the deleted file's entries
+  r.git("checkout", "--", "src/a.ts");
   // a waived finding is not baselined, so the waiver's expiry still ends it
   assert.equal(r.lint("--write-baseline").code, 0);
   assert.deepEqual(JSON.parse(readFileSync(path.join(r.root, "tools/checks/baseline/loc.json"), "utf8")).fingerprints, []);

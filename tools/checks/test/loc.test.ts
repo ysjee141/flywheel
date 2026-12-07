@@ -35,20 +35,6 @@ test("extra-1: blank and comment-only lines do not count; strings that look like
   const blank = (c: string, a: string[]) => ["function f() {", body(20), ...a, "}"].join("\n").replace("function f() {", c);
   for (const extra of [Array(10).fill(""), Array(10).fill("  // note"), Array(10).fill("  /* note */")])
     assert.deepEqual(rules(checkFile("a.ts", blank("function f() {", extra))), []);
-  const jsx = ["function F() {", "  return (", "    <div>", ...Array(30).fill("      {/* note */}"), "    </div>", "  );", "}"].join("\n");
-  assert.deepEqual(rules(checkFile("a.tsx", jsx)), []);
-  const text = ["function T() {", "  return <p>", "    hello", ...Array(30).fill(""), "    world", "  </p>;", "}"].join("\n");
-  assert.deepEqual(rules(checkFile("a.tsx", text)), []);
-  // exact count: blank lines before the text must not shift it; 4 code lines + 30 text lines = 34
-  const lead = ["function T() {", "  return <p>", ...Array(30).fill(""), ...Array(30).fill("    word"), "  </p>;", "}"].join("\n");
-  assert.deepEqual(rules(checkFile("a.tsx", lead)), ["LOC-26 T 34"]);
-  const after = `${["function T() {", "  return <p>", ...Array(5).fill(""), "    word", "  </p>;", "}"].join("\n")}\n${tsFn("next", 25)}`;
-  assert.deepEqual(rules(checkFile("a.tsx", after)), []);   // shifted lines would land in next() and make it 26
-  // U+2028 and a lone CR are line breaks for the compiler; the exception comment is still found right above
-  const odd = `const s = "a";\u2028const t = 1;\r// LOC-EXCEPTION: 줄 번호 체계를 컴파일러와 맞춘다.\n${tsFn("mid", 30)}`;
-  assert.deepEqual(rules(checkFile("a.ts", odd)), []);
-  const tpl = ["function f() {", "  const s = `", ...Array(27).fill("// not a comment"), "`;", "}"].join("\n");
-  assert.deepEqual(rules(checkFile("a.ts", tpl)), ["LOC-26 f 31"]);
   const pyMixed = ["def f():", body(9, "    x = 1"), ...Array(10).fill(""), ...Array(10).fill("    # note"), "    return x"].join("\n");
   assert.deepEqual(rules(checkFile("a.py", pyMixed)), []);
   // 22 code lines with 10 blank or comment lines before the last statement: counting them would make 32 and fail
@@ -56,6 +42,25 @@ test("extra-1: blank and comment-only lines do not count; strings that look like
     assert.deepEqual(rules(checkFile("a.py", ["def f():", body(20, "    x = 1"), ...extra, "    return x"].join("\n"))), []);
   const py = ["def f():", "    s = '''", ...Array(27).fill("# not a comment"), "'''", ...Array(10).fill("    # note"), "    return s"].join("\n");
   assert.deepEqual(rules(checkFile("a.py", py)), ["LOC-26 f 31"]);
+});
+
+test("JSX: comment and blank text lines do not count, text lines are numbered from the text start", { skip }, () => {
+  const jsx = ["function F() {", "  return (", "    <div>", ...Array(30).fill("      {/* note */}"), "    </div>", "  );", "}"].join("\n");
+  assert.deepEqual(rules(checkFile("a.tsx", jsx)), []);
+  const text = ["function T() {", "  return <p>", "    hello", ...Array(30).fill(""), "    world", "  </p>;", "}"].join("\n");
+  assert.deepEqual(rules(checkFile("a.tsx", text)), []);
+  // exact count: blank lines before the text must not shift it; 4 code lines + 30 text lines = 34
+  const lead = ["function T() {", "  return <p>", ...Array(30).fill(""), ...Array(30).fill("    word"), "  </p>;", "}"].join("\n");
+  assert.deepEqual(rules(checkFile("a.tsx", lead)), ["LOC-26 T 34"]);
+  // shifted by the 6 leading line breaks, "word" would land on a blank line inside next() and make it 26
+  const next = ["function next() {", ...Array(8).fill(""), body(23), "}"].join("\n");
+  const after = `${["function T() {", "  return <p>", ...Array(5).fill(""), "    word", "  </p>;", "}"].join("\n")}\n${next}`;
+  assert.deepEqual(rules(checkFile("a.tsx", after)), []);
+  // U+2028 and a lone CR are line breaks for the compiler; the exception comment is still found right above
+  const odd = `const s = "a";\u2028const t = 1;\r// LOC-EXCEPTION: 줄 번호 체계를 컴파일러와 맞춘다.\n${tsFn("mid", 30)}`;
+  assert.deepEqual(rules(checkFile("a.ts", odd)), []);
+  const tpl = ["function f() {", "  const s = `", ...Array(27).fill("// not a comment"), "`;", "}"].join("\n");
+  assert.deepEqual(rules(checkFile("a.ts", tpl)), ["LOC-26 f 31"]);
 });
 
 test("each function counts: methods, arrows, nested, and call callbacks by their label", { skip }, () => {
