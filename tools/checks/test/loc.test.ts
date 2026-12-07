@@ -37,12 +37,18 @@ test("extra-1: blank and comment-only lines do not count; strings that look like
     assert.deepEqual(rules(checkFile("a.ts", blank("function f() {", extra))), []);
   const jsx = ["function F() {", "  return (", "    <div>", ...Array(30).fill("      {/* note */}"), "    </div>", "  );", "}"].join("\n");
   assert.deepEqual(rules(checkFile("a.tsx", jsx)), []);
+  const text = ["function T() {", "  return <p>", "    hello", ...Array(30).fill(""), "    world", "  </p>;", "}"].join("\n");
+  assert.deepEqual(rules(checkFile("a.tsx", text)), []);
+  // U+2028 and a lone CR are line breaks for the compiler; the exception comment is still found right above
+  const odd = `const s = "a";\u2028const t = 1;\r// LOC-EXCEPTION: 줄 번호 체계를 컴파일러와 맞춘다.\n${tsFn("mid", 30)}`;
+  assert.deepEqual(rules(checkFile("a.ts", odd)), []);
   const tpl = ["function f() {", "  const s = `", ...Array(27).fill("// not a comment"), "`;", "}"].join("\n");
   assert.deepEqual(rules(checkFile("a.ts", tpl)), ["LOC-26 f 31"]);
   const pyMixed = ["def f():", body(9, "    x = 1"), ...Array(10).fill(""), ...Array(10).fill("    # note"), "    return x"].join("\n");
   assert.deepEqual(rules(checkFile("a.py", pyMixed)), []);
+  // 22 code lines with 10 blank or comment lines before the last statement: counting them would make 32 and fail
   for (const extra of [Array(10).fill(""), Array(10).fill("    # note")])
-    assert.deepEqual(rules(checkFile("a.py", ["def f():", body(21, "    x = 1"), ...extra].join("\n"))), []);
+    assert.deepEqual(rules(checkFile("a.py", ["def f():", body(20, "    x = 1"), ...extra, "    return x"].join("\n"))), []);
   const py = ["def f():", "    s = '''", ...Array(27).fill("# not a comment"), "'''", ...Array(10).fill("    # note"), "    return s"].join("\n");
   assert.deepEqual(rules(checkFile("a.py", py)), ["LOC-26 f 31"]);
 });
@@ -70,5 +76,6 @@ test("same-named functions get distinct symbols; TS decorators stay outside the 
 test("a file that does not parse is a PARSE-ERROR finding", { skip }, () => {
   assert.deepEqual(checkFile("a.ts", "function (").map((f) => f.rule), ["PARSE-ERROR"]);
   assert.deepEqual(checkFile("a.py", "def f(:\n").map((f) => f.rule), ["PARSE-ERROR"]);
-  assert.deepEqual(checkFile("a.py", `x = ${"(".repeat(150)}1${")".repeat(150)}\n`).map((f) => f.rule), []);
+  // 1000 chained additions nest the AST deeper than python's default recursion limit (fails without the raised limit)
+  assert.deepEqual(checkFile("a.py", `x = ${Array(1000).fill("1").join("+")}\n`).map((f) => f.rule), []);
 });

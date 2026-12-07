@@ -4,7 +4,7 @@
 // from the checked tree: they are the reviewed way to allow one (R2, reason, expiry; DS-05 5.1).
 // Exit codes: 0 pass, 1 new findings, 2 input error, 70 internal error.
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { InputError, readBaseline, readWaivers } from "./baseline.ts";
@@ -19,7 +19,8 @@ const git = (root: string, args: string[]) =>
 export function listFiles(root: string, changedFrom?: string): string[] {
   const out = changedFrom ? git(root, ["diff", "--name-only", "-z", "--no-renames", "--diff-filter=d", `${changedFrom}...HEAD`]) : git(root, ["ls-files", "-z"]);
   const ex = readFileSync(path.join(HERE, "loc/exclude.txt"), "utf8").split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#"));
-  return out.split("\0").filter((f) => f && supported(f) && !ex.some((p) => path.matchesGlob(f, p)));
+  // a file deleted from the working tree but still in the index is skipped, not a crash
+  return out.split("\0").filter((f) => f && supported(f) && !ex.some((p) => path.matchesGlob(f, p)) && existsSync(path.join(root, f)));
 }
 
 async function main(argv: string[]): Promise<number> {
@@ -34,7 +35,12 @@ async function main(argv: string[]): Promise<number> {
   const waivers = readWaivers(path.join(root, "tools/checks/waivers.yaml"));
   const { report, unwaived } = await runChecks(locChecker, files, o["changed-from"] ? listFiles(root) : files, root, o["write-baseline"] ? new Set() : readBaseline(baseFile, "loc"), waivers);
   // a waived finding stays out of the baseline, so the waiver's expiry still ends it
-  if (o["write-baseline"]) return writeBaseline(baseFile, unwaived.map((f) => f.fingerprint));
+  if (o["write-baseline"]) {
+    // waiver problems and unparsable files must be fixed, never baselined
+    const stop = report.findings.filter((f) => f.rule === "PARSE-ERROR" || f.rule.startsWith("WAIVER-"));
+    for (const f of stop) console.log(`${f.rule} ${f.file}:${f.line} ${f.message}`);
+    return stop.length ? 1 : writeBaseline(baseFile, unwaived.map((f) => f.fingerprint));
+  }
   if (o.json) console.log(JSON.stringify(report, null, 1));
   else for (const f of report.findings) console.log(`${f.rule} ${f.file}:${f.line} ${f.message}`);
   if (!o.json) console.error(`loc: ${files.length} files, ${report.findings.length} new findings`);

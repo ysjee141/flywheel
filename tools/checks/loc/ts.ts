@@ -52,10 +52,19 @@ function codeLines(sf: ts.SourceFile): Set<number> {
     const kids = n.getChildren(sf);
     if (kids.length) return kids.forEach(walk);
     if (n.kind === ts.SyntaxKind.EndOfFileToken) return;
-    for (let l = lineOf(sf, n.getStart(sf)), to = lineOf(sf, n.end); l <= to; l++) lines.add(l);
+    const from = lineOf(sf, n.getStart(sf));
+    // multi-line JSX text: only its lines with visible characters are code
+    if (ts.isJsxText(n)) return n.text.split(/\r\n|[\n\r\u2028\u2029]/).forEach((t, i) => t.trim() && lines.add(from + i));
+    for (let l = from, to = lineOf(sf, n.end); l <= to; l++) lines.add(l);
   };
   walk(sf);
   return lines;
+}
+
+/** Source lines cut where the compiler starts them (it also breaks at CR, U+2028, U+2029), so line N here is line N in ranges. */
+function byLine(sf: ts.SourceFile): string[] {
+  const starts = sf.getLineStarts();
+  return starts.map((s, i) => sf.text.slice(s, starts[i + 1] ?? sf.text.length));
 }
 
 export function parseTs(file: string, text: string): Parsed | { error: string } {
@@ -63,5 +72,5 @@ export function parseTs(file: string, text: string): Parsed | { error: string } 
   const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, kind);
   const diag = (sf as unknown as { parseDiagnostics: ts.Diagnostic[] }).parseDiagnostics;
   if (diag.length) return { error: `${lineOf(sf, diag[0].start ?? 0)}: ${ts.flattenDiagnosticMessageText(diag[0].messageText, " ")}` };
-  return { ranges: ranges(sf), codeLines: codeLines(sf), lines: text.split("\n") };
+  return { ranges: ranges(sf), codeLines: codeLines(sf), lines: byLine(sf) };
 }
