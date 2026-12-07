@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M96SXYGV31E8743MSSNMNBNW",
+  "head_sha": "b40cc1ad759f48f7c7765643699bed1ebb82b375",
+  "reviewer": {
+    "vendor": "openai",
+    "model": "GPT-6",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "`tools/checks/test/loc.test.ts`의 변경은 `body(20, ...)` 뒤, 마지막 `return x` 앞에 빈 줄 또는 주석 줄 10개를 넣어 두 경우 모두 위반 없음(빈 규칙 목록)을 단언한다. 주석·빈 줄을 세는 계산이면 총 32줄이 되어 실패한다고 시험 주석에 명시한다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "`tools/checks/src/cli.ts`에서 `--write-baseline` 처리 시 `PARSE-ERROR` 또는 `WAIVER-*` 결과를 출력하고 해당 결과가 있으면 코드 1로 반환하며 기준선을 쓰지 않는다. `tools/checks/test/run.test.ts`는 쓰이지 않은 면제에 대해 종료 코드 1, 결과 출력, 기준선 내용 보존을 확인하고 파싱 오류에도 코드 1과 `PARSE-ERROR` 출력을 확인한다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "`tools/checks/test/loc.test.ts`는 `a.py`에 1000개 항을 더하기로 연결한 입력을 검사해 위반 없음으로 끝나야 한다고 단언한다. 설계 문서는 이 입력이 재귀 한도를 올리기 전에는 `RecursionError`를 재현한다고 기록한다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "`tools/checks/loc/ts.ts`는 JSX 텍스트를 줄바꿈 단위로 나눠 보이는 문자가 있는 줄만 코드로 표시하고, `byLine`은 TypeScript `getLineStarts()` 경계로 줄을 나눈다. `tools/checks/test/loc.test.ts`에는 여러 줄 JSX 텍스트의 빈 줄과 U+2028·단독 CR 뒤 LOC-EXCEPTION 사례가 있으며 둘 다 위반 없음으로 단언한다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "`tools/checks/src/cli.ts`의 `listFiles`는 인덱스 목록 중 작업 트리에 존재하지 않는 파일을 제외한다. `tools/checks/test/run.test.ts`는 추적 중인 `src/a.ts`를 삭제한 뒤 전체 검사를 실행하고, 종료 코드 70 대신 면제 미사용 결과가 나오는지 확인한다."
+    }
+  ],
+  "findings": []
+}

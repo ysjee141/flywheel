@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M96SXYGV31E8743MSSNMNBNW",
+  "head_sha": "b40cc1ad759f48f7c7765643699bed1ebb82b375",
+  "reviewer": {
+    "vendor": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "session_id": "unknown"
+  },
+  "verdict": "fail",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "정적 확인이다. loc.test.ts:50-51의 입력은 def 1줄, 본문 20줄, 빈 줄 또는 주석 10줄, return 1줄이다. 덧붙인 줄이 마지막 문장 앞이라 함수 범위 안에 있다. 코드 줄은 22이고, 빈 줄이나 주석을 세면 32가 되어 LOC-26이 나온다. 시험은 직접 실행하지 않았다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "정적 확인이다. cli.ts:38-42는 PARSE-ERROR나 WAIVER-* 위반이 있으면 출력하고 1을 반환하며 writeBaseline을 부르지 않는다. run.test.ts:68-71은 쓰이지 않는 면제와 기준선 불변을, run.test.ts:99-101은 PARSE-ERROR를 확인한다. 기한 지난 면제의 --write-baseline 사례는 시험에 없고 접두사 필터(cli.ts:40)로만 확인했다. run.ts는 제공되지 않았고 시험은 실행하지 않았다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "not_checked",
+      "evidence": "loc.test.ts:80에서 덧셈 1000개 사슬 입력은 확인했다. Python 범위 추출 코드(재귀 한도 설정)는 files/에 없고 시험도 실행할 수 없었다. 한도를 올리기 전 코드에서 실패한다는 것은 작성자 주장만 있다. verify.json의 깨끗한 복제본에서는 tools/checks 시험이 건너뛰어진다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "fail",
+      "evidence": "ts.ts:55-57에서 JsxText의 from은 getStart()의 줄이다. TypeScript의 getStart는 JsxText 앞의 공백과 개행을 건너뛴다. 반면 n.text는 그 앞 개행을 포함한다. 그래서 from+i가 아래로 밀려, 보이는 글자가 있는 줄은 빠지고 빈 줄이 코드로 잡힌다. 컴파일러 소스 지식에 근거한 정적 분석이며 실행 확인은 하지 못했다. U+2028·단독 CR 처리(ts.ts:65-68, loc.test.ts:43-44)는 맞아 보인다. U+2029 시험은 없다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "정적 확인이다. cli.ts:23의 existsSync 필터가 작업 트리에 없는 파일을 목록에서 뺀다. run.test.ts:62는 삭제 후 WAIVER-UNUSED 출력을 확인하므로, 예전처럼 70으로 죽으면 실패한다. 다만 종료 코드를 직접 단언하지 않고, 남은 다른 파일을 검사하는지도 확인하지 않는다. 시험은 실행하지 않았다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "high",
+      "file": "tools/checks/loc/ts.ts",
+      "line": 57,
+      "claim": "여러 줄 JSX 텍스트의 코드 줄 번호가 아래로 밀린다. from은 n.getStart(sf)의 줄인데, JsxText의 getStart는 앞 공백과 개행을 건너뛰어 첫 글자 위치를 준다. n.text는 앞 개행부터 시작하므로 from+i는 앞 개행 수만큼 크다. 그 결과 실제 텍스트 줄이 세어지지 않아 LOC-26·LOC-51 위반이 통과한다. 텍스트 앞에 빈 줄을 충분히 넣으면 길이 제한을 사실상 우회할 수 있다. 밀린 줄 번호가 함수 밖으로 나가 뒤따르는 함수의 빈 줄이나 주석 줄을 코드로 셀 수도 있다(거짓 위반). 이전 코드는 과다 계산만 했으므로 이번 변경이 만든 회귀다. 수정안은 from을 n.pos의 줄로 잡는 것이다(JsxText에만 적용).",
+      "reproduction": "입력 1(LOC-51 우회), a.tsx: [\"function G() {\", \"  return <p>\", ...Array(60).fill(\"\"), ...Array(60).fill(\"    word\"), \"  </p>;\", \"}\"].join(\"\\n\"). 기대는 코드 64줄로 LOC-51이다. 실제 계산은 JsxText의 from이 첫 word 줄(63)이고 첫 word의 split 인덱스가 61이라, word 줄이 124번 줄 이후로 기록된다. 함수에는 4줄 정도만 남아 checkFile(\"a.tsx\", src)가 []를 낸다.\n입력 2(평범한 코드, LOC-26 우회): [\"function F() {\",\"  return (\",\"    <div>\", ...Array(8).fill(\"      <p>\\n        a\\n      </p>\"), \"    </div>\",\"  );\",\"}\"].join(\"\\n\"). 실제 코드 줄은 30이다. 각 JsxText \"\\n        a\\n      \"가 'a' 줄 대신 </p> 줄을 기록하므로 22줄로 계산되어 통과한다.\n확인 방법: tools/checks에서 위 문자열을 checkFile에 넣는다. 기대는 각각 LOC-51 G 64, LOC-26 F 30이다."
+    },
+    {
+      "severity": "medium",
+      "file": "tools/checks/test/loc.test.ts",
+      "line": 41,
+      "claim": "AC-4의 JSX 시험은 위반이 없다는 것만 단언한다. 텍스트 줄이 누락되거나 엉뚱한 줄이 세어져도 통과하므로 ts.ts:57의 줄 밀림을 잡지 못한다. 이 입력에서도 'hello' 대신 바로 아래의 빈 줄이 코드로 기록된다.",
+      "reproduction": "ts.ts:57의 콜백을 아무 줄도 추가하지 않도록(JsxText 전부 무시) 바꿔도 loc.test.ts:40-41은 통과한다. 보강안: 보이는 텍스트 줄이 26줄 이상인 JSX 함수에서 정확한 측정값(예: 'LOC-26 T 30')을 단언하고, 텍스트 사이와 앞에 빈 줄을 함께 넣는다."
+    }
+  ]
+}
