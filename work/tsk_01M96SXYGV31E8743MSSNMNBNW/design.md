@@ -16,6 +16,13 @@ ADR: docs/design/DS-05-check-tools-and-schemas.md (새 패키지·의존성 변�
 
 - 대안: 이 지적들을 받아들인 위험으로 두기. medium 2건은 시험 공백과 AC-4 위반이라 받아들이지 않는다.
 
+## 구조
+
+- 구조는 W0-12 그대로다(`tools/checks/src` 공통 실행기, `tools/checks/loc` 언어별 범위와 공통 계산기). 바뀌는 곳:
+  - `loc/ts.ts`: 코드 줄 집합(JsxText 줄 단위), `lines`를 `getLineStarts()`로 자름.
+  - `loc/check.ts`·`src/cli.ts`: 전체 검사에서 없는 파일 건너뛰기, `--write-baseline` 거부 조건.
+  - 시험 두 파일.
+
 ## 시험 계획
 
 ### 시험 사례
