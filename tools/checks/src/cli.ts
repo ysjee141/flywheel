@@ -4,7 +4,7 @@
 // from the checked tree: they are the reviewed way to allow one (R2, reason, expiry; DS-05 5.1).
 // Exit codes: 0 pass, 1 new findings, 2 input error, 70 internal error.
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { InputError, readBaseline, readWaivers } from "./baseline.ts";
@@ -26,7 +26,9 @@ async function main(argv: string[]): Promise<number> {
   const { values: o, positionals } = parseArgs({ args: argv, allowPositionals: true, options: {
     "changed-from": { type: "string" }, json: { type: "boolean" }, "write-baseline": { type: "boolean" }, root: { type: "string" }, baseline: { type: "string" } } });
   if (positionals[0] !== "loc" || positionals.length !== 1) throw new InputError("usage: cli.ts loc [--changed-from <sha>] [--json] [--write-baseline] [--root <dir>] [--baseline <file>]");
-  const root = path.resolve(o.root ?? git(process.cwd(), ["rev-parse", "--show-toplevel"]).trim());
+  const root = git(o.root ?? process.cwd(), ["rev-parse", "--show-toplevel"]).trim();
+  // git diff names paths from the top level; a subfolder root would make every changed file look deleted
+  if (o.root && realpathSync(o.root) !== realpathSync(root)) throw new InputError(`--root must be the repository's top level (${root}), not a subfolder`);
   // a baseline built from changed files only would drop every other file's entries
   if (o["write-baseline"] && o["changed-from"]) throw new InputError("--write-baseline checks the whole tree; drop --changed-from");
   const listed = listFiles(root, o["changed-from"]);

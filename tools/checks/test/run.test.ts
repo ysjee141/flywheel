@@ -1,7 +1,7 @@
 // extra-3 (baseline), extra-4 (unused waiver), input errors and --changed-from through the CLI (DS-05 10).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -93,6 +93,20 @@ test("AC-5: a file deleted from the working tree is skipped; the rest is checked
   const full = r.lint(); assert.equal(full.code, 1); assert.match(full.out, /LOC-51 src\/b.ts/); assert.match(full.out, /WAIVER-UNUSED src\/a.ts/);
   const changed = r.lint("--changed-from", base); assert.equal(changed.code, 1); assert.match(changed.out, /LOC-51 src\/b.ts/); assert.match(changed.out, /WAIVER-UNUSED src\/a.ts/);
   assert.equal(r.lint("--write-baseline").code, 2);   // would drop the deleted file's entries
+});
+
+test("--root must be the top level: a subfolder is an input error, a linked top level or a subfolder cwd works", { skip }, () => {
+  const r = repo();
+  r.write("src/a.ts", fn("ok", 5)); const base = r.commit();
+  r.write("src/b.ts", fn("big", 51)); r.commit();
+  const run = (cwd: string, ...a: string[]) => spawnSync(process.execPath, [CLI, "loc", ...a], { cwd, encoding: "utf8" }).status;
+  const sub = path.join(r.root, "src");
+  assert.equal(run(r.root, "--root", sub), 2);
+  assert.equal(run(r.root, "--root", sub, "--changed-from", base), 2);
+  const link = `${r.root}-link`; symlinkSync(r.root, link);
+  assert.equal(run(r.root, "--root", link, "--changed-from", base), 1);
+  assert.equal(run(sub, "--changed-from", base), 1);
+  assert.equal(run(sub), 1);
 });
 
 test("malformed baseline or waivers, YAML anchors and tags, bad arguments: exit 2", { skip }, () => {
