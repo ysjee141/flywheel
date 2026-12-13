@@ -49,9 +49,6 @@ verify:
     - --test
     - tools/checks/test/
     - tools/fwb/test/
-  - - node
-    - tools/checks/src/cli.ts
-    - all
 change_scope:
   modify:
     - tools/checks/src/cli.ts

@@ -51,6 +51,8 @@ flowchart LR
 2. mermaid 검사기와 시험, 저장소 전체 0건
 3. CI 단계, fwb verify → 리뷰(R2)
 
+- fwb verify의 깨끗한 복제본에는 node_modules가 없다(FB-0008). 그래서 verify 명령은 시험만 두고(의존성이 필요한 시험은 건너뜀), 저장소 전체 `cli.ts all` 검사는 CI와 로컬 `run.test.ts`가 맡는다. 처음 verify에서 `cli.ts all`이 AC-3대로 70으로 멈춰 뺐다.
+
 ## 작업
 
 ### 변경 범위
