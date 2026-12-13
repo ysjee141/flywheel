@@ -27,6 +27,7 @@ test("AC-2: a closing fence must be as long, same character, no info string", ()
 test("AC-2: an unclosed mermaid fence runs to the end; inline mentions and other info words are not blocks", () => {
   assert.deepEqual(lines("text ```mermaid``` here\n```mermaidx\nx\n```\n``` mermaid`x\n```mermaid\nlast"), [[7, "last"]]);
   assert.deepEqual(lines("```mermaid\r\na\r\n```\r\n"), [[2, "a"]]);
+  assert.deepEqual(lines("x\r```mermaid\ra\rb\r```\r"), [[3, "a\nb"]]);   // a lone CR ends a line too
 });
 
 function tree(files: Record<string, string>): string {
@@ -46,6 +47,11 @@ test("AC-1: a broken block is MERMAID-PARSE at its first line; a good one and no
   const moved = tree({ "a.md": "intro\n\n\n```mermaid\nflowchart LR\n  A[x --> B\n```\n" });
   const r2 = await makeMermaidChecker().run(["a.md"], moved);
   assert.ok(r2.ok); assert.equal(r2.value[0].fingerprint, r.value[0].fingerprint);
+  // a copy of the same broken block in the same file gets its own fingerprint
+  const copied = tree({ "a.md": "```mermaid\nflowchart LR\n  A[x --> B\n```\n\n```mermaid\nflowchart LR\n  A[x --> B\n```\n" });
+  const r3 = await makeMermaidChecker().run(["a.md"], copied);
+  assert.ok(r3.ok); assert.equal(new Set(r3.value.map((f) => f.fingerprint)).size, 2);
+  assert.ok(r3.value.some((f) => f.fingerprint === r.value[0].fingerprint));
 });
 
 test("AC-3: mermaid that cannot load fails the whole check, even with no blocks", async () => {

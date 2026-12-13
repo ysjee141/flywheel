@@ -15,7 +15,7 @@ const CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
 export function mermaidBlocks(text: string): Block[] {
   const out: Block[] = [];
   let open: { indent: number; fence: string; mermaid: boolean; line: number; body: string[] } | null = null;
-  const lines = text.split(/\r?\n/);
+  const lines = text.split(/\r\n|\r|\n/);   // CommonMark line endings: LF, CRLF, or a lone CR
   for (let i = 0; i < lines.length; i++) {
     if (!open) {
       const m = OPEN.exec(lines[i]);
@@ -47,10 +47,15 @@ export async function loadMermaid(): Promise<Parse> {
 
 async function checkFile(parse: Parse, rel: string, text: string): Promise<Finding[]> {
   const out: Finding[] = [];
+  const seen = new Map<string, number>();
   for (const b of mermaidBlocks(text)) {
     try { await parse(b.text); } catch (e) {
       // the block's own hash, so moving it keeps its fingerprint
-      const symbol = `mermaid@${createHash("sha256").update(b.text).digest("hex").slice(0, 8)}`;
+      const hash = `mermaid@${createHash("sha256").update(b.text).digest("hex").slice(0, 8)}`;
+      // identical broken blocks in one file get "~2", "~3" so one baseline entry cannot hide a copy
+      const n = (seen.get(hash) ?? 0) + 1;
+      seen.set(hash, n);
+      const symbol = n === 1 ? hash : `${hash}~${n}`;
       const why = String((e as Error)?.message ?? e).split("\n")[0];
       out.push({ rule: "MERMAID-PARSE", file: rel, line: b.line, symbol, fingerprint: fingerprint("MERMAID-PARSE", rel, symbol), message: `mermaid parse failed: ${why}` });
     }
