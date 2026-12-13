@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M9RPXYAXKQ2AB4Y0BKTF8HXE",
+  "head_sha": "f374fb7ad8fe83aa1923538aad35b2b337b5cd9e",
+  "reviewer": {
+    "vendor": "openai",
+    "model": "GPT-6",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "`files/tools/checks/docs/links.ts:8-20`은 스킴·앵커 링크를 건너뛰고, 경로를 정규화한 뒤 저장소 밖 경로와 없는 대상을 보고한다. 펜스·인라인 코드 제외는 `files/tools/checks/docs/check.ts:20-24`에서 적용하며, 삭제된 링크 대상을 포함한 전체 범위 검사는 `files/tools/checks/docs/check.ts:39-44`에서 확인했다. 재현 테스트는 `files/tools/checks/test/docs.test.ts:18-41`에 있다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "`files/tools/checks/docs/secref.ts:9-12, 22-37`은 제목을 수집하고 언어별 계획서와 해당 설계 문서의 절 참조를 검사한다. 사례와 기대 결과는 `files/tools/checks/test/docs.test.ts:47-67`에 있다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "`files/tools/checks/docs/ids.ts:15-34, 44-79`는 정의, 파일 내 중복, 범위·접미사 적용과 파일별 OQ·AC 처리를 구현한다. 중복 위반 심볼 번호 부여는 `files/tools/checks/docs/check.ts:27-35`에 있다. 사례는 `files/tools/checks/test/docs.test.ts:69-99`에 있다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "`files/tools/checks/docs/inject.ts:6-16`에서 AGENTS.md 200줄 및 MEMORY.md 100줄을 기준으로 초과 여부를 검사한다. 경계 및 초과 사례는 `files/tools/checks/test/docs.test.ts:101-106`에 있다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "CLI에 docs 검사기가 등록되어 있다: `files/tools/checks/src/cli.ts:18`. 저장소 전체에서 docs/all을 실행하는 검사와 빈 기준선에서 실패하는 검사는 `files/tools/checks/test/run.test.ts:97-116`에 있다. 제공된 `verify.json`의 검증 명령도 모두 종료 코드 0이다."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "pass",
+      "evidence": "CI 검사 루프에 `docs`가 포함되어 있고 기준 커밋에서 가져온 기준선을 사용한다: `files/.github/workflows/checks.yml:47-54`. 작성자 제공 수동 시뮬레이션 근거에 따르면 PR Lint에서 docs 검사는 종료 코드 0, 새 위반 0건이며 main push의 `all`에도 docs가 포함된다."
+    }
+  ],
+  "findings": []
+}
