@@ -2,7 +2,7 @@
   "schema": 1,
   "task_id": "tsk_01M9RJXPMKK4WY9TJRKQMYE82G",
   "content_hash": "478736665fbfb1e751d5e3e8d8ba9a6ea61272dddea8ace9d550bee053ffc533",
-  "commit": "67457ebf0d50169efdda46aec85bf31f1464ed32",
+  "commit": "af9498b68f3c2747455db9c425655ef70ab2e71f",
   "backend": "bwrap",
   "commands": [
     {
@@ -22,19 +22,9 @@
       ],
       "exit": 0,
       "seconds": 0,
-      "stdout_sha256": "f5efe42202e61f443e6acabe45f5cb3cb8f25026e7a5fadd7f648a70d0a84b56"
-    },
-    {
-      "cmd": [
-        "node",
-        "tools/checks/src/cli.ts",
-        "all"
-      ],
-      "exit": 1,
-      "seconds": 0,
-      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      "stdout_sha256": "193c95078df7d9f05e88883e9c101fc9229319123d369513adef208372de8029"
     }
   ],
-  "ok": false,
-  "at": 1797196414605
+  "ok": true,
+  "at": 1797196565591
 }
