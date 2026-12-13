@@ -95,6 +95,16 @@ test("W0-13b AC-5: docs passes this repository on its baseline, and fails it wit
   assert.match(bad.stdout, /^DOC-/m);
 });
 
+test("W0-13b AC-1: through the CLI, a PR that only deletes a linked file fails docs with --changed-from", { skip }, () => {
+  const r = repo();
+  r.write("README.md", "[code](src/a.ts)\n"); r.write("src/a.ts", fn("ok", 5));
+  const base = r.commit();
+  rmSync(path.join(r.root, "src/a.ts")); r.commit();
+  const out = r.lintAs("docs", "--changed-from", base);
+  assert.equal(out.code, 1, out.out);
+  assert.match(out.out, /^DOC-LINK README\.md:1 /m);
+});
+
 test("AC-5: a file deleted from the working tree is skipped; the rest is checked; both modes judge its waiver alike", { skip }, () => {
   const r = repo();
   r.write("src/a.ts", fn("ok", 5)); r.write("src/b.ts", fn("ok", 5));

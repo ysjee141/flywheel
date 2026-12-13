@@ -51,7 +51,7 @@ test("AC-2: § refs match the plan of the same language; 본문 N절 matches its
     "plan-draft.en.md": PLAN_EN + "§5.3 §D §D.1 §6\n",
     "docs/design/DS-01-a.md": "# DS-01\n## 4. 구조\n본문 4절, DS-10 본문 5.8절, 본문 99절, DS-77 본문 1절, §5.3, §6\n",
     "docs/design/DS-10-b.md": "# DS-10\n### 5.8 x\n",
-    "docs/design/en/DS-01-a.md": "# DS-01\n## 4. Structure\nsection 4, DS-10 section 5.8, §D.1, §6, §99\n",
+    "docs/design/en/DS-01-a.md": "# DS-01\n## 4. Structure\nsection 4, DS-10 section 5.8, §D.1, §6, §99, subsection 99, Section 4\n",
     "docs/runbooks/r.md": "§99.9 본문 99절\n",
   }).filter((f) => f.startsWith("DOC-SECREF"));
   assert.deepEqual(out, [
@@ -63,7 +63,7 @@ test("AC-2: § refs match the plan of the same language; 본문 N절 matches its
 
 test("AC-3: undefined and duplicate IDs; ranges, letter suffixes, cross-file citations and standard names pass", () => {
   const out = check({
-    "plan-draft.md": "| ID | x |\n|---|---|\n| BH-01~04 | r |\n| V-03 | v |\n| H-09 | a |\n| H-09 | b |\n| AP-05 | c |\n**D-12** 결정\n",
+    "plan-draft.md": "| ID | x |\n|---|---|\n| BH-01~04 | r |\n| V-03 | v |\n| H-09 | a |\n| H-09 | b |\n| AP-05 | c |\n**D-12** 결정\n| **D-13** | bold first cell, one definition |\nD-13\n",
     "docs/design/DS-01-a.md": "| AP-05 | cite |\n| OQ-01 | q |\nBH-03 V-03b AP-05 D-12 SHA-256 UTF-8 P-256 OQ-01 AP-99 AP-99 BH-01~04 BH-03~07 `ZZ-01`\n",
     "docs/design/DS-02-b.md": "OQ-01 OQ-02\n",
     "docs/runbooks/r.md": "QQ-01\n",

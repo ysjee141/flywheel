@@ -19,8 +19,9 @@ function defsOf(d: Doc): Def[] {
   d.lines.forEach((l, i) => {
     const cell = /^\s*\|\s*([^|]*?)\s*\|/.exec(l)?.[1];
     const bold = [...l.matchAll(/\*\*([^*]+)\*\*/g)].map((m) => m[1]);
-    for (const c of [...(cell ? [cell] : []), ...bold]) {
-      const m = ID_ONLY.exec(c.replace(/^\*\*|\*\*$/g, ""));
+    // a bold ID in the first cell matches both ways; count it once
+    for (const c of new Set([...(cell ? [cell] : []), ...bold].map((x) => x.replace(/^\*\*|\*\*$/g, "")))) {
+      const m = ID_ONLY.exec(c);
       if (m) out.push({ prefix: m[1], from: +m[2], to: m[4] ? +m[4] : +m[2], suffix: m[3], file: d.file, line: i + 1, range: !!m[4] });
     }
   });

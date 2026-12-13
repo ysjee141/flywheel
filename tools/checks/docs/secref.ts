@@ -5,7 +5,7 @@ import type { Doc, Raw } from "./check.ts";
 
 const HEAD = /^#{1,6}\s+(?:부록\s+|Appendix\s+)?([A-Z]|[0-9]+)((?:\.[0-9]+)*)(?=[.\s]|$)/;
 const SEC = /§\s?([A-Z]|[0-9]+)((?:\.[0-9]+)*)/g;
-const BODY = /(?:(DS-[0-9]+)\s+)?(?:본문\s+([0-9]+(?:\.[0-9]+)*)절|[Ss]ection\s+([0-9]+(?:\.[0-9]+)*))/g;
+const BODY = /(?:(DS-[0-9]+)\s+)?(?:본문\s+([0-9]+(?:\.[0-9]+)*)절|(?<![A-Za-z])[Ss]ection\s+([0-9]+(?:\.[0-9]+)*))/g;
 
 export const isEnglish = (f: string) => f.endsWith(".en.md") || f.startsWith("docs/design/en/");
 const isPlan = (f: string) => f === "plan-draft.md" || f === "plan-draft.en.md";
