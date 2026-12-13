@@ -84,6 +84,17 @@ test("AC-5: this repository passes every checker against its committed baselines
   assert.equal(r.status, 0, r.stdout + r.stderr);
 });
 
+test("W0-13b AC-5: docs passes this repository on its baseline, and fails it with an empty one", { skip }, () => {
+  const root = path.resolve(import.meta.dirname, "../../..");
+  const ok = spawnSync(process.execPath, [CLI, "docs", "--root", root], { encoding: "utf8" });
+  assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+  const empty = path.join(mkdtempSync(path.join(os.tmpdir(), "fw-docs-")), "docs.json");
+  writeFileSync(empty, JSON.stringify({ schema: 1, checker: "docs", fingerprints: [] }));
+  const bad = spawnSync(process.execPath, [CLI, "docs", "--root", root, "--baseline", empty], { encoding: "utf8" });
+  assert.equal(bad.status, 1, bad.stdout + bad.stderr);
+  assert.match(bad.stdout, /^DOC-/m);
+});
+
 test("AC-5: a file deleted from the working tree is skipped; the rest is checked; both modes judge its waiver alike", { skip }, () => {
   const r = repo();
   r.write("src/a.ts", fn("ok", 5)); r.write("src/b.ts", fn("ok", 5));
@@ -121,7 +132,7 @@ test("malformed baseline or waivers, YAML anchors and tags, bad arguments: exit 
     assert.equal(r.lint().code, 2, `${f}: ${t}`);
     r.write(f, f.endsWith(".json") ? JSON.stringify({ schema: 1, checker: "loc", fingerprints: [] }) : "[]\n");
   }
-  assert.equal(spawnSync(process.execPath, [CLI, "docs"], { encoding: "utf8" }).status, 2);
+  assert.equal(spawnSync(process.execPath, [CLI, "schema"], { encoding: "utf8" }).status, 2);
   assert.equal(r.lint("--write-baseline", "--changed-from", "HEAD").code, 2);
   r.write("tools/checks/baseline/loc.json", JSON.stringify({ schema: 1, checker: "loc", fingerprints: [] }));
   r.write("src/broken.ts", "function ("); r.commit();
