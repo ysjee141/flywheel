@@ -129,6 +129,7 @@ flowchart LR
 - 모든 `.md`의 ```` ```mermaid ```` 블록을 mermaid 11의 `parse`로 검사한다. 렌더링은 하지 않는다(부록 E.6).
 - Node에서 `jsdom`으로 `window`, `document`, `Element`, `HTMLElement`, `Node`, `DOMParser`를 전역에 둔 뒤 `mermaid`를 불러온다. 계획서 작성 때 이 방식으로 18개 다이어그램을 검사했다.
 - `mermaid`와 `jsdom`은 버전을 고정한다. 버전을 바꾸면 모든 문서를 다시 검사한다.
+- **W0-13a 구현:** `node tools/checks/src/cli.ts <loc|mermaid|all>`. mermaid 11.17.2, jsdom 31.2.0. 블록은 CommonMark 펜스 규칙으로 찾고(정보 문자열 첫 단어가 `mermaid`, 닫히지 않으면 문서 끝까지), 위반은 `MERMAID-PARSE`, 심볼은 블록 원문 sha256 앞 8자다. jsdom 없이는 `parse`가 실패한다(DOMPurify). 검사기마다 기준선 `baseline/<id>.json`을 쓰고, 면제는 규칙의 주인 검사기만 판정한다. 어느 검사기의 규칙도 아닌 면제는 입력 오류다. CI는 PR에서 검사기마다 기준 커밋에 `tools/checks/<id>/`가 있으면 기준 커밋 것을, 없으면 PR 쪽 것을 쓴다.
 
 ### 5.5 스키마 묶음 (`packages/schemas`)
 

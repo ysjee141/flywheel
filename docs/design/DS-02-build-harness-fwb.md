@@ -426,3 +426,6 @@ export function buildReviewInput(task: TaskRecord, contextPaths: string[]): Resu
 | OQ-04 | `work/`를 저장소에 커밋할 때 기록이 너무 커지지 않는가? | Phase 0 종료 때 크기 측정. 크면 `retro.md`와 사슬만 남기고 나머지는 압축 보관. **W0-8 측정:** 작업 9개에 728KB(작업당 약 80KB, 대부분 리뷰 판정). 지금은 그대로 두고 Phase 0 종료 때 다시 잰다 | W0-8 |
 | OQ-05 | 병합 뒤 단계(회고, 병합 SHA 기록)를 어디에 남기는가? `main`에 직접 쓸 수 없어 W0-6은 `confirm-merge` 기록까지만 PR에 넣는다 | **해결(W0-8):** 다음 작업 브랜치에서 `fwb retro <id>`로 회고를 쓰고 그 PR에 묶는다. 5.10절 W0-8 실제 구현 | W0-8 |
 | OQ-06 | 실험 모드 표시: 본문 6.1의 `kind`(task·experiment)가 부록 D.1의 `kind`(feature 등)와 이름이 겹친다 | **결정(W0-8):** 필드 이름 `mode`(`task`·`experiment`). 구현은 첫 실험 작업 때 | W0-8 |
+| OQ-07 | Phase 1에서 `state.db`가 작업 기록을 넘겨받은 뒤, 이미 커밋된 Phase 0의 `work/`는 어떻게 하는가? 공개 저장소라 git 이력에서는 지울 수 없다 | 후보: 폴더를 그대로 보관, 마지막 커밋에서 지우고 이력만 남김. OQ-04 측정과 함께 정한다 | Phase 1 게이트 전 |
+| OQ-08 | Phase 1 뒤 작업별 `analysis.md`·`design.md`·리뷰 판정은 `state.db`에만 두는가, 일부를 저장소에 남기는가? 대장은 공개 금지(DS-22 9절 3번)지만 작업 문서는 정해지지 않았다. 5.2절 "작업 이력이 코드와 함께 남는다"는 장점과 공개 범위를 맞바꾸는 결정이다 | 공개해도 되는 문서와 아닌 것을 나눠 정한다 | Phase 1 게이트 전 |
+| OQ-09 | `fwb`가 git에 기대는 부분(내용 해시에서 `work/` 제외, 다음 브랜치 회고와 범위 예외, `origin/main`의 `confirm-merge.json` 확인)을 코어로 넘길 때 무엇으로 바꾸는가? | OQ-07·OQ-08 결정 뒤 DS-10과 함께 설계 | W1-13 |

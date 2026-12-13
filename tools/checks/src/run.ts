@@ -24,6 +24,7 @@ export async function runChecks(checker: Checker, files: string[], known: string
   today = new Date().toISOString().slice(0, 10)): Promise<{ report: CheckReport; unwaived: Finding[] }> {
   const r = await checker.run(files, root);
   if (!r.ok) throw new Error(r.message);
+  waivers = waivers.filter((w) => checker.rules.includes(w.rule));   // another checker's waivers are its own to judge
   const used = new Set<Waiver>();
   const fresh = r.value.filter((f) => {
     const w = waivers.find((x) => x.expires >= today && covers(x, f));

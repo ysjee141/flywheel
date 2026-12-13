@@ -1,0 +1,72 @@
+id: tsk_01M9RJXPMKK4WY9TJRKQMYE82G
+title: "W0-13a: Mermaid 검사기와 여러 검사기 실행"
+project: flywheel
+goal: >-
+  DS-05 5.4의 Mermaid 검사기를 만든다. 저장소 .md 파일의 mermaid 블록을 mermaid 11 parse로 검사해 문법 오류 다이어그램을 막는다.
+  공통 실행기와 CLI를 검사기 여러 개(loc, mermaid, all)로 넓히고 CI에 연결한다. W0-13을 셋으로 나눈 첫 작업이다(리더 결정 2026-12-14).
+risk: R2
+kind: feature
+workflow: fwb/build
+acceptance:
+  - id: AC-1
+    given: 추적되는 .md 파일에 문법이 깨진 mermaid 블록이 있다(추가-6)
+    when: "cli.ts mermaid를 돌린다"
+    then: 종료 코드 1, 규칙 MERMAID-PARSE, 파일과 블록 첫 줄 번호, mermaid 오류 첫 줄을 낸다. 지금 저장소(블록 100개)는 0건으로 통과한다
+    verify: &t
+      kind: test
+      ref: tools/checks/test/mermaid.test.ts
+  - id: AC-2
+    given: "펜스 사례: ``` 와 ~~~, 3칸 이하 들여쓰기, 더 긴 바깥 펜스 안의 mermaid 예시, 닫히지 않은 mermaid 펜스, 본문 속 인라인 언급, 정보 문자열 'mermaid' 뒤 다른 글자(mermaidx)"
+    when: 블록을 찾는다
+    then: "앞의 셋은 CommonMark 펜스 규칙대로(바깥 펜스 안은 검사 안 함), 닫히지 않은 펜스는 문서 끝까지를 블록으로 검사, 인라인 언급과 mermaidx는 블록이 아니다"
+    verify: *t
+  - id: AC-3
+    given: mermaid나 jsdom을 불러오지 못한다
+    when: "cli.ts mermaid를 돌린다"
+    then: 검사 전체가 실패한다(종료 코드 70). 조용히 통과하지 않는다
+    verify: *t
+  - id: AC-4
+    given: "cli.ts <loc|mermaid|all>"
+    when: 검사기를 고르거나 all로 둘 다 돌린다
+    then: >-
+      검사기마다 자기 기준선(baseline/<id>.json)을 쓰고, 종료 코드는 0 통과, 1 새 위반, 2 입력 오류, 70 내부 오류다(둘 이상이면 큰 값).
+      면제는 규칙의 주인 검사기만 판정한다(loc 면제를 mermaid가 쓰이지 않음으로 내지 않는다). 어느 검사기의 규칙도 아닌 면제, 모르는 검사기 이름,
+      all과 --baseline·--write-baseline을 함께 주면 입력 오류(2)다. loc의 지금 동작과 기준선 31건은 그대로다
+    verify:
+      kind: test
+      ref: tools/checks/test/run.test.ts
+  - id: AC-5
+    given: PR과 main push의 CI
+    when: checks 작업이 돈다
+    then: >-
+      PR에서는 검사기마다 기준 커밋에 그 검사기(tools/checks/<id>/)가 있으면 기준 커밋의 검사기와 기준선으로, 없으면 PR 쪽 검사기로 바뀐 파일만 검사한다(DS-05 13.3).
+      main push는 all로 전체를 검사한다. mermaid·jsdom은 lockfile로 버전을 고정한다
+    verify:
+      kind: manual
+      ref: 이 PR의 checks 기록(Mermaid가 PR 쪽 검사기로 돈다)과 .github/workflows/checks.yml
+verify:
+  - - node
+    - --test
+    - tools/checks/test/
+    - tools/fwb/test/
+change_scope:
+  modify:
+    - tools/checks/src/cli.ts
+    - tools/checks/src/run.ts
+    - tools/checks/src/types.ts
+    - tools/checks/loc/check.ts
+    - tools/checks/package.json
+    - tools/checks/pnpm-lock.yaml
+    - tools/checks/test/run.test.ts
+    - .github/workflows/checks.yml
+    - docs/design/DS-05-check-tools-and-schemas.md
+    - docs/design/en/DS-05-check-tools-and-schemas.md
+  create:
+    - { path: tools/checks/mermaid/check.ts, role: Mermaid 검사기, interface: "mermaidChecker: Checker, mermaidBlocks(text): Block[]" }
+    - { path: tools/checks/test/mermaid.test.ts, role: AC-1~3 시험 }
+  allowed_dirs:
+    - tools/checks/
+non_goals:
+  - 문서 검사기 규칙(W0-13b 구조 규칙, W0-13c 문장 규칙)과 DOC-TEMPLATE(Phase 1)
+  - 다이어그램 렌더링(부록 E.6)
+  - mermaid 12로 올리기(DS-05 5.4는 11)
