@@ -2,7 +2,9 @@
 import path from "node:path";
 import type { Doc, Raw } from "./check.ts";
 
-const TITLE = /^(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*\)/;   // optional title, then the closing ")"
+// optional title (backslash escapes allowed inside), then the closing ")"
+const TITLE = /^(?:\s+(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\((?:[^()\\]|\\.)*\)))?\s*\)/;
+const PUNCT = /[!-\/:-@[-`{-~]/;   // CommonMark: a backslash escapes ASCII punctuation only
 
 /** Inline link destinations on one line, read by CommonMark 6.3: <…> may hold spaces, a bare one may hold balanced parentheses. */
 export function inlineLinks(line: string): string[] {
@@ -17,7 +19,7 @@ export function inlineLinks(line: string): string[] {
       dest = line.slice(i + 1, end); i = end + 1;
     } else {
       for (let depth = 0; i < line.length && !/\s/.test(line[i]); i++) {
-        if (line[i] === "\\" && i + 1 < line.length) { dest += line[++i]; continue; }
+        if (line[i] === "\\" && PUNCT.test(line[i + 1] ?? "")) { dest += line[++i]; continue; }
         if (line[i] === "(") depth++;
         else if (line[i] === ")" && depth-- === 0) break;
         dest += line[i];

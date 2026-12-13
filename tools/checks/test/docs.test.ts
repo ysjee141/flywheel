@@ -21,14 +21,16 @@ test("AC-1: only missing and out-of-repo link targets fail; schemes, anchors, en
     "`[k](inline.md)`",
     "[m](gone2.md 'single') [n](gone3.md (paren)) [o](there.md 'ok')",
     "[p](a_(b).md) [q](gone_(c).md) [r](<gone file.md>) [s](<my file.md>) [t](x\\)y.md) [u](not a link) (see [v](there.md))",
+    "[w](missing\\(part.md) [y](dir\\file.md) [z](gone4.md \"a \\\" b\") [a2](gone5.md 'it\\'s') [a3](gone6.md (a \\) b))",
     "```",
     "[l](fenced.md)",
     "```",
   ].join("\n");
   // "../outside.md" exists on disk but lies outside the repository
-  assert.deepEqual(check({ "docs/a.md": md, "top.md": "[e](#top) [o](../outside.md)" }, ["docs/there.md", "docs/my file.md", "docs/a_(b).md", "src/x.ts", "docs/img/p.png", "../outside.md"]),
+  assert.deepEqual(check({ "docs/a.md": md, "top.md": "[e](#top) [o](../outside.md)" }, ["docs/there.md", "docs/my file.md", "docs/a_(b).md", "docs/dir\\file.md", "src/x.ts", "docs/img/p.png", "../outside.md"]),
     ["DOC-LINK docs/a.md:1 gone.md", "DOC-LINK docs/a.md:1 ../../etc/passwd", "DOC-LINK docs/a.md:4 gone2.md", "DOC-LINK docs/a.md:4 gone3.md",
-      "DOC-LINK docs/a.md:5 gone_(c).md", "DOC-LINK docs/a.md:5 gone file.md", "DOC-LINK docs/a.md:5 x)y.md", "DOC-LINK top.md:1 ../outside.md"]);
+      "DOC-LINK docs/a.md:5 gone_(c).md", "DOC-LINK docs/a.md:5 gone file.md", "DOC-LINK docs/a.md:5 x)y.md",
+      "DOC-LINK docs/a.md:6 missing(part.md", "DOC-LINK docs/a.md:6 gone4.md", "DOC-LINK docs/a.md:6 gone5.md", "DOC-LINK docs/a.md:6 gone6.md", "DOC-LINK top.md:1 ../outside.md"]);
 });
 
 test("AC-1: deleting a linked non-.md file is caught with no .md in the change (the whole scope is checked)", async () => {
