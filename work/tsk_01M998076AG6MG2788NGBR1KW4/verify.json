@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M998076AG6MG2788NGBR1KW4",
+  "content_hash": "6a4796ef2afe6ae291cb6826524e03722658847d31128568e4592558aa0d2d2a",
+  "commit": "0e789f657cb7d66e952d03746b2b164a111a5b6f",
+  "backend": "bwrap",
+  "commands": [
+    {
+      "cmd": [
+        "fwb-selfcheck"
+      ],
+      "exit": 0,
+      "seconds": 0,
+      "stdout_sha256": "53454f3f3118fcbcc620f9faa12471de77cb57deb9a89c12a248addeea3323ab"
+    },
+    {
+      "cmd": [
+        "node",
+        "--test",
+        "tools/checks/test/",
+        "tools/fwb/test/"
+      ],
+      "exit": 0,
+      "seconds": 0,
+      "stdout_sha256": "040695b87fec0cf91308345a68bb4f74a5b46ff17a688f0f841c47f293b5686e"
+    }
+  ],
+  "ok": true,
+  "at": 1796680902543
+}

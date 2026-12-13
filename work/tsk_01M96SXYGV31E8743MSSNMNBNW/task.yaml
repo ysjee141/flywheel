@@ -1,0 +1,50 @@
+id: tsk_01M96SXYGV31E8743MSSNMNBNW
+title: 'W0-12b: LOC 검사기 4차 리뷰 지적 반영'
+project: flywheel
+goal: W0-12(tsk_01M96R9HG7NVN37AYWXYMZ570H, 리뷰 한도로 취소)의 4차 리뷰에서 남은 지적을 고친다. 그 작업의 LOC 검사기(tools/checks)와 CI 단계는 이 브랜치에 그대로 있고, 4회 리뷰에서 high는 모두
+  해결됐다. 이 작업은 시험 공백과 경계 사례만 다룬다.
+risk: R2
+kind: bugfix
+workflow: fwb/build
+acceptance:
+- id: AC-1
+  given: Python 함수 안(마지막 문장 앞)에 빈 줄 10 또는 주석 줄 10이 끼고 코드가 22줄
+  when: 줄 수를 센다
+  then: 22로 통과한다. 빈 줄이나 주석 줄을 세도록 깨지면 32가 되어 이 시험이 실패한다
+  verify: &id001
+    kind: test
+    ref: tools/checks/test/
+- id: AC-2
+  given: 쓰이지 않거나 기한이 지난 면제, 또는 PARSE-ERROR가 있는 저장소
+  when: --write-baseline
+  then: 기준선을 쓰지 않고 그 위반을 보이며 종료 코드 1이다. PARSE-ERROR는 기준선에 넣을 수 없다
+  verify: *id001
+- id: AC-3
+  given: 기본 재귀 한도(1000)로는 RecursionError가 나는 깊은 AST의 정상 Python 파일
+  when: 검사한다
+  then: 위반 없이 통과한다(이 시험은 한도를 올리기 전 코드에서 실패해야 한다)
+  verify: *id001
+- id: AC-4
+  given: 여러 줄 JSX 텍스트 안의 빈 줄, U+2028·U+2029·단독 CR이 앞에 있는 TS 파일
+  when: 검사한다
+  then: 빈 줄은 세지 않고, LOC-EXCEPTION은 컴파일러와 같은 줄 번호 체계로 시그니처 바로 위 줄에서 찾는다
+  verify: *id001
+- id: AC-5
+  given: git 인덱스에는 있고 작업 트리에서 지운 파일
+  when: 전체 검사
+  then: 그 파일은 건너뛰고 나머지를 검사한다(종료 코드 70이 아니다)
+  verify: *id001
+verify:
+- - node
+  - --test
+  - tools/checks/test/
+  - tools/fwb/test/
+change_scope:
+  modify: []
+  create: []
+  allowed_dirs:
+  - tools/checks/
+supersedes: tsk_01M96R9HG7NVN37AYWXYMZ570H
+non_goals:
+- 취소된 작업에서 받아들인 위험(순번 심볼 지문 상속, 파일 이동 시 실패, CI가 면제를 PR 트리에서 읽음)
+- 새 언어, 새 규칙, CI 단계 변경

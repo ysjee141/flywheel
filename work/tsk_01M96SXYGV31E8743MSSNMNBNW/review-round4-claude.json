@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M96SXYGV31E8743MSSNMNBNW",
+  "head_sha": "2ee02b807e133ad44eddcc0da845f9beeb6c8bcf",
+  "reviewer": {
+    "vendor": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "session_id": "unknown"
+  },
+  "verdict": "inconclusive",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "정적 확인이며 시험은 실행하지 않았다. loc.test.ts:41-42의 입력은 def 1줄, 본문 20줄, 빈 줄 또는 주석 10줄, return 1줄이다. 끼운 줄이 함수 범위 안에 있어 코드는 22줄이다. 이 줄들을 세면 32줄이 되어 단언 []이 실패한다. python.ts와 count.ts는 제공되지 않았다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "정적 확인이다. cli.ts:44-48은 PARSE-ERROR나 WAIVER-* 가 있으면 출력하고 1을 반환하며 writeBaseline을 부르지 않는다. run.test.ts:68은 쓰이지 않는 면제, 69-71은 기한 지난 면제와 기준선 불변을 단언한다. run.test.ts:113-114는 PARSE-ERROR의 종료 코드 1, 출력, 기준선 불변을 단언한다. 3차의 시험 공백 지적은 해소됐다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "not_checked",
+      "evidence": "loc.test.ts:90에 덧셈 1000개 사슬 입력과 위반 없음 단언이 있다. 그러나 Python 범위 추출 코드와 재귀 한도 설정이 files/, patch.diff, context/에 없다. 따라서 AST를 재귀로 도는 방식과 '한도를 올리기 전 코드에서 실패한다'는 조건을 확인할 수 없다. 근거는 design.md와 작성자 메모뿐이다. 시험은 실행할 수 없었고, 깨끗한 복제본의 fwb verify에서는 tools/checks 시험이 건너뛰어진다. verify.json의 commit(966a8080…)도 검토 대상 head(2ee02b80…)와 다르다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "정적 확인이다. ts.ts:57은 JsxText를 n.pos부터 줄 단위로 번호를 매기고 공백이 아닌 줄만 더한다. ts.ts:66-69는 getLineStarts()로 줄을 자른다. loc.test.ts:50-58은 빈 줄 제외, 정확한 값 34, 줄 밀림을 확인한다. loc.test.ts:60-61은 U+2028과 단독 CR을 확인한다. 이전의 split(\"\\n\") 방식이면 시그니처 위 줄을 잘못 읽어 LOC-26이 되므로 헛도는 시험이 아니다. U+2029 전용 시험은 없고 ts.ts:57의 정규식과 getLineStarts()로만 확인했다. count.ts는 제공되지 않았다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "정적 확인이다. cli.ts:35-39가 작업 트리에 없는 파일을 검사 목록과 known에서 모두 뺀다. run.test.ts:86-95는 삭제 후 전체 검사와 --changed-from 모두에서 LOC-51 src/b.ts와 WAIVER-UNUSED src/a.ts를 단언하고, --write-baseline의 종료 코드 2를 단언한다. 3차의 두 지적(known에 삭제 파일 포함, 나머지 파일 검사 미확인)은 해소됐다. --root가 하위 디렉터리인 경우의 문제는 findings에 적었다. 시험은 실행하지 않았다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "medium",
+      "file": "tools/checks/src/cli.ts",
+      "line": 35,
+      "claim": "--root가 저장소 최상위가 아닌 하위 디렉터리이고 --changed-from을 쓰면, 바뀐 파일이 모두 '삭제된 파일'로 취급되어 조용히 통과한다. `git diff --name-only`는 저장소 최상위 기준 경로를 내는데 cli.ts:35는 이를 root에 붙여 존재를 확인한다. 그 결과 경로가 겹쳐(src/src/b.ts) 전부 missing이 된다. 이 필터가 없던 때에는 파일을 읽다가 오류가 났을 입력이 이제는 종료 0이다. 기본 root(show-toplevel)와 최상위를 넘기는 호출에는 영향이 없다. 정적 분석이며 실행하지 않았다.",
+      "reproduction": "저장소에서 base를 커밋한 뒤 51줄 함수가 있는 src/b.ts를 추가해 커밋한다. `node tools/checks/src/cli.ts loc --root <repo>/src --changed-from <base>`를 실행한다. diff는 `src/b.ts`를 내고 existsSync(<repo>/src/src/b.ts)는 거짓이다. 예상 결과는 `loc: 0 files, 0 new findings`와 종료 0이다(diff.relative 미설정, <repo>/src 아래에 면제·기준선 파일 없음). 보강안: --root가 `git rev-parse --show-toplevel`과 다르면 종료 2로 거부하거나, diff에 --relative를 준다."
+    }
+  ]
+}

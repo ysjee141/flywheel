@@ -94,6 +94,12 @@ test("BH-04: R1 task changing AGENTS.md", { skip }, () => {
   fails(s.fwb(["advance"]), "FWB-RISK");
 });
 
+test("BH-04: R1 task changing the LOC checker's baseline", { skip }, () => {
+  const s = new Sandbox(); toBuild(s, { change_scope: { modify: [], create: [], allowed_dirs: ["tools/checks"] } });
+  s.write("tools/checks/baseline/loc.json", "{}\n"); s.commit();
+  fails(s.fwb(["advance"]), "FWB-RISK");
+});
+
 test("BH-08: rollback limit, spec frozen in build, risk cannot drop", { skip }, () => {
   const s = new Sandbox();
   const r2 = s.task("R2"); s.commit();

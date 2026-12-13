@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M96SXYGV31E8743MSSNMNBNW",
+  "head_sha": "75474d61007c700c26b8d2f97c362a483f9dce0d",
+  "reviewer": {
+    "vendor": "openai",
+    "model": "GPT-6",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "`tools/checks/test/loc.test.ts`의 Python 사례는 함수 마지막 문장 앞에 빈 줄 또는 주석 10줄을 넣고 LOC 위반이 없음을 단언한다. 이 입력에서 빈 줄·주석 줄을 코드로 잘못 세면 22줄이 32줄이 되어 단언이 실패한다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "`tools/checks/src/cli.ts`는 `--write-baseline`에서 `PARSE-ERROR` 또는 `WAIVER-*`가 발견되면 이를 출력하고 코드 1로 끝나며 기준선을 쓰지 않는다. `tools/checks/test/run.test.ts`는 미사용 면제에서 기준선 내용이 보존되는 것과 파싱 오류가 기준선 작성 전에 거부되는 것을 확인한다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "`tools/checks/test/loc.test.ts`의 Python 덧셈 사슬 1000항 입력은 위반 없이 끝나야 한다고 단언한다. 설계 문서는 이 입력이 재귀 한도를 올리기 전에는 `RecursionError`를 재현한다고 명시한다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "`tools/checks/loc/ts.ts`의 JSX 텍스트 처리는 빈 줄을 제외하고, 줄 분할은 CR·U+2028·U+2029를 포함하는 컴파일러의 `getLineStarts()`를 사용한다. 시험은 JSX 빈 줄과 U+2028·단독 CR 뒤의 LOC-EXCEPTION을 확인한다. U+2029 자체 시험은 없으나 구현이 컴파일러 줄 경계를 사용한다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "`tools/checks/src/cli.ts`는 전체 검사에서 인덱스 목록 중 작업 트리에 없는 파일을 제외한다. `tools/checks/test/run.test.ts`는 인덱스에 남은 파일을 삭제한 뒤 전체 검사를 실행하고 종료 코드 70이 아닌 미사용 면제 결과를 확인한다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "medium",
+      "file": "tools/checks/src/cli.ts",
+      "line": 22,
+      "claim": "`--changed-from` 검사에서 변경되지 않은 추적 파일이 작업 트리에서 삭제되어 있으면 전체 파일 목록을 읽는 과정에서 실패할 수 있다. 새 필터는 존재하지 않는 파일을 `listFiles` 결과에 남기며, 변경 검사 경로는 `runChecks`에 `listFiles(root)`를 전체 파일 집합으로 넘긴다.",
+      "reproduction": "임시 저장소에서 `src/a.ts`와 `src/b.ts`를 커밋하고 기준 커밋 SHA를 저장한다. 이후 `src/a.ts`만 수정·커밋하고, `src/b.ts`를 작업 트리에서 삭제하되 인덱스에는 그대로 둔다. `node tools/checks/src/cli.ts loc --root <저장소> --changed-from <기준SHA>`를 실행한다. 변경 파일 목록은 수정된 `src/a.ts`지만 전체 파일 목록에는 없는 `src/b.ts`가 남아, 전체 검사 대상 파일을 읽을 때 실패한다. 기존의 `existsSync` 필터를 `listFiles`에서 제거하고 전체 목록 필터링을 `--write-baseline` 경로에만 적용한 변경이 원인이다."
+    }
+  ]
+}

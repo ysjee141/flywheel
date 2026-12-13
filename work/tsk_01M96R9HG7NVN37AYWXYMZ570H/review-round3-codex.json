@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M96R9HG7NVN37AYWXYMZ570H",
+  "head_sha": "ad40612066b98b8ffde3809e78ebafbe14c60d11",
+  "reviewer": {
+    "vendor": "openai",
+    "model": "GPT-6",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "[files/tools/checks/loc/count.ts]는 함수가 25줄을 넘으면 LOC-26·LOC-51·LOC-REASON을 판정하고 측정값·지문을 기록한다. [files/tools/checks/test/loc.test.ts]가 TS·Python 51줄·30줄 함수와 예외 주석을 검증한다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "[files/tools/checks/loc/ts.ts]의 컴파일러 토큰 스캔과 [files/tools/checks/loc/py_ranges.py]의 tokenize·AST 범위가 빈 줄·주석만 있는 줄을 제외한다. [files/tools/checks/test/loc.test.ts]가 문자열 안 주석 기호, 중첩 함수, 화살표 함수, 메서드 사례를 포함한다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "[files/tools/checks/loc/count.ts]는 규칙·파일·심볼로 지문을 만들어 줄 이동에 영향받지 않는다. [files/tools/checks/src/run.ts]가 기준선 지문을 제외하고, [files/tools/checks/test/run.test.ts]가 줄 이동과 신규 위반을 검증한다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "이전 라운드에서 지적한 달력상 유효하지 않은 날짜 문제는 [files/tools/checks/src/baseline.ts]의 날짜 왕복 검사로 수정됐다. [files/tools/checks/test/run.test.ts]가 2026-02-30을 형식 오류로 검사한다. 미사용·만료 면제는 [files/tools/checks/src/run.ts]에서 위반으로 만들고, 파싱 오류는 [files/tools/checks/loc/check.ts]에서 PARSE-ERROR로 보고한다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "[files/tools/checks/baseline/loc.json]에 기준선이 있고, [files/tools/checks/test/run.test.ts]에 저장소 전체 검사와 node_modules 제외 사례가 있다. design.md 구현 기록도 의존성이 설치된 상태에서 전체 기준선 검사 통과를 명시한다."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "pass",
+      "evidence": "[files/.github/workflows/checks.yml]은 기준 커밋의 검사기·기준선을 사용하고, 기본 CLI는 검사 대상 트리의 tools/checks/waivers.yaml을 읽는다. 설계 기록은 검사기 부재 시 PR 사본을 쓰는 경우와 위반 커밋에서 종료 코드 1을 확인했다고 명시한다."
+    },
+    {
+      "criterion": "AC-7",
+      "result": "pass",
+      "evidence": "[files/tools/fwb/src/stages.ts]의 HARNESS에 tools/checks/**가 포함돼 있다. [files/tools/fwb/test/fwb.test.ts]가 R1에서 기준선을 변경하면 FWB-RISK로 거부되는 사례를 담고 있다."
+    }
+  ],
+  "findings": []
+}

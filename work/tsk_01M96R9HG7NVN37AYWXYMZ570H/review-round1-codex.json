@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M96R9HG7NVN37AYWXYMZ570H",
+  "head_sha": "74f0bc4fca828afce75f82a8e7a2c4b95300e750",
+  "reviewer": {
+    "vendor": "openai",
+    "model": "GPT-6",
+    "session_id": "unknown"
+  },
+  "verdict": "fail",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "[loc/count.ts] LOC-51·LOC-26 판정과 측정값을 만들고, [loc/check.ts]가 위반을 파일별로 생성한다. [test/loc.test.ts]에 TS·Python 각각 51줄·30줄 입력과 예상 위반이 있다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "[loc/ts.ts] 스캐너 토큰 줄과 함수 범위를 구하고, [loc/py_ranges.py]가 tokenize 토큰 줄과 AST 함수 범위를 구한다. [test/loc.test.ts]에 공백·주석 및 여러 줄 문자열, 중첩·화살표·메서드 사례가 있다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "[src/count.ts] 지문은 규칙·경로·심볼만 해시한다. [src/run.ts]가 기준선 지문을 제외하며, [test/run.test.ts]가 줄 이동 후 통과와 새 위반 실패를 확인한다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "fail",
+      "evidence": "[src/baseline.ts:13] 면제 만료일은 YYYY-MM-DD 정규식만 검사한다. 예를 들어 2025-02-31도 통과해 달력상 유효하지 않은 면제 파일이 종료 코드 2가 아니라 정상 입력으로 처리된다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "not_checked",
+      "evidence": "제공 파일에서 기준선 JSON은 확인했지만, 저장소 전체 검사 결과와 제외 경로 적용을 재실행할 저장소 전체 파일은 제공되지 않았다."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "not_checked",
+      "evidence": "[.github/workflows/checks.yml]에 기준 커밋 검사기·기준선 선택 단계가 있으나, 실제 PR checks 및 위반 커밋의 로컬 종료 코드는 제공 자료만으로 확인할 수 없다."
+    },
+    {
+      "criterion": "AC-7",
+      "result": "pass",
+      "evidence": "[tools/fwb/src/stages.ts] HARNESS에 tools/checks/**가 포함되어 있고, [tools/fwb/test/fwb.test.ts]가 R1 변경 거부 테스트를 담고 있다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "medium",
+      "file": "files/tools/checks/src/baseline.ts",
+      "line": 13,
+      "claim": "면제 expires는 날짜 모양만 검사해 존재하지 않는 달력 날짜를 허용한다. 이런 형식 오류가 입력 오류(종료 코드 2)로 거부되지 않아 AC-4를 충족하지 못한다.",
+      "reproduction": "`tools/checks/waivers.yaml`에 `- rule: LOC-26\\n  path: src/a.ts\\n  reason: 충분히 긴 면제 사유입니다\\n  expires: \"2025-02-31\"\\n`를 넣고 검사한다. readWaivers의 정규식은 이 문자열을 승인한다. 대상 경로가 검사되면 해당 날짜가 오늘보다 과거이므로 형식 오류 종료 코드 2 대신 WAIVER-EXPIRED로 종료 코드 1이 된다."
+    }
+  ]
+}

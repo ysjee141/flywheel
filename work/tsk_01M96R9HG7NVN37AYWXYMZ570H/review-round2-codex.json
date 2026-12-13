@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M96R9HG7NVN37AYWXYMZ570H",
+  "head_sha": "76f8dde80fcf5d32b92d25d2322014415f2ab373",
+  "reviewer": {
+    "vendor": "openai",
+    "model": "GPT-6",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "[files/tools/checks/loc/count.ts]에서 25줄 초과를 LOC-26·LOC-51·LOC-REASON으로 판정하고 측정값·지문을 만든다. [files/tools/checks/test/loc.test.ts]가 TS·Python의 51줄·30줄 함수와 예외 주석 사례를 검증한다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "[files/tools/checks/loc/ts.ts]의 컴파일러 토큰 스캔과 함수 범위, [files/tools/checks/loc/py_ranges.py]의 tokenize·AST 범위로 코드 줄을 센다. [files/tools/checks/test/loc.test.ts]가 빈 줄·주석·문자열·중첩 함수·화살표·메서드를 검증한다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "[files/tools/checks/loc/count.ts] 지문은 규칙·파일·심볼로 구성되어 줄 이동에 영향받지 않는다. [files/tools/checks/src/run.ts]가 기준선 위반을 제외하고, [files/tools/checks/test/run.test.ts]가 줄 이동 후 통과 및 신규 위반 실패를 확인한다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "[files/tools/checks/src/baseline.ts]가 YAML·기준선 형식을 검증하고, 수정 diff에서 expires 날짜의 달력 유효성 검사도 추가됐다. [files/tools/checks/test/run.test.ts]는 2026-02-30을 입력해 종료 코드 2를 확인한다. 문법 오류는 [files/tools/checks/loc/check.ts]에서 PARSE-ERROR로 보고한다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "[files/tools/checks/baseline/loc.json]에 LOC 지문 기준선이 있으며, [files/tools/checks/test/run.test.ts]에 저장소 전체 기준선 검사와 node_modules 제외 검증이 있다."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "pass",
+      "evidence": "[files/.github/workflows/checks.yml]은 PR에서 기준 커밋에 검사기가 있으면 해당 커밋의 검사기·기준선·면제 파일로 변경 파일을 검사하고, 없으면 PR 검사기를 사용한다. [design.md] 구현 기록은 위반 커밋에서 종료 코드 1, 변경이 없을 때 0을 확인했다고 명시한다."
+    },
+    {
+      "criterion": "AC-7",
+      "result": "pass",
+      "evidence": "[files/tools/fwb/src/stages.ts] HARNESS에 tools/checks/**가 포함되어 R1 변경을 거부한다. [files/tools/fwb/test/fwb.test.ts]에 해당 위험도 검증 사례가 있다."
+    }
+  ],
+  "findings": []
+}

@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M96R9HG7NVN37AYWXYMZ570H",
+  "head_sha": "76f8dde80fcf5d32b92d25d2322014415f2ab373",
+  "reviewer": {
+    "vendor": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "session_id": "unknown"
+  },
+  "verdict": "fail",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "코드를 읽어 확인했고 실행하지는 않았다. count.ts:22-31이 LOC-51, LOC-26, LOC-REASON을 파일·줄·심볼·측정값·지문과 함께 만든다. cli.ts:37은 위반이 있으면 1을 반환한다. 시험은 loc.test.ts:17-29에 있다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "count.ts:10-13, ts.ts:46-57, py_ranges.py:26-31이 빈 줄과 주석만 있는 줄을 뺀다. 중첩·화살표·메서드는 loc.test.ts:40-45가 검사한다. 1차 지적인 데코레이터 불일치는 ts.ts:34-35에서 고쳐졌다. 다만 Python의 빈 줄 제외를 검사하는 시험은 여전히 없다(low 발견 참조)."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "지문은 rule|file|symbol이라 줄 이동에도 같다(count.ts:16-17, run.test.ts:32-33). 1차의 심볼 충돌은 check.ts:15-23의 ~n 순번과 ts.ts:30의 get/set 접두어로 고쳐졌다(loc.test.ts:48-56). 순번이 밀리는 문제는 작성자가 받아들인 위험이다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "쓰이지 않은 면제와 기한 지난 면제는 run.ts:14-18, 형식 오류(종료 코드 2)는 baseline.ts:7-36, PARSE-ERROR는 check.ts:29-30이 처리한다. 1차 지적 중 없는 경로의 면제(run.ts:16), 없는 날짜(baseline.ts:21), BOM(check.ts:26)은 고쳐졌다. 면제의 CI 수명주기 문제는 별도 high 발견이다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "not_checked",
+      "evidence": "1차에 없던 저장소 전체 검사 시험이 추가되었다(run.test.ts:82-86). 그러나 verify.json의 깨끗한 복제본에는 node_modules가 없어 건너뛴다. 나는 시험을 실행할 수 없었고 저장소 전체 파일도 없어 기준선 일치는 확인하지 못했다."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "not_checked",
+      "evidence": "checks.yml:45-49가 기준 커밋의 cli·기준선·면제를 쓰므로 1차의 자기 면제 우회는 고쳐졌다. 로컬 실증 기록은 design.md '구현 중 바뀐 점' 첫 항목에 있다. 이 PR의 checks 결과는 확인할 자료가 없다. 이 수정으로 생긴 면제 교착은 high 발견으로 적었다."
+    },
+    {
+      "criterion": "AC-7",
+      "result": "pass",
+      "evidence": "stages.ts:16의 HARNESS에 tools/checks/**가 있고 stages.ts:153-154가 R2가 아니면 FWB-RISK를 던진다. fwb.test.ts:97-101이 기준선을 바꾸는 R1 작업의 거부를 검사한다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "high",
+      "file": "tools/checks/src/run.ts",
+      "line": 14,
+      "claim": "1차 수정으로 CI가 면제를 기준 커밋에서만 읽게 되면서, 면제받은 함수를 고치거나 파일을 지우는 정상 PR이 막힌다. 같은 PR에서 면제를 함께 지워도 기준 쪽 면제가 남는다. 대상 파일이 변경 목록에 있으면 'matches no finding', 삭제·이름 변경이면 'file the checker does not look at'으로 WAIVER-UNUSED가 된다. 면제를 먼저 지우는 PR도 run.test.ts:82-86의 전체 검사 시험(checks.yml:36)이 되살아난 LOC-26 때문에 실패한다. 남는 길은 기준선에 지문을 새로 넣는 우회뿐이다.",
+      "reproduction": "main에 검사기, 30줄 함수 mid가 든 src/a.ts, 그 함수의 LOC-26 면제(waivers.yaml)가 있다고 하자.\n(1) PR에서 mid를 5줄로 줄이고 면제를 삭제한다. checks.yml:48-49의 명령(--waivers <base>/tools/checks/waivers.yaml)은 files=[src/a.ts]이고 발견이 0건이라 'WAIVER-UNUSED src/a.ts', 종료 코드 1이다.\n(2) PR에서 src/a.ts와 면제를 함께 삭제해도 known에 없어 같은 규칙으로 종료 코드 1이다.\n(3) 면제만 먼저 삭제하는 PR은 AC-5 시험이 LOC-26으로 실패한다.\nrun.test.ts의 임시 저장소에서 기준 면제 사본을 --waivers로 넘기면 (1)을 재현할 수 있다."
+    },
+    {
+      "severity": "high",
+      "file": "tools/checks/test/run.test.ts",
+      "line": 82,
+      "claim": "새 코드에 대한 면제를 도입할 방법이 없다. 설계와 작성자 메모는 '면제를 별도 PR로 먼저 병합'하라고 한다. 그러나 그 PR에는 아직 대응하는 위반이 없다. 그래서 이번에 추가한 AC-5 시험이 PR 트리의 면제를 읽고 WAIVER-UNUSED로 실패하며, main push의 전체 검사(checks.yml:44)도 실패한다. 위반과 면제를 한 PR에 넣으면 기준 쪽 면제만 읽어 LOC 단계가 실패한다. DS-05가 정한 면제 파일이 새 위반에는 쓸 수 없게 된다.",
+      "reproduction": "(1) PR1에서 tools/checks/waivers.yaml에 `- {rule: LOC-26, path: src/b.ts, reason: 생성기와 같은 모양을 지킨다, expires: \"2999-01-01\"}`만 추가한다. `node --test tools/checks/test/`의 AC-5 시험에서 cli가 'WAIVER-UNUSED src/b.ts'와 종료 코드 1을 내어 checks가 실패한다. 이미 있지만 아직 위반이 없는 파일을 가리켜도 같다.\n(2) src/b.ts의 30줄 함수와 면제를 한 PR에 넣으면 LOC 단계가 기준 면제 []를 써서 LOC-26, 종료 코드 1이다."
+    },
+    {
+      "severity": "low",
+      "file": "tools/checks/src/cli.ts",
+      "line": 33,
+      "claim": "--write-baseline을 --changed-from과 함께 쓰면 거부하지 않는다. 바뀐 파일의 지문만으로 기준선 전체를 덮어써 다른 파일의 항목이 사라진다.",
+      "reproduction": "기준선에 src/a.ts의 위반이 있는 상태에서 src/b.ts만 바꿔 커밋하고 `cli.ts loc --changed-from <base> --write-baseline`을 돌린다. 종료 코드 0이고 loc.json에서 a.ts의 지문이 없어진다. 이어서 `cli.ts loc`를 돌리면 1이다."
+    },
+    {
+      "severity": "low",
+      "file": "tools/checks/test/loc.test.ts",
+      "line": 36,
+      "claim": "AC-2가 요구한 Python의 '빈 줄 10 + 주석 줄 10' 사례가 시험에 없다. Python 입력에는 주석 줄과 여러 줄 문자열만 있고 함수 안 빈 줄이 없어, Python 빈 줄 제외가 깨져도 시험이 통과할 수 있다. 1차에서 AC-2 근거로 적었으나 고쳐지지 않았다.",
+      "reproduction": "py_ranges.py의 code_lines가 빈 줄도 세도록 바꾼다(예: SKIP에서 tokenize.NL 제거 후 빈 줄만 있는 NL이 포함되게 함). loc.test.ts의 Python 입력에는 함수 안 빈 줄이 없어 빈 줄 때문에 실패하는 단언이 없다. 주석 줄의 NL 영향을 피하려면 '빈 줄만 추가로 세는' 변형을 넣으면 된다."
+    }
+  ]
+}

@@ -1,0 +1,92 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M96R9HG7NVN37AYWXYMZ570H",
+  "head_sha": "ad40612066b98b8ffde3809e78ebafbe14c60d11",
+  "reviewer": {
+    "vendor": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "session_id": "unknown"
+  },
+  "verdict": "inconclusive",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "코드를 읽어 확인했고 실행하지는 않았다. count.ts:22-31이 LOC-51·LOC-26·LOC-REASON을 파일·줄·심볼·측정값·지문과 함께 만든다. cli.ts:40은 새 위반이 있으면 1을 반환한다. 시험은 loc.test.ts:17-29에 있다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "구현은 코드상 맞다. count.ts:10-13은 코드 토큰이 있는 줄만 세고, ts.ts:46-57과 py_ranges.py:26-31은 빈 줄과 주석을 뺀다. 중첩·화살표·메서드는 loc.test.ts:42-48이 검사한다. 다만 빈 줄 제외를 지키는 시험은 실효가 없고(2차 low가 덜 고쳐짐), TSX의 JSX 주석 줄은 세어진다. 둘 다 발견에 적었다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "지문은 rule|file|symbol이다(count.ts:16-17). 줄 이동 후에도 통과하는지와 새 위반만 실패하는지는 run.test.ts:26-38이 검사한다. 심볼 순번의 한계는 low 발견이다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "쓰이지 않은 면제와 기한 지난 면제는 run.ts:14-18, 형식 오류(종료 코드 2)는 baseline.ts:7-36과 cli.ts:53, PARSE-ERROR는 check.ts:29-30이 처리한다. 시험은 run.test.ts:55-91, loc.test.ts:62-65에 있다. 2차의 --write-baseline과 --changed-from 동시 사용은 cli.ts:31에서 거부되고 run.test.ts:89가 검사한다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "not_checked",
+      "evidence": "기준선 31건(baseline/loc.json), 제외 목록(exclude.txt:2-5), 전체 검사 시험(run.test.ts:71-75)은 있다. 그러나 fwb verify의 깨끗한 복제본은 node_modules가 없어 이 시험을 건너뛴다. 나는 실행할 수 없고 저장소 전체 파일도 받지 않아, 기준선이 실제 트리와 맞는지 확인하지 못했다."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "not_checked",
+      "evidence": "checks.yml:44-52는 기준 커밋의 검사기와 기준선을 쓰고, 검사기가 없으면 PR 쪽을 쓴다. 로컬 실증은 design.md '구현 중 바뀐 점' 첫 항목에 기록되어 있다. 이 PR의 checks 실행 결과는 제공되지 않아 확인하지 못했다. 면제를 PR 트리에서 읽는 것은 문서화된 결정으로 보고 결함에 넣지 않았다. 2차 high 2건(면제 삭제·도입 교착)은 cli.ts:34와 checks.yml:48-49에서 코드상 해소되었다."
+    },
+    {
+      "criterion": "AC-7",
+      "result": "pass",
+      "evidence": "stages.ts:16의 HARNESS에 tools/checks/**가 있고, stages.ts:153-154는 R2가 아니면 FWB-RISK를 던진다. fwb.test.ts:97-101이 기준선을 바꾸는 R1 작업의 거부를 검사한다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "medium",
+      "file": "tools/checks/test/loc.test.ts",
+      "line": 32,
+      "claim": "빈 줄 제외가 깨져도 시험이 통과한다. TS 혼합 사례는 코드 10줄에 빈 줄 10, 주석 10이라 한쪽만 잘못 세도 20줄로 25 이하다. 2차 지적 뒤 추가한 Python 사례(36-37행)도 11줄이라 빈 줄을 세어도 21줄로 통과한다. TS는 주석 제외만 깨져도 잡히지 않는다. AC-2의 '30줄 함수에 빈 줄 10, 주석 10' 구성과도 다르다.",
+      "reproduction": "count.ts의 countLoc이 원문이 빈 줄인 줄도 세도록 바꾼다. TS mixed는 20, pyMixed는 21이 되어 두 단언 `[]`이 그대로 통과한다. 다른 사례(loc.test.ts의 tpl, py)에는 함수 안 빈 줄이 없다. 함수의 코드 줄을 20줄 이상으로 하거나 measured 값을 단언해야 잡힌다."
+    },
+    {
+      "severity": "low",
+      "file": "tools/checks/loc/ts.ts",
+      "line": 51,
+      "claim": "TSX/JSX의 주석만 있는 줄 `{/* ... */}`이 코드 줄로 세어진다. JsxExpression의 `{`와 `}`가 토큰이기 때문이다. '주석만 있는 줄은 뺀다'와 어긋나 오탐이 난다. 정적 분석으로 도출했고 실행하지는 않았다. 제공된 파일에는 tsx/jsx가 없다.",
+      "reproduction": "a.tsx에 `function F() {\\n  return (\\n    <div>\\n` + `      {/* note */}\\n` 20줄 + `    </div>\\n  );\\n}`를 넣고 검사한다. 주석을 빼면 6줄인데 26줄로 측정되어 LOC-26이 예상된다."
+    },
+    {
+      "severity": "low",
+      "file": "tools/checks/loc/py_ranges.py",
+      "line": 22,
+      "claim": "AST가 깊은 정상 Python 파일에서 재귀 visit가 RecursionError를 낸다. 36행은 이 예외를 잡지 않아 python.ts:10이 throw하고, 검사 전체가 위반 보고 없이 종료 코드 70으로 끝난다. 정적 분석으로 도출했다.",
+      "reproduction": "`python3 -c \"print('x = ' + '+'.join(['1']*1500))\" > big.py`를 커밋하고 `cli.ts loc`를 돌린다. 파일은 python으로 정상 실행되지만 검사기는 'python3 failed: ... RecursionError'와 종료 코드 70이 예상된다."
+    },
+    {
+      "severity": "low",
+      "file": "tools/checks/src/cli.ts",
+      "line": 36,
+      "claim": "--write-baseline이 면제 중인 위반까지 기준선에 넣는다(all은 면제 적용 전 전체 목록). 그 뒤에는 면제가 끝나거나 삭제되어도 위반이 영구히 조용해져 면제의 기한이 무력해진다.",
+      "reproduction": "30줄 함수와 그 LOC-26 면제를 둔 저장소에서 `cli.ts loc --write-baseline`을 돌린다. 이어서 waivers.yaml을 `[]`로 바꾸고 `cli.ts loc`를 돌리면 종료 코드 0이다."
+    },
+    {
+      "severity": "low",
+      "file": "tools/checks/loc/check.ts",
+      "line": 20,
+      "claim": "순번 심볼(~n, arrow#n)의 오차가 항상 안전한 쪽은 아니다. 기준선에 있는 함수를 지우고 같은 이름의 다른 긴 함수를 만들면 새 함수가 지문을 물려받아 통과한다. 작성자 메모는 새 위반으로 보이는 방향만 받아들인 위험으로 적었다.",
+      "reproduction": "`const a = { run() { 30줄 } }`를 기준선에 넣고 커밋한다. 다음 커밋에서 a를 삭제하고 내용이 전혀 다른 `const c = { run() { 45줄 } }`를 추가한다. `loc --changed-from <base>`는 두 심볼이 모두 `run`이라 종료 코드 0이다."
+    },
+    {
+      "severity": "low",
+      "file": "tools/checks/loc/count.ts",
+      "line": 17,
+      "claim": "지문에 파일 경로가 들어가고 CI는 기준 커밋의 기준선만 읽는다(checks.yml:49). 그래서 기존 위반이 있는 파일을 내용 변경 없이 옮기는 PR도 실패한다. PR에서 기준선을 갱신해도 소용없고 기한 있는 면제를 넣어야 한다.",
+      "reproduction": "main에 검사기가 있는 상태에서 기준선에 오른 함수가 든 파일을 `git mv src/a.ts src/b.ts` 하고 기준선을 다시 써서 커밋한다. 기준 cli를 `loc --root <PR> --changed-from <base> --baseline <base 기준선>`으로 돌리면 src/b.ts의 LOC-26으로 종료 코드 1이다."
+    }
+  ]
+}

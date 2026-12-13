@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M998076AG6MG2788NGBR1KW4",
+  "head_sha": "587d94d92fa86cd89da9b332a7473d1607a364da",
+  "reviewer": {
+    "vendor": "openai",
+    "model": "GPT-6",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "[cli.ts](/in/files/tools/checks/src/cli.ts:29)에서 지정한 `--root`를 기준으로 Git 최상위를 구하고, [cli.ts](/in/files/tools/checks/src/cli.ts:31)에서 실제 경로가 다르면 `InputError`를 던져 종료 코드 2로 처리한다([cli.ts](/in/files/tools/checks/src/cli.ts:67-68)). 회귀 시험은 `--changed-from` 유무에 따른 하위 폴더 입력을 모두 검사한다([run.test.ts](/in/files/tools/checks/test/run.test.ts:103-105))."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "`--root`가 없으면 현재 작업 폴더에서 Git 최상위를 구하고, 파일 목록도 그 경로 기준으로 검사한다([cli.ts](/in/files/tools/checks/src/cli.ts:29), [cli.ts](/in/files/tools/checks/src/cli.ts:34)). 실제 경로 비교는 심볼릭 링크를 해소하므로 최상위를 가리키는 링크도 허용한다([cli.ts](/in/files/tools/checks/src/cli.ts:31)). 시험은 링크를 통한 `--root`와 하위 폴더 cwd의 변경 파일 및 전체 검사에서 위반을 찾아 종료 코드 1을 확인한다([run.test.ts](/in/files/tools/checks/test/run.test.ts:106-109))."
+    }
+  ],
+  "findings": []
+}
