@@ -1,38 +1,38 @@
 {
   "schema": 1,
   "task_id": "tsk_01M9RJXPMKK4WY9TJRKQMYE82G",
-  "head_sha": "c474643b09a82506f6f600a83ae572373b589845",
+  "head_sha": "9b7ffaa69f2b66c779821f04944e955e4046cbab",
   "reviewer": {
     "vendor": "openai",
     "model": "GPT-6",
     "session_id": "unknown"
   },
-  "verdict": "inconclusive",
+  "verdict": "pass",
   "checked": [
     {
       "criterion": "AC-1",
       "result": "pass",
-      "evidence": "[files/tools/checks/mermaid/check.ts:53](/in/files/tools/checks/mermaid/check.ts:53)는 파싱 오류를 `MERMAID-PARSE`로 내고 블록 첫 내용 줄을 기록한다. [files/tools/checks/test/mermaid.test.ts:38](/in/files/tools/checks/test/mermaid.test.ts:38)는 오류 규칙과 파일·줄을 확인한다."
+      "evidence": "[files/tools/checks/mermaid/check.ts:54](/in/files/tools/checks/mermaid/check.ts:54)는 파싱 예외를 MERMAID-PARSE로 보고하고, 56행은 오류 첫 줄을 메시지에 넣는다. [files/tools/checks/test/mermaid.test.ts:38](/in/files/tools/checks/test/mermaid.test.ts:38)는 파일, 블록 줄, 오류 메시지를 확인한다. verify 복제본에는 의존성이 없어 Mermaid 의존성 시험은 건너뛰었다."
     },
     {
       "criterion": "AC-2",
       "result": "pass",
-      "evidence": "이전 라운드의 단독 CR 줄바꿈 지적은 수정됐다. [files/tools/checks/mermaid/check.ts:17](/in/files/tools/checks/mermaid/check.ts:17)는 CRLF·CR·LF를 모두 줄바꿈으로 처리하고, [files/tools/checks/test/mermaid.test.ts:32](/in/files/tools/checks/test/mermaid.test.ts:32)는 단독 CR 사례를 검사한다. 펜스 사례 시험은 같은 파일 11~33행에 있다."
+      "evidence": "이전 회차에서 지적한 단독 CR 줄바꿈 결함은 [files/tools/checks/mermaid/check.ts:17](/in/files/tools/checks/mermaid/check.ts:17)에서 LF·CRLF·단독 CR을 모두 분리하도록 수정됐다. 회귀 시험은 [files/tools/checks/test/mermaid.test.ts:31](/in/files/tools/checks/test/mermaid.test.ts:31)에 있다. 펜스, 들여쓰기, 바깥 펜스, 닫히지 않은 블록, 인라인 언급 및 mermaidx 사례도 같은 시험 파일에서 확인한다."
     },
     {
       "criterion": "AC-3",
       "result": "pass",
-      "evidence": "[files/tools/checks/mermaid/check.ts:67](/in/files/tools/checks/mermaid/check.ts:67)는 검사할 블록이 없어도 Mermaid 모듈을 불러오며, 로드 실패를 오류 Result로 돌려준다. [files/tools/checks/test/mermaid.test.ts:59](/in/files/tools/checks/test/mermaid.test.ts:59)는 실패 주입을 확인한다."
+      "evidence": "[files/tools/checks/mermaid/check.ts:45](/in/files/tools/checks/mermaid/check.ts:45)는 jsdom과 mermaid 로드 실패를 오류 Result로 돌려주며, [files/tools/checks/src/cli.ts:98](/in/files/tools/checks/src/cli.ts:98)는 InputError가 아닌 오류를 70으로 처리한다. 로드 실패 시험은 [files/tools/checks/test/mermaid.test.ts:60](/in/files/tools/checks/test/mermaid.test.ts:60)에 있다."
     },
     {
       "criterion": "AC-4",
       "result": "pass",
-      "evidence": "[files/tools/checks/src/cli.ts:25](/in/files/tools/checks/src/cli.ts:25)는 검사기 선택과 `all` 옵션 제약을 검증하고, 53행은 검사기별 기준선을 고른다. [files/tools/checks/src/run.ts:27](/in/files/tools/checks/src/run.ts:27)는 다른 검사기의 면제를 거른다. 관련 실행기 시험은 [files/tools/checks/test/run.test.ts:132](/in/files/tools/checks/test/run.test.ts:132)에 있다."
+      "evidence": "[files/tools/checks/src/cli.ts:25](/in/files/tools/checks/src/cli.ts:25)는 검사기 선택과 all의 기준선 옵션 제약을 검사하고, 53행은 검사기별 기준선을 선택한다. [files/tools/checks/src/run.ts:27](/in/files/tools/checks/src/run.ts:27)는 해당 검사기의 규칙에 속한 면제만 적용한다. 구체 사례는 [files/tools/checks/test/run.test.ts:132](/in/files/tools/checks/test/run.test.ts:132)부터 확인된다."
     },
     {
       "criterion": "AC-5",
-      "result": "not_checked",
-      "evidence": "[files/.github/workflows/checks.yml:37](/in/files/.github/workflows/checks.yml:37)는 PR에서 검사기별 기준 커밋 여부에 따라 기준 버전 또는 PR 버전을 사용하고, 49행은 main push에서 `all`을 실행한다. lockfile의 고정 버전도 변경에 포함됐다. 다만 수동 기준인 이 PR의 checks 기록은 제공되지 않아 기록상 PR 동작은 확인할 수 없다."
+      "result": "pass",
+      "evidence": "[files/.github/workflows/checks.yml:40](/in/files/.github/workflows/checks.yml:40)는 PR에서 loc·mermaid를 각자 기준 커밋 검사기/기준선 또는 PR 검사기로 실행하고, 35행은 main push에서 all을 실행한다. [files/tools/checks/package.json:1](/in/files/tools/checks/package.json:1) 및 lockfile은 mermaid·jsdom 버전을 고정한다. 제공된 작성자 재현 기록에는 PR 모의 실행이 성공하고 깨진 Mermaid 블록 추가 시 실패한 결과가 있다. 실제 PR checks 기록은 아직 없으나 수동 확인 예정이라는 제한을 반영해 설계와 모의 결과 기준으로 판정했다."
     }
   ],
   "findings": []

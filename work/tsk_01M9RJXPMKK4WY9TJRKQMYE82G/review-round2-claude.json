@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "task_id": "tsk_01M9RJXPMKK4WY9TJRKQMYE82G",
-  "head_sha": "c474643b09a82506f6f600a83ae572373b589845",
+  "head_sha": "9b7ffaa69f2b66c779821f04944e955e4046cbab",
   "reviewer": {
     "vendor": "anthropic",
     "model": "claude-sonnet-5-5",
@@ -12,44 +12,43 @@
     {
       "criterion": "AC-1",
       "result": "pass",
-      "evidence": "mermaid/check.ts:143-159가 깨진 블록마다 MERMAID-PARSE를 내고 file, 블록 첫 내용 줄(i+2), 오류 첫 줄을 담는다. 종료 코드 1은 cli.ts:75의 report.ok 분기에서 나온다. mermaid.test.ts:39-55가 a.md:9, 메시지 형식, 이동해도 같은 지문, 복사본의 별도 지문을 확인한다. 이 시험은 node_modules가 없으면 건너뛰어 fwb verify 복제본에서는 실행되지 않는다(작성자가 FB-0008로 밝힌 한계). 저장소 블록 100개 0건은 직접 재현하지 못했고 작성자 보고에 의존한다."
+      "evidence": "tools/checks/mermaid/check.ts:48-64가 깨진 블록마다 MERMAID-PARSE를 내고 파일, 블록 첫 내용 줄(line=i+2), 오류 첫 줄을 메시지에 담는다. mermaid.test.ts:39-55가 a.md:9, 메시지 형식, 블록 이동 시 지문 유지, 같은 파일의 복사본이 다른 지문(~2)을 받는 것을 확인한다. 이 시험은 node_modules가 없으면 건너뛴다(FB-0008). 종료 코드 1은 cli.ts:75의 report.ok 분기에서 나온다. 로컬 통과와 저장소 0건은 작성자 보고로만 확인했고 직접 실행하지 않았다. 1회차의 지문 겹침(low)은 check.ts:50-58로 고쳐졌다."
     },
     {
       "criterion": "AC-2",
       "result": "pass",
-      "evidence": "mermaid/check.ts:106-130이 ``` 와 ~~~, 0~3칸 들여쓰기, 닫는 펜스의 같은 문자·같거나 긴 길이·정보 문자열 없음, 닫히지 않은 펜스의 문서 끝까지 처리, 첫 단어가 정확히 mermaid인 경우만 블록 처리를 구현한다. mermaid.test.ts:13-31이 바깥 긴 펜스 안 예시, 4칸 들여쓰기, 인라인 언급, mermaidx, CRLF, 단독 CR을 의존성 없이 시험한다. 1회차의 단독 CR 지적은 split(/\\r\\n|\\r|\\n/)(10행)으로 고쳐졌다. 목록 안 4칸 이상 펜스와 인용문 안 펜스는 받아들인 한계다."
+      "evidence": "check.ts:11-35의 줄 단위 펜스 판별이 ``` 와 ~~~, 0~3칸 들여쓰기, 닫는 펜스 조건(같은 문자, 같거나 긴 길이, 정보 문자열 없음), 닫히지 않은 펜스의 문서 끝까지 처리, 첫 단어가 정확히 mermaid인 경우만 블록 인정을 구현한다. mermaid.test.ts:13-31이 바깥 펜스 안 예시, 4칸 들여쓰기, 인라인 언급, mermaidx, CRLF, 단독 CR을 의존성 없이 시험한다. 1회차의 단독 CR 지적은 check.ts:18의 분할 정규식으로 고쳐졌다. 목록 안 펜스와 인용문 안 펜스는 작성자가 받아들인 한계다."
     },
     {
       "criterion": "AC-3",
       "result": "pass",
-      "evidence": "check.ts:166-169가 블록이 없어도 load()를 먼저 부르고 실패하면 {ok:false, code:70}을 반환한다. run.ts:26이 throw하고 cli.ts:95-100의 catch가 InputError가 아닌 오류를 70으로 낸다. mermaid.test.ts:57-62가 주입한 실패로 run과 runChecks의 거부를 확인한다. 이 시험은 skip이 없다. CLI 프로세스로 70을 직접 보는 시험은 없지만 코드 경로상 70이 나온다."
+      "evidence": "check.ts:72-74가 블록이 없어도 load()를 먼저 부르고 실패하면 {ok:false, code:70}을 반환한다. run.ts:26이 이를 throw하고 cli.ts:95-99의 catch가 InputError가 아닌 오류를 70으로 보낸다. mermaid.test.ts:57-62가 주입한 실패로 run의 실패와 runChecks의 거부를 확인한다. 이 시험은 skip이 없다."
     },
     {
       "criterion": "AC-4",
       "result": "pass",
-      "evidence": "cli.ts:28-37 pick이 모르는 이름, 인자 둘, all과 --baseline/--write-baseline을 InputError(2)로 보낸다. cli.ts:46-52가 어느 검사기도 소유하지 않은 면제를 2로 보낸다. run.ts:27이 checker.rules로 면제를 걸러 주인 검사기만 판정한다. cli.ts:63이 검사기별 baseline/<id>.json을 쓰고 cli.ts:85가 Math.max로 종료 코드를 모은다. run.test.ts:136-165가 면제 분리, 기준선 파일 분리, 종료 코드 2 사례를 시험한다. loc의 exclude.txt 처리는 listFiles에서 locChecker.supports로 옮겼지만 같은 패턴을 쓴다."
+      "evidence": "cli.ts:28-37 pick이 모르는 이름, all과 --baseline/--write-baseline을 InputError(2)로 보낸다. cli.ts:46-52 readOwnedWaivers가 주인 없는 면제를 InputError로 보낸다. cli.ts:63이 검사기별 baseline/<id>.json을 쓰고 cli.ts:85가 Math.max로 종료 코드를 합친다. run.ts:27이 checker.rules로 면제를 걸러 주인 검사기만 판정한다. loc의 계산 코드와 기준선은 patch에서 바뀌지 않았다."
     },
     {
       "criterion": "AC-5",
       "result": "pass",
-      "evidence": "checks.yml:44-59가 PR에서 검사기마다 git cat-file -e \"$BASE:tools/checks/$c\"로 기준 커밋에 검사기가 있는지 보고, 있으면 기준 커밋 worktree의 검사기와 기준선을 쓰며 없으면 PR 쪽 검사기를 쓴다. main push는 45행에서 all을 돌린다. rc로 종료 코드를 모은다. package.json과 pnpm-lock.yaml이 mermaid 11.17.2, jsdom 31.2.0을 고정한다. 수동 기준이라 PR checks 기록은 보지 못했고 YAML과 셸 논리만 읽고 확인했다. verify.json의 commit(cf5241e)은 head(c474643)와 달라 검증 시점이 최신이 아닐 수 있다."
+      "evidence": "checks.yml:41-59가 BASE가 비면 all로 전체를 검사한다(45행). PR에서는 검사기마다 git cat-file -e \"$BASE:tools/checks/$c\"로 기준 커밋의 검사기 유무를 보고, 있으면 기준 커밋 worktree의 cli.ts와 baseline/$c.json을 --changed-from과 함께 쓴다. 없으면 PR 쪽 검사기를 쓴다(56행). rc로 종료 코드를 모으고 마지막에 exit $rc 한다. checks.yml:27의 --frozen-lockfile 설치와 pnpm-lock.yaml로 mermaid·jsdom 버전이 고정된다. 수동 기준이라 실제 PR checks는 보지 못했고 YAML과 셸 논리, 작성자의 모의 실행 보고만 근거로 삼았다."
     }
   ],
   "findings": [
     {
       "severity": "low",
       "file": "tools/checks/mermaid/check.ts",
-      "line": 106,
-      "claim": "펜스 판별이 줄 단위라 컨테이너 블록을 모른다. 목록 항목 안에서 4칸 이상 들여쓴 mermaid 펜스와 인용문(> ```mermaid) 안의 깨진 다이어그램은 블록으로 인식되지 않아 조용히 통과한다. 설계의 줄 단위 판별과 작성자가 받아들인 한계다.",
-      "reproduction": "추적되는 doc.md에 \"- 항목\\n\\n    ```mermaid\\n    flowchart LR\\n      A[x --> B\\n    ```\\n\" 또는 \"> ```mermaid\\n> flowchart LR\\n>   A[x --> B\\n> ```\\n\"를 넣고 node tools/checks/src/cli.ts mermaid를 돌린다. 종료 코드 0이 나오고 MERMAID-PARSE가 없다."
+      "line": 23,
+      "claim": "펜스 판별이 줄 단위라 컨테이너 블록을 모른다. 목록 항목 안에서 4칸 이상 들여쓴 mermaid 펜스와 인용문(> ```mermaid) 안의 펜스는 블록으로 인식되지 않아 깨진 다이어그램이 조용히 통과한다. 작성자가 받아들인 한계이고 AC-2 범위 밖이다.",
+      "reproduction": "추적되는 doc.md에 \"- 항목\\n\\n    ```mermaid\\n    flowchart LR\\n      A[x --> B\\n    ```\\n\"를 넣고 node tools/checks/src/cli.ts mermaid를 돌린다. 종료 코드 0이 나오고 MERMAID-PARSE가 없다."
     },
     {
-      "kind": "note",
       "severity": "low",
-      "file": "tools/checks/test/run.test.ts",
-      "line": 81,
-      "claim": "이 시험의 제목이 'AC-5'인데 실제로는 AC-4 범위의 저장소 전체 all 시험이다. AC-5는 수동 기준이다. 또 이 시험은 node_modules가 없으면 건너뛰어 fwb verify 복제본에서는 실행되지 않으므로, verify 통과가 '저장소 0건'을 증명하지 않는다.",
-      "reproduction": "node_modules 없는 복제본에서 node --test tools/checks/test/를 돌리면 이 시험이 skipped로 표시된다."
+      "file": "tools/checks/test/mermaid.test.ts",
+      "line": 10,
+      "claim": "AC-1 시험과 run.test.ts의 저장소 전체 'all' 시험은 node_modules가 없으면 건너뛴다. verify.json의 통과(commit cf5241e)는 AC-1과 AC-4의 의존성 시험을 증명하지 않는다. 설계가 FB-0008로 인정한 한계이고 CI가 보완한다.",
+      "reproduction": "node_modules 없는 복제본에서 node --test tools/checks/test/를 돌려 AC-1 시험이 skipped로 표시되는지 본다."
     }
   ]
 }
