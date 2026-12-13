@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M9RPXYAXKQ2AB4Y0BKTF8HXE",
+  "head_sha": "2cfb4c748b27e381258d3acbb6e8b5df80842135",
+  "reviewer": {
+    "vendor": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "links.ts:8-29 inlineLinks가 CommonMark 6.3대로 읽는다. <…>는 공백을 허용하고(14-17), 맨 대상은 짝 맞는 괄호와 역슬래시 이스케이프를 허용하며(19-24), 제목과 닫는 )는 TITLE(5)로 확인한다(26). 3회차 low였던 a_(b).md 오탐과 <gone file.md> 누락이 고쳐졌다. 시험(docs.test.ts 5번째 줄, fix.diff)이 a_(b).md 통과, gone_(c).md·gone file.md·x)y.md 위반, [u](not a link) 무시를 단언한다. 저장소 밖 경로는 links.ts:45가, 비 .md 삭제 시 전체 범위 검사는 이전 회차 그대로다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "secref.ts는 이번 변경(fix.diff)에서 손대지 않았다. 이전 회차 판정이 그대로 유효하다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "ids.ts는 이번 변경에서 손대지 않았다. 이전 회차 판정이 그대로 유효하다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "inject.ts는 이번 변경에서 손대지 않았다. 201줄·101줄만 보고하고 200줄·100줄은 통과한다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "docsChecker가 cli.ts에 연결되어 있고 run.test.ts가 이를 확인한다. 이번 변경은 links.ts와 docs.test.ts뿐이라 loc·mermaid에는 영향이 없다. 단 verify.json의 commit(7850744)이 HEAD(2cfb4c7)와 달라, HEAD 기준 verify인지는 이 폴더만으로 확인할 수 없다(low)."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "pass",
+      "evidence": "수동 기준이다. 작성자의 bash -x 기록에서 Lint 단계가 loc, mermaid, docs를 모두 종료 코드 0으로 돌렸고, docs는 기준 커밋에 검사기가 없어 PR 쪽 검사기로 돌았다. 이번 변경은 checks.yml에 영향이 없다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "low",
+      "file": "tools/checks/docs/links.ts",
+      "line": 20,
+      "claim": "맨 대상에서 역슬래시 다음 글자를 무조건 이스케이프로 읽는다. CommonMark는 ASCII 구두점 앞의 역슬래시만 이스케이프로 보므로, 'dir\\file.md' 같은 대상은 'dirfile.md'로 읽혀 메시지와 심볼(링크 원문)이 실제와 달라진다.",
+      "reproduction": "docs/a.md에 '[x](sub\\file.md)'를 쓰고 docs 검사기를 돌리면 DOC-LINK 심볼이 'subfile.md'로 나온다. 링크 원문은 'sub\\file.md'다."
+    },
+    {
+      "severity": "low",
+      "file": "tools/checks/docs/links.ts",
+      "line": 5,
+      "claim": "TITLE이 제목 안의 이스케이프된 따옴표를 받지 못한다. 제목에 \\\" 가 들어 있으면 제목 매칭이 실패해 링크로 보지 않으므로 없는 파일을 놓친다(위반 누락).",
+      "reproduction": "docs/a.md에 '[x](gone.md \"say \\\"hi\\\"\")'를 쓰고 docs 검사기를 돌리면 아무 위반도 나지 않는다."
+    },
+    {
+      "severity": "low",
+      "file": "tools/checks/docs/check.ts",
+      "line": 22,
+      "claim": "리더가 남긴 low 그대로다. 여러 줄에 걸친 인라인 코드는 줄 단위로만 지워서 그 안의 링크가 검사된다. verify.json commit(7850744)이 HEAD(2cfb4c7)와 다르다.",
+      "reproduction": "한 줄에 '`see [a](gone.md)', 다음 줄에 'end`'를 쓰면 gone.md가 DOC-LINK로 나온다. HEAD에서 fwb verify를 다시 돌려 commit을 확인한다."
+    }
+  ]
+}
