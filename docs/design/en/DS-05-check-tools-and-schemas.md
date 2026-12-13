@@ -129,6 +129,7 @@ flowchart LR
 - Check every ```` ```mermaid ```` block in all `.md` files with mermaid 11 `parse`. No rendering (Appendix E.6).
 - In Node, put `window`, `document`, `Element`, `HTMLElement`, `Node`, and `DOMParser` from `jsdom` in global scope, then load `mermaid`. The plan's 18 diagrams were checked this way.
 - `mermaid` and `jsdom` versions are pinned. When a version changes, all documents are checked again.
+- **W0-13a implementation:** `node tools/checks/src/cli.ts <loc|mermaid|all>`. mermaid 11.17.2, jsdom 31.2.0. Blocks are found by CommonMark fence rules (first word of the info string is `mermaid`; an unclosed fence runs to the end of the document). A failure is `MERMAID-PARSE`, and the symbol is the first 8 hex characters of the sha256 of the block text. Without jsdom, `parse` fails (DOMPurify). Each checker has its own baseline `baseline/<id>.json`, and only the checker that owns a rule judges its waivers. A waiver for a rule that no checker owns is an input error. On a PR, CI uses the base commit's checker when the base commit has `tools/checks/<id>/`, and the PR's checker when it does not.
 
 ### 5.5 Schema Bundle (`packages/schemas`)
 
