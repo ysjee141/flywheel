@@ -1,0 +1,58 @@
+[
+  {
+    "schema": 1,
+    "task_id": "tsk_01M998076AG6MG2788NGBR1KW4",
+    "head_sha": "587d94d92fa86cd89da9b332a7473d1607a364da",
+    "reviewer": {
+      "vendor": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "session_id": "unknown"
+    },
+    "verdict": "pass",
+    "checked": [
+      {
+        "criterion": "AC-1",
+        "result": "pass",
+        "evidence": "cli.ts:29-31에서 git rev-parse --show-toplevel 결과와 --root의 realpath를 비교해 다르면 InputError(종료 코드 2)를 던진다. --changed-from 유무와 무관하다. 검사는 listFiles 앞에 있어 조용히 통과하지 않는다. run.test.ts 신규 테스트가 두 경우 모두 2를 확인한다."
+      },
+      {
+        "criterion": "AC-2",
+        "result": "pass",
+        "evidence": "--root가 없으면 cwd에서 top-level을 구해 하위 폴더에서 실행해도 전체를 검사한다(cli.ts:29, 검사 건너뜀). 링크를 거친 --root는 realpathSync로 정규화해 통과한다. 테스트가 링크 root, 하위 폴더 cwd(--changed-from 유무 모두)에서 종료 코드 1(위반 발견)을 확인한다. 이 위반은 실제 검사가 돌았다는 뜻이다."
+      }
+    ],
+    "findings": [
+      {
+        "severity": "low",
+        "file": "tools/checks/src/cli.ts",
+        "line": 29,
+        "claim": "--root가 존재하지 않는 경로이거나 git 저장소가 아니면 git 호출의 ENOENT/128 오류가 InputError로 바뀌지 않는다. 입력 오류(2)가 아니라 내부 오류(70)로 끝나고 스택이 출력된다. 이번 변경이 만든 문제는 아니고 오류 분류만 어긋난다.",
+        "reproduction": "node tools/checks/src/cli.ts loc --root /nonexistent; echo $?  # 70 출력. 비저장소 디렉터리를 --root로 줘도 같은 결과다."
+      }
+    ]
+  },
+  {
+    "schema": 1,
+    "task_id": "tsk_01M998076AG6MG2788NGBR1KW4",
+    "head_sha": "587d94d92fa86cd89da9b332a7473d1607a364da",
+    "reviewer": {
+      "vendor": "openai",
+      "model": "GPT-6",
+      "session_id": "unknown"
+    },
+    "verdict": "pass",
+    "checked": [
+      {
+        "criterion": "AC-1",
+        "result": "pass",
+        "evidence": "[cli.ts](/in/files/tools/checks/src/cli.ts:29)에서 지정한 `--root`를 기준으로 Git 최상위를 구하고, [cli.ts](/in/files/tools/checks/src/cli.ts:31)에서 실제 경로가 다르면 `InputError`를 던져 종료 코드 2로 처리한다([cli.ts](/in/files/tools/checks/src/cli.ts:67-68)). 회귀 시험은 `--changed-from` 유무에 따른 하위 폴더 입력을 모두 검사한다([run.test.ts](/in/files/tools/checks/test/run.test.ts:103-105))."
+      },
+      {
+        "criterion": "AC-2",
+        "result": "pass",
+        "evidence": "`--root`가 없으면 현재 작업 폴더에서 Git 최상위를 구하고, 파일 목록도 그 경로 기준으로 검사한다([cli.ts](/in/files/tools/checks/src/cli.ts:29), [cli.ts](/in/files/tools/checks/src/cli.ts:34)). 실제 경로 비교는 심볼릭 링크를 해소하므로 최상위를 가리키는 링크도 허용한다([cli.ts](/in/files/tools/checks/src/cli.ts:31)). 시험은 링크를 통한 `--root`와 하위 폴더 cwd의 변경 파일 및 전체 검사에서 위반을 찾아 종료 코드 1을 확인한다([run.test.ts](/in/files/tools/checks/test/run.test.ts:106-109))."
+      }
+    ],
+    "findings": []
+  }
+]
