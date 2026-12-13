@@ -2,8 +2,31 @@
 import path from "node:path";
 import type { Doc, Raw } from "./check.ts";
 
-// a title may be "…", '…' or (…) (CommonMark 6.3)
-const LINK = /\]\(\s*<?([^)\s>]+)>?(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*\)/g;
+const TITLE = /^(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*\)/;   // optional title, then the closing ")"
+
+/** Inline link destinations on one line, read by CommonMark 6.3: <…> may hold spaces, a bare one may hold balanced parentheses. */
+export function inlineLinks(line: string): string[] {
+  const out: string[] = [];
+  for (let at = line.indexOf("]("); at >= 0; at = line.indexOf("](", at + 2)) {
+    let i = at + 2;
+    while (line[i] === " " || line[i] === "\t") i++;
+    let dest = "";
+    if (line[i] === "<") {
+      const end = line.indexOf(">", i);
+      if (end < 0 || line.slice(i + 1, end).includes("<")) continue;
+      dest = line.slice(i + 1, end); i = end + 1;
+    } else {
+      for (let depth = 0; i < line.length && !/\s/.test(line[i]); i++) {
+        if (line[i] === "\\" && i + 1 < line.length) { dest += line[++i]; continue; }
+        if (line[i] === "(") depth++;
+        else if (line[i] === ")" && depth-- === 0) break;
+        dest += line[i];
+      }
+    }
+    if (dest && TITLE.test(line.slice(i))) out.push(dest);
+  }
+  return out;
+}
 
 /** The repository-relative path a link points at, or null when it is not a local file link. */
 export function linkTarget(from: string, href: string): string | null {
@@ -16,11 +39,11 @@ export function linkTarget(from: string, href: string): string | null {
 export function linkFindings(docs: Doc[], exists: (rel: string) => boolean): Raw[] {
   const out: Raw[] = [];
   for (const d of docs) d.lines.forEach((l, i) => {
-    for (const m of l.matchAll(LINK)) {
-      const rel = linkTarget(d.file, m[1]);
+    for (const href of inlineLinks(l)) {
+      const rel = linkTarget(d.file, href);
       if (rel === null) continue;
       const outside = rel === ".." || rel.startsWith("../") || path.posix.isAbsolute(rel);
-      if (outside || !exists(rel)) out.push({ rule: "DOC-LINK", file: d.file, line: i + 1, symbol: m[1], message: outside ? `link ${m[1]} leaves the repository` : `link target ${rel} does not exist` });
+      if (outside || !exists(rel)) out.push({ rule: "DOC-LINK", file: d.file, line: i + 1, symbol: href, message: outside ? `link ${href} leaves the repository` : `link target ${rel} does not exist` });
     }
   });
   return out;
