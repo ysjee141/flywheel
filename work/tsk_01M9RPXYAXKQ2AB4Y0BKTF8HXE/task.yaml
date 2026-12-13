@@ -1,21 +1,80 @@
 id: tsk_01M9RPXYAXKQ2AB4Y0BKTF8HXE
 title: "W0-13b: 문서 구조 검사(링크, 절 참조, ID, 주입 상한)"
 project: flywheel
-goal: "TODO: what this task achieves (10-1000 chars)"
+goal: >-
+  DS-05 5.3의 문서 구조 규칙 DOC-LINK, DOC-SECREF, DOC-ID-DUP, DOC-ID-UNDEF, DOC-INJECT를 docs 검사기로 만들고
+  cli.ts와 CI에 연결한다. 깨진 링크와 절 참조, 정의 없는 ID, 같은 파일 안 중복 정의, 주입 상한 초과를 병합 전에 막는다.
+  W0-13을 셋으로 나눈 두 번째 작업이다(분석 제안 1~6 리더 승인 2026-12-14).
 risk: R2
 kind: feature
 workflow: fwb/build
 acceptance:
   - id: AC-1
-    given: TODO
-    when: TODO
-    then: TODO
+    given: "링크 사례: 없는 파일, 저장소 밖 경로, http·mailto·#앵커만, 대상#앵커, 퍼센트 인코딩, /로 시작, 펜스·인라인 코드 안. 그리고 링크된 비 .md 파일을 지우기만 한 커밋"
+    when: docs 검사기를 돌린다(지운 커밋은 --changed-from으로)
+    then: "없는 파일과 저장소 밖 경로만 DOC-LINK(파일, 줄, 링크 원문). 지운 커밋도 바뀐 .md 없이 DOC-LINK 1건(항상 전체 범위)"
+    verify: &t
+      kind: test
+      ref: tools/checks/test/docs.test.ts
+  - id: AC-2
+    given: "§99.1, §5.3, §D.1, 영문 파일의 § 참조, 설계 문서의 'DS-10 본문 5.8절'과 '본문 99절'(추가-5)"
+    when: 절 참조를 검사한다
+    then: "한국어는 plan-draft.md, 영문은 plan-draft.en.md 제목(부록 포함)과, 본문 N절은 앞의 DS-nn 문서 또는 자기 문서 제목과 맞춘다. §99.1과 본문 99절만 DOC-SECREF"
+    verify: *t
+  - id: AC-3
+    given: "AP-99, BH-01~04 범위 안의 BH-03, V-03 정의 아래 V-03b, 같은 파일의 같은 ID 정의 두 번, 계획서와 설계 문서의 같은 ID 정의, 다른 파일에만 정의된 OQ-01 참조, SHA-256, 같은 정의 없는 ID 두 번"
+    when: ID를 검사한다(한국어 묶음과 영문 묶음 따로)
+    then: "AP-99와 다른 파일 OQ 참조는 DOC-ID-UNDEF, 같은 파일 중복은 DOC-ID-DUP. 범위·글자 꼬리·파일 넘는 중복·SHA-256은 통과. 같은 위반의 두 번째는 심볼 끝 ~2로 지문이 다르다"
+    verify: *t
+  - id: AC-4
+    given: "201줄 AGENTS.md, 101줄 MEMORY.md, 200줄 AGENTS.md, 100줄 MEMORY.md(PL-03)"
+    when: docs 검사기를 돌린다
+    then: 앞의 둘만 DOC-INJECT(측정값 = 줄 수)
+    verify: *t
+  - id: AC-5
+    given: "cli.ts <loc|mermaid|docs|all>"
+    when: 이 저장소에서 docs와 all을 돌린다
+    then: >-
+      종료 코드 0, 새 위반 0건. 기존 위반은 고치거나 baseline/docs.json에 있다. docs 기준선을 비운 저장소 복사본에서는 1.
+      loc·mermaid의 동작과 기준선은 그대로다
     verify:
       kind: test
-      ref: TODO
+      ref: tools/checks/test/run.test.ts
+  - id: AC-6
+    given: PR의 CI
+    when: checks 작업의 Lint 단계가 돈다
+    then: 검사기 루프에 docs가 있고, 기준 커밋에 tools/checks/docs/가 없으므로 PR 쪽 검사기로 돈다. main push는 all에 docs가 들어간다
+    verify:
+      kind: manual
+      ref: .github/workflows/checks.yml 변경과 이 PR의 checks 기록(리뷰 때는 로컬 모의 실행 기록을 note로 준다)
 verify:
-  - - TODO
+  - - node
+    - --test
+    - tools/checks/test/
+    - tools/fwb/test/
 change_scope:
-  modify: []
-  create: []
-  allowed_dirs: []
+  modify:
+    - tools/checks/src/cli.ts
+    - tools/checks/mermaid/check.ts
+    - tools/checks/test/run.test.ts
+    - .github/workflows/checks.yml
+    - docs/design/DS-05-check-tools-and-schemas.md
+    - docs/design/en/DS-05-check-tools-and-schemas.md
+    - plan-draft.md
+    - plan-draft.en.md
+  create:
+    - { path: tools/checks/docs/check.ts, role: docs 검사기(대상 목록, 코드 제외), interface: "docsChecker: Checker" }
+    - { path: tools/checks/docs/links.ts, role: DOC-LINK }
+    - { path: tools/checks/docs/secref.ts, role: DOC-SECREF }
+    - { path: tools/checks/docs/ids.ts, role: DOC-ID-DUP와 DOC-ID-UNDEF }
+    - { path: tools/checks/docs/inject.ts, role: DOC-INJECT }
+    - { path: tools/checks/baseline/docs.json, role: docs 기존 위반 기준선 }
+    - { path: tools/checks/test/docs.test.ts, role: AC-1~4 시험 }
+  allowed_dirs:
+    - tools/checks/
+    - docs/design/
+non_goals:
+  - 문장 규칙 DOC-SENT·BANNED·TERM·NOUNCHAIN, ste-ko.md, glossary.yaml(W0-13c)
+  - DOC-TEMPLATE(Phase 1)
+  - 링크 앵커 존재 검사, 참조형 링크([x][ref]), 외부 링크 열기
+  - Memory 인덱스의 실제 경로 확정(Phase 1, DS-15)
