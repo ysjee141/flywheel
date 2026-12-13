@@ -2,7 +2,8 @@
 import path from "node:path";
 import type { Doc, Raw } from "./check.ts";
 
-const LINK = /\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g;
+// a title may be "…", '…' or (…) (CommonMark 6.3)
+const LINK = /\]\(\s*<?([^)\s>]+)>?(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*\)/g;
 
 /** The repository-relative path a link points at, or null when it is not a local file link. */
 export function linkTarget(from: string, href: string): string | null {

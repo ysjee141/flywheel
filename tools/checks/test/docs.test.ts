@@ -19,13 +19,14 @@ test("AC-1: only missing and out-of-repo link targets fail; schemes, anchors, en
     "[a](gone.md) [b](../../etc/passwd) [c](https://x.org/y) [d](mailto:a@b) [e](#top)",
     "[f](there.md#sec) [g](my%20file.md) [h](/src/x.ts) [i](<there.md> \"t\") ![j](img/p.png)",
     "`[k](inline.md)`",
+    "[m](gone2.md 'single') [n](gone3.md (paren)) [o](there.md 'ok')",
     "```",
     "[l](fenced.md)",
     "```",
   ].join("\n");
   // "../outside.md" exists on disk but lies outside the repository
   assert.deepEqual(check({ "docs/a.md": md, "top.md": "[e](#top) [o](../outside.md)" }, ["docs/there.md", "docs/my file.md", "src/x.ts", "docs/img/p.png", "../outside.md"]),
-    ["DOC-LINK docs/a.md:1 gone.md", "DOC-LINK docs/a.md:1 ../../etc/passwd", "DOC-LINK top.md:1 ../outside.md"]);
+    ["DOC-LINK docs/a.md:1 gone.md", "DOC-LINK docs/a.md:1 ../../etc/passwd", "DOC-LINK docs/a.md:4 gone2.md", "DOC-LINK docs/a.md:4 gone3.md", "DOC-LINK top.md:1 ../outside.md"]);
 });
 
 test("AC-1: deleting a linked non-.md file is caught with no .md in the change (the whole scope is checked)", async () => {
@@ -63,13 +64,13 @@ test("AC-2: § refs match the plan of the same language; 본문 N절 matches its
 
 test("AC-3: undefined and duplicate IDs; ranges, letter suffixes, cross-file citations and standard names pass", () => {
   const out = check({
-    "plan-draft.md": "| ID | x |\n|---|---|\n| BH-01~04 | r |\n| V-03 | v |\n| H-09 | a |\n| H-09 | b |\n| AP-05 | c |\n**D-12** 결정\n| **D-13** | bold first cell, one definition |\nD-13\n",
+    "plan-draft.md": "| ID | x |\n|---|---|\n| BH-01~04 | r |\n| V-03 | v |\n| H-09 | a |\n| H-09 | b |\n| AP-05 | c |\n**D-12** 결정\n| **D-13** | bold first cell, one definition |\nD-13\n| D-14 | again **D-14** in another cell |\n",
     "docs/design/DS-01-a.md": "| AP-05 | cite |\n| OQ-01 | q |\nBH-03 V-03b AP-05 D-12 SHA-256 UTF-8 P-256 OQ-01 AP-99 AP-99 BH-01~04 BH-03~07 `ZZ-01`\n",
     "docs/design/DS-02-b.md": "OQ-01 OQ-02\n",
     "docs/runbooks/r.md": "QQ-01\n",
   });
   assert.deepEqual(out, [
-    "DOC-ID-DUP plan-draft.md:6 H-09",
+    "DOC-ID-DUP plan-draft.md:6 H-09", "DOC-ID-DUP plan-draft.md:11 D-14",
     "DOC-ID-UNDEF docs/design/DS-01-a.md:3 AP-99", "DOC-ID-UNDEF docs/design/DS-01-a.md:3 AP-99~2",
     "DOC-ID-UNDEF docs/design/DS-01-a.md:3 BH-03",
     "DOC-ID-UNDEF docs/design/DS-02-b.md:1 OQ-01", "DOC-ID-UNDEF docs/design/DS-02-b.md:1 OQ-02",

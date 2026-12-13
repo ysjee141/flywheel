@@ -17,10 +17,10 @@ const inScope = (f: string) => /^plan-draft(\.en)?\.md$/.test(f) || (f.startsWit
 function defsOf(d: Doc): Def[] {
   const out: Def[] = [];
   d.lines.forEach((l, i) => {
-    const cell = /^\s*\|\s*([^|]*?)\s*\|/.exec(l)?.[1];
-    const bold = [...l.matchAll(/\*\*([^*]+)\*\*/g)].map((m) => m[1]);
-    // a bold ID in the first cell matches both ways; count it once
-    for (const c of new Set([...(cell ? [cell] : []), ...bold].map((x) => x.replace(/^\*\*|\*\*$/g, "")))) {
+    const first = /^\s*\|\s*([^|]*?)\s*\|/.exec(l);
+    // bold IDs are looked for after the first cell, so a bold first cell counts once
+    const bold = [...l.slice(first ? first[0].length : 0).matchAll(/\*\*([^*]+)\*\*/g)].map((m) => m[1]);
+    for (const c of [...(first ? [first[1].replace(/^\*\*(.*)\*\*$/, "$1")] : []), ...bold]) {
       const m = ID_ONLY.exec(c);
       if (m) out.push({ prefix: m[1], from: +m[2], to: m[4] ? +m[4] : +m[2], suffix: m[3], file: d.file, line: i + 1, range: !!m[4] });
     }
