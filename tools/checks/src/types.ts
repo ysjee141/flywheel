@@ -4,4 +4,7 @@ export interface Finding {
 }
 export interface CheckReport { schema: 1; checker: string; version: string; findings: Finding[]; ok: boolean }
 export type Result<T> = { ok: true; value: T } | { ok: false; code: number; message: string };
-export interface Checker { id: string; run(files: string[], repoRoot: string): Promise<Result<Finding[]>> }
+/** `rules`: the rule IDs this checker owns, so only it judges their waivers. `supports`: the files it looks at. */
+export interface Checker {
+  id: string; rules: string[]; supports(file: string): boolean; run(files: string[], repoRoot: string): Promise<Result<Finding[]>>;
+}

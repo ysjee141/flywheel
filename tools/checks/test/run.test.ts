@@ -17,10 +17,11 @@ function repo() {
   const git = (...a: string[]) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: root, env, encoding: "utf8" }).stdout.trim();
   const write = (f: string, t: string) => { mkdirSync(path.dirname(path.join(root, f)), { recursive: true }); writeFileSync(path.join(root, f), t); };
   const commit = () => { git("add", "-A"); git("commit", "-qm", "c"); return git("rev-parse", "HEAD"); };
-  const lint = (...a: string[]) => { const r = spawnSync(process.execPath, [CLI, "loc", "--root", root, ...a], { cwd: root, encoding: "utf8" }); return { code: r.status, out: r.stdout + r.stderr }; };
+  const lintAs = (name: string, ...a: string[]) => { const r = spawnSync(process.execPath, [CLI, name, "--root", root, ...a], { cwd: root, encoding: "utf8" }); return { code: r.status, out: r.stdout + r.stderr }; };
+  const lint = (...a: string[]) => lintAs("loc", ...a);
   git("init", "-q");
   write("tools/checks/baseline/.keep", "");
-  return { root, git, write, commit, lint };
+  return { root, git, write, commit, lint, lintAs };
 }
 
 test("extra-3: a baselined violation stays quiet when its file changes; a new one fails", { skip }, () => {
@@ -77,9 +78,9 @@ test("extra-4: unused and expired waivers fail; a used one passes", { skip }, ()
   const typo = r.lint("--changed-from", base); assert.equal(typo.code, 1); assert.match(typo.out, /WAIVER-UNUSED src\/typo.ts/);
 });
 
-test("AC-5: this repository passes against its committed baseline", { skip }, () => {
+test("AC-5: this repository passes every checker against its committed baselines", { skip }, () => {
   const root = path.resolve(import.meta.dirname, "../../..");
-  const r = spawnSync(process.execPath, [CLI, "loc", "--root", root], { encoding: "utf8" });
+  const r = spawnSync(process.execPath, [CLI, "all", "--root", root], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stdout + r.stderr);
 });
 
@@ -127,4 +128,38 @@ test("malformed baseline or waivers, YAML anchors and tags, bad arguments: exit 
   const parse = r.lint("--write-baseline"); assert.equal(parse.code, 1); assert.match(parse.out, /PARSE-ERROR/);
   assert.equal(readFileSync(path.join(r.root, "tools/checks/baseline/loc.json"), "utf8"), JSON.stringify({ schema: 1, checker: "loc", fingerprints: [] }));
   assert.ok(readFileSync(path.join(r.root, "tools/checks/waivers.yaml"), "utf8").length > 0);
+});
+
+const LOC_WAIVER = "- rule: LOC-26\n  path: src/a.ts\n  symbol: mid\n  reason: 생성기 출력과 같은 모양을 지킨다\n  expires: \"2999-01-01\"\n";
+const BROKEN_MD = "# t\n\n```mermaid\nflowchart LR\n  A[x --> B\n```\n";
+
+test("W0-13a AC-4: each checker judges only its own waivers; all takes the largest exit code", { skip }, () => {
+  const r = repo();
+  r.write("src/a.ts", fn("mid", 30)); r.write("tools/checks/waivers.yaml", LOC_WAIVER); r.write("doc.md", "# ok\n"); r.commit();
+  const m = r.lintAs("mermaid"); assert.equal(m.code, 0, m.out); assert.doesNotMatch(m.out, /WAIVER-/);
+  assert.equal(r.lintAs("all").code, 0);
+  r.write("doc.md", BROKEN_MD); r.commit();
+  const both = r.lintAs("all"); assert.equal(both.code, 1); assert.match(both.out, /MERMAID-PARSE doc.md:4/); assert.doesNotMatch(both.out, /WAIVER-/);
+  assert.equal(r.lintAs("loc").code, 0);   // loc alone still passes: the mermaid finding is not its own
+});
+
+test("W0-13a AC-4: each checker reads its own baseline file", { skip }, () => {
+  const r = repo();
+  r.write("doc.md", BROKEN_MD); r.write("src/a.ts", fn("big", 51)); r.commit();
+  assert.equal(r.lintAs("mermaid", "--write-baseline").code, 0);
+  assert.equal(r.lintAs("mermaid").code, 0);
+  assert.equal(JSON.parse(readFileSync(path.join(r.root, "tools/checks/baseline/mermaid.json"), "utf8")).checker, "mermaid");
+  assert.ok(!existsSync(path.join(r.root, "tools/checks/baseline/loc.json")));
+  const all = r.lintAs("all"); assert.equal(all.code, 1); assert.match(all.out, /LOC-51/); assert.doesNotMatch(all.out, /MERMAID/);
+});
+
+test("W0-13a AC-4: unowned waiver rule, unknown checker, all with --baseline or --write-baseline: exit 2", { skip }, () => {
+  const r = repo();
+  r.write("src/a.ts", fn("ok", 5)); r.commit();
+  for (const a of [["nope"], ["all", "--baseline", "x.json"], ["all", "--write-baseline"], ["loc", "mermaid"], []]) {
+    const x = spawnSync(process.execPath, [CLI, ...a, "--root", r.root], { encoding: "utf8" });
+    assert.equal(x.status, 2, `${a.join(" ")}: ${x.stdout}${x.stderr}`);
+  }
+  r.write("tools/checks/waivers.yaml", LOC_WAIVER.replace("LOC-26", "LOC-62")); r.commit();
+  const bad = r.lintAs("all"); assert.equal(bad.code, 2); assert.match(bad.out, /no checker owns rule LOC-62/);
 });

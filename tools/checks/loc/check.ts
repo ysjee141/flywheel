@@ -8,6 +8,7 @@ import type { Checker, Finding } from "../src/types.ts";
 
 const TS = /\.(ts|mts|cts|tsx|js|mjs|cjs|jsx)$/;
 export const supported = (f: string) => TS.test(f) || f.endsWith(".py");
+const EXCLUDE = readFileSync(path.join(import.meta.dirname, "exclude.txt"), "utf8").split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#"));
 
 const parse = (file: string, text: string): Parsed | { error: string } => file.endsWith(".py") ? parsePython(text) : parseTs(file, text);
 
@@ -33,6 +34,8 @@ export function checkFile(rel: string, raw: string): Finding[] {
 
 export const locChecker: Checker = {
   id: "loc",
+  rules: ["LOC-26", "LOC-51", "LOC-REASON", "PARSE-ERROR"],
+  supports: (f) => supported(f) && !EXCLUDE.some((p) => path.matchesGlob(f, p)),
   async run(files, root) {
     const out: Finding[] = [];
     for (const f of files.filter(supported)) out.push(...checkFile(f, readFileSync(path.join(root, f), "utf8")));
