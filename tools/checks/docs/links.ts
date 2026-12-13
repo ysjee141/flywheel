@@ -2,9 +2,11 @@
 import path from "node:path";
 import type { Doc, Raw } from "./check.ts";
 
-// optional title (backslash escapes allowed inside), then the closing ")"
-const TITLE = /^(?:\s+(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\((?:[^()\\]|\\.)*\)))?\s*\)/;
-const PUNCT = /[!-\/:-@[-`{-~]/;   // CommonMark: a backslash escapes ASCII punctuation only
+const P = "!-\\/:-@\\[-`{-~";   // ASCII punctuation: the only characters a backslash escapes (CommonMark 2.4)
+const PUNCT = new RegExp(`[${P}]`);
+// optional title, then the closing ")"; inside it a backslash before punctuation is an escape, any other backslash is literal
+const esc = (close: string) => `(?:[^${close}\\\\]|\\\\[${P}]|\\\\(?![${P}]))*`;
+const TITLE = new RegExp(`^(?:\\s+(?:"${esc('"')}"|'${esc("'")}'|\\(${esc("()")}\\)))?\\s*\\)`);
 
 /** Inline link destinations on one line, read by CommonMark 6.3: <…> may hold spaces, a bare one may hold balanced parentheses. */
 export function inlineLinks(line: string): string[] {
@@ -14,9 +16,10 @@ export function inlineLinks(line: string): string[] {
     while (line[i] === " " || line[i] === "\t") i++;
     let dest = "";
     if (line[i] === "<") {
-      const end = line.indexOf(">", i);
-      if (end < 0 || line.slice(i + 1, end).includes("<")) continue;
-      dest = line.slice(i + 1, end); i = end + 1;
+      // up to the first unescaped ">"; an unescaped "<" or the line's end means it is not a link
+      for (i++; i < line.length && line[i] !== ">" && line[i] !== "<"; i++) dest += line[i] === "\\" && PUNCT.test(line[i + 1] ?? "") ? line[++i] : line[i];
+      if (line[i] !== ">") continue;
+      i++;
     } else {
       for (let depth = 0; i < line.length && !/\s/.test(line[i]); i++) {
         if (line[i] === "\\" && PUNCT.test(line[i + 1] ?? "")) { dest += line[++i]; continue; }
