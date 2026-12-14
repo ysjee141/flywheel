@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M9V8M05CW2GENFGSB38D1ZFW",
+  "head_sha": "9244d5edc59d1a320207b397e7729d0a999280b9",
+  "reviewer": {
+    "vendor": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "이번 변경(fix.diff)은 AGENTS.md와 rulesSection(session.ts:9-14)을 건드리지 않았다. 이전 라운드 판정이 유지된다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "task.ts, tasks/*.yaml, 시험 파일의 과제 시험이 fix.diff 범위 밖이고 그대로다. 이번 변경은 시험을 추가만 했다(baseline.test.ts:92-132)."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "checks/*와 runs.ts는 변경이 없다. checkArgs(session.ts:48-54)도 그대로다. 이번 변경은 검사를 읽기 전에 폴더를 훑는 순서만 바꿨다(run.ts:80-82). 그래서 good/bad 판정은 달라지지 않는다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "filesWithSecret(session.ts:86-90)이 stream·work·cfg 전체를 훑고, 링크는 따라가지 않는다(Dirent.isFile). 걸리면 폴더를 지우고 세트를 멈추며(run.ts:80-81, 137), writeResult가 이전 기록을 incomplete와 stop_reason으로 저장한다(run.ts:113-122). 비밀 검사 단위 시험(baseline.test.ts:92-105)과 가짜 claude를 쓰는 끝단 시험(110-132)이 이 경로를 확인한다. 끝단 시험은 저장된 부분 결과, 사유 문구, 지워진 폴더, 토큰 파일 외에 토큰이 남지 않음을 단언한다. 토큰이 든 결과를 쓰지 않는 hasSecret 검사는 run.ts:119에 있다. 다만 아래 findings의 두 경우는 아직 막지 못한다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "수동 증거(results/2026-12-15-{no_harness,rules}.json, results.md, 60건)는 이번 변경 전과 같다. run.ts의 FW_EVAL_RESULTS는 환경변수가 없을 때 기본 경로를 그대로 쓴다(run.ts:127)."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "medium",
+      "file": "evals/baseline/session.ts",
+      "line": 88,
+      "claim": "filesWithSecret이 읽을 수 없는 파일이나 폴더를 만나면 예외를 던진다. runOne과 main에는 이 예외를 잡는 곳이 없어서, 세트 전체가 중단되고 이전 실행의 결과 파일이 저장되지 않는다. 세션은 bwrap 안에서 같은 uid로 /work를 쓸 수 있으므로, 모드 000 파일이나 폴더가 생길 수 있다. 그러면 readFileSync나 readdirSync가 EACCES로 실패한다. 이전에는 stream만 읽었기 때문에 없던 실패 경로다. 폴더를 지우는 rmSync도 모드 000 폴더 때문에 실패할 수 있다.",
+      "reproduction": "run.ts를 FW_EVAL_CLAUDE에 가짜 claude를 넣고 실행한다. 가짜가 둘째 과제에서 `mkdir /work/d; touch /work/d/x; chmod 000 /work/d`(또는 `touch /work/f; chmod 000 /work/f`)를 실행한다. runOne의 filesWithSecret이 EACCES를 던져 main이 reject된다. results/*.json은 쓰이지 않고, 앞선 과제의 기록도 사라진다."
+    },
+    {
+      "criterion": "",
+      "severity": "low",
+      "file": "evals/baseline/session.ts",
+      "line": 89,
+      "claim": "검사가 평문 포함 여부만 본다. 세션이 토큰을 파일에 써서 `git add`/`git commit`한 뒤 파일을 지우면, 토큰이 work/.git/objects에 zlib으로 압축되어 남는다. 이 경우 includes가 찾지 못해 폴더가 보존되고 검사도 실행된다. 토큰을 base64나 쪼갠 문자열로 쓴 경우도 마찬가지다. 세션 환경에 토큰이 있는 위험은 리더가 이미 받아들였지만, 이 우회로는 '폴더에 토큰이 남지 않는다'는 보장보다 약하다.",
+      "reproduction": "가짜 claude가 `echo \"$CLAUDE_CODE_OAUTH_TOKEN\" > /work/n; git -C /work add n; git -C /work -c user.name=a -c user.email=a@b commit -qm x; rm /work/n`을 실행한다. 또는 토큰을 `base64`로 /work/n에 쓴다. filesWithSecret은 []을 돌려주고 run 폴더에는 토큰 값이 압축·인코딩된 채 그대로 남는다."
+    }
+  ]
+}
