@@ -17,7 +17,8 @@ const BASE = ["--ro-bind", "/usr", "/usr", "--ro-bind", "/etc", "/etc", "--symli
 
 /** WSL points /etc/resolv.conf outside /etc; the real file must be visible for DNS. */
 function resolvBind(): string[] {
-  const r = realpathSync("/etc/resolv.conf");
+  let r: string;
+  try { r = realpathSync("/etc/resolv.conf"); } catch { return []; } // no file: no DNS to keep (fwb verify's box)
   return r.startsWith("/etc/") ? [] : ["--ro-bind", r, r];
 }
 
