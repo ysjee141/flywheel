@@ -170,7 +170,7 @@ flowchart LR
   - 지금은 Skill이 없다. 그래서 이 기준선은 기본 행동 규칙의 효과를 잰다.
   - 과제는 TypeScript fixture 하나에서 10개다. 규칙마다 1~2개이고, 검사는 모두 `command` 종류다. 검사는 끝 상태와 실행 기록(stream-json)의 도구 호출 순서를 본다.
   - 실행기 `evals/baseline/run.ts`는 bwrap 상자 두 개를 쓴다. 세션 상자는 API용 네트워크가 있다. 검사 상자는 네트워크가 없다. 검사는 세션이 쓴 코드를 실행하므로 상자 밖에서 돌리지 않는다.
-  - 인증은 리더의 평가 전용 토큰(`claude setup-token`, `~/.config/fw/eval-oauth-token`, 권한 600)이다. 토큰은 프로세스 환경 변수로만 넘긴다. bwrap 인자에 넣으면 다른 OS 사용자가 `/proc/<pid>/cmdline`으로 읽을 수 있다.
+  - 인증은 리더의 평가 전용 토큰(`claude setup-token`, `~/.config/fw/eval-oauth-token`, 권한 600)이다. 토큰은 프로세스의 환경 변수로만 넘긴다. bwrap 인자에 넣으면 다른 OS 사용자가 `/proc/<pid>/cmdline`으로 읽을 수 있다.
   - 사용률이 0.8 이상이면 남은 실행을 멈춘다. 결과는 `evals/baseline/results/`, 요약은 `evals/baseline/results.md`에 둔다.
 
 ## 6. 데이터 모델
