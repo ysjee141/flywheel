@@ -1,0 +1,21 @@
+id: tsk_01M9SBX6YSE70VSX2PEBGYE9ZA
+title: "W0-14: 모듈 매니페스트·Workflow JSON Schema와 의미 검사"
+project: flywheel
+goal: "TODO: what this task achieves (10-1000 chars)"
+risk: R2
+kind: feature
+workflow: fwb/build
+acceptance:
+  - id: AC-1
+    given: TODO
+    when: TODO
+    then: TODO
+    verify:
+      kind: test
+      ref: TODO
+verify:
+  - - TODO
+change_scope:
+  modify: []
+  create: []
+  allowed_dirs: []
