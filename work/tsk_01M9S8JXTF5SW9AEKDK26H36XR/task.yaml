@@ -1,21 +1,84 @@
 id: tsk_01M9S8JXTF5SW9AEKDK26H36XR
 title: "W0-13c: 문서 문장 규칙(문장 길이, 금지어, 용어집, 명사 연쇄 경고)과 ste-ko.md"
 project: flywheel
-goal: "TODO: what this task achieves (10-1000 chars)"
+goal: >-
+  DS-05 5.3의 문장 규칙 DOC-SENT, DOC-BANNED, DOC-TERM, DOC-NOUNCHAIN(경고)을 docs 검사기에 더한다.
+  docs/ste-ko.md와 docs/glossary.yaml을 만들고 DS-05 OQ-01·OQ-03에 측정으로 답한다.
+  W0-13을 셋으로 나눈 세 번째 작업이다(분석 제안 리더 승인 2026-12-14, 대상은 A안: 영문은 SENT·BANNED만).
 risk: R2
 kind: feature
 workflow: fwb/build
 acceptance:
   - id: AC-1
-    given: TODO
-    when: TODO
-    then: TODO
+    given: "서술문 25·26어절, 번호 목록 문장 20·21어절, 글머리표 목록 문장 21어절, 두 줄에 걸친 문장, 인라인 코드, 표·펜스·제목 안 긴 문장, 영문 26단어 문장, 대상 밖 파일의 긴 문장"
+    when: docs 검사기를 돌린다
+    then: "26어절 서술문, 21어절 번호 목록 문장, 두 줄 합쳐 넘는 문장, 영문 26단어만 DOC-SENT(측정값 = 어절 수). 인라인 코드는 한 어절"
+    verify: &t
+      kind: test
+      ref: tools/checks/test/docs.test.ts
+  - id: AC-2
+    given: "적절히, 가능하면, (A, B 등), 등급, 등록, 큰따옴표 안 금지어, 영문 etc.·appropriately·if possible·etcetera"
+    when: 금지어를 검사한다
+    then: "따옴표 밖 적절히·가능하면·자기 어절 등, 영문 etc.·appropriately·if possible만 DOC-BANNED"
+    verify: *t
+  - id: AC-3
+    given: "avoid 창업자를 가진 용어집과 창업자가, 창업자금, 큰따옴표 안 창업자, 영문 파일의 창업자. 앵커가 든 용어집, 없는 용어집"
+    when: 용어를 검사한다
+    then: "한국어 파일의 창업자가만 DOC-TERM(대신 쓸 용어를 메시지에). 잘못되거나 없는 용어집은 입력 오류(종료 코드 2)"
+    verify: *t
+  - id: AC-4
+    given: "에이전트 설정 감사 결과를, 리뷰 토큰 비율, 위험 등급 변경(용어집 용어), 다른 작업 기록을, 영문 파일의 명사 연쇄"
+    when: 명사 연쇄를 검사한다
+    then: "앞의 둘만 DOC-NOUNCHAIN이고 warn이 true다. 경고만 남은 실행은 종료 코드 0, 경고 줄은 warning으로 표시"
+    verify: *t
+  - id: AC-5
+    given: "cli.ts <loc|mermaid|docs|all>"
+    when: 이 저장소에서 docs와 all을 돌린다
+    then: >-
+      종료 코드 0, 새 위반 0건. 기존 위반과 경고는 baseline/docs.json에 있다. docs 기준선을 비운 저장소 복사본에서는 1.
+      loc·mermaid의 동작과 기준선은 그대로다
     verify:
       kind: test
-      ref: TODO
+      ref: tools/checks/test/run.test.ts
+  - id: AC-6
+    given: docs/ste-ko.md와 docs/glossary.yaml
+    when: 계획서 §19.1·§19.4·§4.1과 맞춰 본다
+    then: >-
+      §19.1 규칙 8개와 §19.4 규칙 5개가 모두 규칙 ID나 "리뷰로 확인"에 이어진다. 금지어 목록(한·영)과 고치기 전·후 예시가 있다.
+      용어집의 용어 20개가 §4.1 표와 같고, 계획서 §4.1(한·영)이 용어집을 정본으로 가리킨다
+    verify:
+      kind: test
+      ref: tools/checks/test/docs.test.ts
 verify:
-  - - TODO
+  - - node
+    - --test
+    - tools/checks/test/
+    - tools/fwb/test/
 change_scope:
-  modify: []
-  create: []
-  allowed_dirs: []
+  modify:
+    - tools/checks/src/types.ts
+    - tools/checks/src/run.ts
+    - tools/checks/src/cli.ts
+    - tools/checks/docs/check.ts
+    - tools/checks/baseline/docs.json
+    - tools/checks/test/docs.test.ts
+    - tools/checks/test/run.test.ts
+    - docs/design/DS-05-check-tools-and-schemas.md
+    - docs/design/en/DS-05-check-tools-and-schemas.md
+    - plan-draft.md
+    - plan-draft.en.md
+  create:
+    - { path: tools/checks/docs/sentences.ts, role: "문장 뽑기, DOC-SENT, DOC-BANNED", interface: "proseLang(file), sentencesOf(doc), sentFindings(docs), bannedFindings(docs)" }
+    - { path: tools/checks/docs/terms.ts, role: "용어집 읽기, DOC-TERM", interface: "readGlossary(root): Glossary, termFindings(docs, glossary)" }
+    - { path: tools/checks/docs/nounchain.ts, role: "DOC-NOUNCHAIN 경고", interface: "nounchainFindings(docs, glossary)" }
+    - { path: docs/ste-ko.md, role: STE-KO 작성 규칙과 규칙 ID 대응 }
+    - { path: docs/glossary.yaml, role: "용어집 정본 { schema, terms: [{ term, meaning, avoid }] }" }
+  allowed_dirs:
+    - tools/checks/
+    - docs/
+non_goals:
+  - 명사 연쇄를 실패 조건으로 켜기(Phase 1, DS-05 13절 4)
+  - 수식 거리·드문 n-gram 지표, DOC-TEMPLATE(Phase 1)
+  - 기존 위반 문서 고치기(기준선에 넣음), request-draft.md 고치기
+  - 영문 ste-ko 문서, 영문 용어집·명사 연쇄
+  - AGENTS.md와 기준선 과제(W0-15)
