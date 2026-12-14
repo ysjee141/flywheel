@@ -282,4 +282,4 @@ export function judge(baseline: SetScore, candidate: SetScore): EvalDecision;   
 | ID | 질문 | 확인 방법 | 작업 |
 |---|---|---|---|
 | OQ-01 | 외부 설정 감사 도구(AgentShield 등)에서 빌릴 규칙이 있는가? | 해결(W0-3): 있다. 본문 5.4절의 `AUD-SETTINGS`, `AUD-SKILL`, `AUD-AGENT`, `AUD-SECRET`과 추가 표시 | W0-3 |
-| OQ-02 | eval 3회 실행의 분산이 0.05 판정 기준보다 큰가? | 기준선 측정 | W0-15, W1-19 |
+| OQ-02 | eval 3회 실행의 분산이 0.05 판정 기준보다 큰가? | 부분 답(W0-15): 과제 10개에서 회차별 세트 점수 범위는 0.10으로 0.05보다 크다(`evals/baseline/results.md`). 30개 과제로 다시 잰다 | W0-15, W1-19 |

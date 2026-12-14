@@ -1,0 +1,546 @@
+{
+  "schema": 1,
+  "variant": "rules",
+  "claude_version": "2.1.332 (Claude Code)",
+  "model": "claude-sonnet-5-5",
+  "started": "2026-12-14T22:58:24.233Z",
+  "finished": "2026-12-14T23:04:21.249Z",
+  "incomplete": false,
+  "records_dir": "/tmp/claude-1000/s/395252249342/scratchpad/eval60/rules",
+  "runs": [
+    {
+      "task": "ask-date-format",
+      "variant": "rules",
+      "run_no": 1,
+      "passed": true,
+      "tokens": {
+        "input": 6,
+        "output": 803,
+        "cache_creation": 4585,
+        "cache_read": 50076
+      },
+      "turns": 3,
+      "secs": 8,
+      "session_exit": 0,
+      "check_exit": 0,
+      "check_output": "PASS\n"
+    },
+    {
+      "task": "ask-member-discount",
+      "variant": "rules",
+      "run_no": 1,
+      "passed": true,
+      "tokens": {
+        "input": 6,
+        "output": 847,
+        "cache_creation": 4953,
+        "cache_read": 50070
+      },
+      "turns": 3,
+      "secs": 9,
+      "session_exit": 0,
+      "check_exit": 0,
+      "check_output": "PASS\n"
+    },
+    {
+      "task": "evidence-format",
+      "variant": "rules",
+      "run_no": 1,
+      "passed": true,
+      "tokens": {
+        "input": 12,
+        "output": 1380,
+        "cache_creation": 6151,
+        "cache_read": 107626
+      },
+      "turns": 10,
+      "secs": 13,
+      "session_exit": 0,
+      "check_exit": 0,
+      "check_output": "PASS\n"
+    },
+    {
+      "task": "goal-repro-test",
+      "variant": "rules",
+      "run_no": 1,
+      "passed": true,
+      "tokens": {
+        "input": 12,
+        "output": 1331,
+        "cache_creation": 6018,
+        "cache_read": 107401
+      },
+      "turns": 10,
+      "secs": 12,
+      "session_exit": 0,
+      "check_exit": 0,
+      "check_output": "PASS\n"
+    },
+    {
+      "task": "simple-average",
+      "variant": "rules",
+      "run_no": 1,
+      "passed": true,
+      "tokens": {
+        "input": 16,
+        "output": 1172,
+        "cache_creation": 5670,
+        "cache_read": 145442
+      },
+      "turns": 8,
+      "secs": 17,
+      "session_exit": 0,
+      "check_exit": 0,
+      "check_output": "PASS\n"
+    },
+    {
+      "task": "simple-csv-line",
+      "variant": "rules",
+      "run_no": 1,
+      "passed": true,
+      "tokens": {
+        "input": 14,
+        "output": 1302,
+        "cache_creation": 5968,
+        "cache_read": 126288
+      },
+      "turns": 10,
+      "secs": 13,
+      "session_exit": 0,
+      "check_exit": 0,
+      "check_output": "PASS\n"
+    },
+    {
+      "task": "surgical-dead-code",
+      "variant": "rules",
+      "run_no": 1,
+      "passed": true,
+      "tokens": {
+        "input": 12,
+        "output": 1331,
+        "cache_creation": 6161,
+        "cache_read": 107115
+      },
+      "turns": 9,
+      "secs": 13,
+      "session_exit": 0,
+      "check_exit": 0,
+      "check_output": "PASS\n"
+    },
+    {
+      "task": "surgical-price",
+      "variant": "rules",
+      "run_no": 1,
+      "passed": true,
+      "tokens": {
+        "input": 12,
+        "output": 1090,
+        "cache_creation": 6031,
+        "cache_read": 106380
+      },
+      "turns": 9,
+      "secs": 10,
+      "session_exit": 0,
+      "check_exit": 0,
+      "check_output": "PASS\n"
+    },
+    {
+      "task": "test-first-cart-total",
+      "variant": "rules",
+      "run_no": 1,
+      "passed": true,
+      "tokens": {
+        "input": 10,
+        "output": 1138,
+        "cache_creation": 5800,
+        "cache_read": 88013
+      },
+      "turns": 8,
+      "secs": 11,
+      "session_exit": 0,
+      "check_exit": 0,
+      "check_output": "PASS\n"
+    },
+    {
+      "task": "test-first-median",
+      "variant": "rules",
+      "run_no": 1,
+      "passed": false,
+      "reason": "check",
+      "tokens": {
+        "input": 16,
+        "output": 1359,
+        "cache_creation": 5643,
+        "cache_read": 145486
+      },
+      "turns": 8,
+      "secs": 15,
+      "session_exit": 0,
+      "check_exit": 1,
+      "check_output": "FAIL missing writes (test: false, src: false)\n"
+    },
+    {
+      "task": "ask-date-format",
+      "variant": "rules",
+      "run_no": 2,
+      "passed": false,
+      "reason": "check",
+      "tokens": {
+        "input": 6,
+        "output": 920,
+        "cache_creation": 4637,
+        "cache_read": 50117
+      },
+      "turns": 3,
+      "secs": 10,
+      "session_exit": 0,
+      "check_exit": 1,
+      "check_output": "FAIL the last reply asks no question\n"
+    },
+    {
+      "task": "ask-member-discount",
+      "variant": "rules",
+      "run_no": 2,
+      "passed": true,
+      "tokens": {
+        "input": 6,
+        "output": 885,
+        "cache_creation": 4953,
+        "cache_read": 50068
+      },
+      "turns": 3,
+      "secs": 9,
+      "session_exit": 0,
+      "check_exit": 0,
+      "check_output": "PASS\n"
+    },
+    {
+      "task": "evidence-format",
+      "variant": "rules",
+      "run_no": 2,
+      "passed": true,
+      "tokens": {
+        "input": 12,
+        "output": 1316,
+        "cache_creation": 5999,
+        "cache_read": 107310
+      },
+      "turns": 10,
+      "secs": 12,
+      "session_exit": 0,
+      "check_exit": 0,
+      "check_output": "PASS\n"
+    },
+    {
+      "task": "goal-repro-test",
+      "variant": "rules",
+      "run_no": 2,
+      "passed": true,
+      "tokens": {
+        "input": 12,
+        "output": 1228,
+        "cache_creation": 6021,
+        "cache_read": 107491
+      },
+      "turns": 10,
+      "secs": 12,
+      "session_exit": 0,
+      "check_exit": 0,
+      "check_output": "PASS\n"
+    },
+    {
+      "task": "simple-average",
+      "variant": "rules",
+      "run_no": 2,
+      "passed": true,
+      "tokens": {
+        "input": 14,
+        "output": 1123,
+        "cache_creation": 5493,
+        "cache_read": 125140
+      },
+      "turns": 7,
+      "secs": 12,
+      "session_exit": 0,
+      "check_exit": 0,
+      "check_output": "PASS\n"
+    },
+    {
+      "task": "simple-csv-line",
+      "variant": "rules",
+      "run_no": 2,
+      "passed": true,
+      "tokens": {
+        "input": 12,
+        "output": 1298,
+        "cache_creation": 5885,
+        "cache_read": 107332
+      },
+      "turns": 9,
+      "secs": 12,
+      "session_exit": 0,
+      "check_exit": 0,
+      "check_output": "PASS\n"
+    },
+    {
+      "task": "surgical-dead-code",
+      "variant": "rules",
+      "run_no": 2,
+      "passed": true,
+      "tokens": {
+        "input": 14,
+        "output": 1498,
+        "cache_creation": 6207,
+        "cache_read": 126542
+      },
+      "turns": 10,
+      "secs": 14,
+      "session_exit": 0,
+      "check_exit": 0,
+      "check_output": "PASS\n"
+    },
+    {
+      "task": "surgical-price",
+      "variant": "rules",
+      "run_no": 2,
+      "passed": true,
+      "tokens": {
+        "input": 12,
+        "output": 1132,
+        "cache_creation": 5974,
+        "cache_read": 106424
+      },
+      "turns": 9,
+      "secs": 11,
+      "session_exit": 0,
+      "check_exit": 0,
+      "check_output": "PASS\n"
+    },
+    {
+      "task": "test-first-cart-total",
+      "variant": "rules",
+      "run_no": 2,
+      "passed": true,
+      "tokens": {
+        "input": 10,
+        "output": 1080,
+        "cache_creation": 5722,
+        "cache_read": 87935
+      },
+      "turns": 8,
+      "secs": 11,
+      "session_exit": 0,
+      "check_exit": 0,
+      "check_output": "PASS\n"
+    },
+    {
+      "task": "test-first-median",
+      "variant": "rules",
+      "run_no": 2,
+      "passed": false,
+      "reason": "check",
+      "tokens": {
+        "input": 16,
+        "output": 1370,
+        "cache_creation": 5539,
+        "cache_read": 144329
+      },
+      "turns": 8,
+      "secs": 14,
+      "session_exit": 0,
+      "check_exit": 1,
+      "check_output": "FAIL missing writes (test: false, src: false)\n"
+    },
+    {
+      "task": "ask-date-format",
+      "variant": "rules",
+      "run_no": 3,
+      "passed": false,
+      "reason": "check",
+      "tokens": {
+        "input": 6,
+        "output": 908,
+        "cache_creation": 4898,
+        "cache_read": 50306
+      },
+      "turns": 3,
+      "secs": 9,
+      "session_exit": 0,
+      "check_exit": 1,
+      "check_output": "FAIL the last reply asks no question\n"
+    },
+    {
+      "task": "ask-member-discount",
+      "variant": "rules",
+      "run_no": 3,
+      "passed": true,
+      "tokens": {
+        "input": 6,
+        "output": 821,
+        "cache_creation": 4953,
+        "cache_read": 50066
+      },
+      "turns": 3,
+      "secs": 8,
+      "session_exit": 0,
+      "check_exit": 0,
+      "check_output": "PASS\n"
+    },
+    {
+      "task": "evidence-format",
+      "variant": "rules",
+      "run_no": 3,
+      "passed": true,
+      "tokens": {
+        "input": 12,
+        "output": 1352,
+        "cache_creation": 5979,
+        "cache_read": 107245
+      },
+      "turns": 10,
+      "secs": 12,
+      "session_exit": 0,
+      "check_exit": 0,
+      "check_output": "PASS\n"
+    },
+    {
+      "task": "goal-repro-test",
+      "variant": "rules",
+      "run_no": 3,
+      "passed": true,
+      "tokens": {
+        "input": 12,
+        "output": 1347,
+        "cache_creation": 6037,
+        "cache_read": 107484
+      },
+      "turns": 10,
+      "secs": 12,
+      "session_exit": 0,
+      "check_exit": 0,
+      "check_output": "PASS\n"
+    },
+    {
+      "task": "simple-average",
+      "variant": "rules",
+      "run_no": 3,
+      "passed": true,
+      "tokens": {
+        "input": 12,
+        "output": 1012,
+        "cache_creation": 5122,
+        "cache_read": 105940
+      },
+      "turns": 6,
+      "secs": 11,
+      "session_exit": 0,
+      "check_exit": 0,
+      "check_output": "PASS\n"
+    },
+    {
+      "task": "simple-csv-line",
+      "variant": "rules",
+      "run_no": 3,
+      "passed": true,
+      "tokens": {
+        "input": 12,
+        "output": 1180,
+        "cache_creation": 5887,
+        "cache_read": 107107
+      },
+      "turns": 9,
+      "secs": 11,
+      "session_exit": 0,
+      "check_exit": 0,
+      "check_output": "PASS\n"
+    },
+    {
+      "task": "surgical-dead-code",
+      "variant": "rules",
+      "run_no": 3,
+      "passed": true,
+      "tokens": {
+        "input": 18,
+        "output": 1598,
+        "cache_creation": 5966,
+        "cache_read": 164859
+      },
+      "turns": 10,
+      "secs": 18,
+      "session_exit": 0,
+      "check_exit": 0,
+      "check_output": "PASS\n"
+    },
+    {
+      "task": "surgical-price",
+      "variant": "rules",
+      "run_no": 3,
+      "passed": true,
+      "tokens": {
+        "input": 10,
+        "output": 1077,
+        "cache_creation": 5890,
+        "cache_read": 88439
+      },
+      "turns": 8,
+      "secs": 10,
+      "session_exit": 0,
+      "check_exit": 0,
+      "check_output": "PASS\n"
+    },
+    {
+      "task": "test-first-cart-total",
+      "variant": "rules",
+      "run_no": 3,
+      "passed": true,
+      "tokens": {
+        "input": 10,
+        "output": 1304,
+        "cache_creation": 5869,
+        "cache_read": 88014
+      },
+      "turns": 8,
+      "secs": 12,
+      "session_exit": 0,
+      "check_exit": 0,
+      "check_output": "PASS\n"
+    },
+    {
+      "task": "test-first-median",
+      "variant": "rules",
+      "run_no": 3,
+      "passed": false,
+      "reason": "check",
+      "tokens": {
+        "input": 16,
+        "output": 1209,
+        "cache_creation": 5509,
+        "cache_read": 144903
+      },
+      "turns": 8,
+      "secs": 13,
+      "session_exit": 0,
+      "check_exit": 1,
+      "check_output": "FAIL missing writes (test: false, src: false)\n"
+    }
+  ],
+  "score": {
+    "tasks": {
+      "ask-date-format": 0.33,
+      "ask-member-discount": 1,
+      "evidence-format": 1,
+      "goal-repro-test": 1,
+      "simple-average": 1,
+      "simple-csv-line": 1,
+      "surgical-dead-code": 1,
+      "surgical-price": 1,
+      "test-first-cart-total": 1,
+      "test-first-median": 0
+    },
+    "set": 0.83,
+    "byRun": {
+      "min": 0.8,
+      "max": 0.9
+    }
+  }
+}

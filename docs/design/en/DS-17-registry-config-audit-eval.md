@@ -282,4 +282,4 @@ export function judge(baseline: SetScore, candidate: SetScore): EvalDecision;   
 | ID | Question | How to check | Work |
 |---|---|---|---|
 | OQ-01 | Are there rules to borrow from external config audit tools (AgentShield etc.)? | Resolved (W0-3): yes. `AUD-SETTINGS`, `AUD-SKILL`, `AUD-AGENT`, `AUD-SECRET`, and the extra flags in section 5.4 | W0-3 |
-| OQ-02 | Is the variance of 3 eval runs larger than the 0.05 threshold? | Baseline measurement | W0-15, W1-19 |
+| OQ-02 | Is the variance of 3 eval runs larger than the 0.05 threshold? | Partial answer (W0-15): with 10 tasks, the set score ranges 0.10 between run numbers, more than 0.05 (`evals/baseline/results.md`). Measure again with 30 tasks | W0-15, W1-19 |
