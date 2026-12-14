@@ -94,6 +94,10 @@ test("AC-4: a role missing from the tier table skips WF-TIER; the table caps the
   const capped = api.validateSemantic("workflow", wf("frontier"), { module: context(), roleTiers: { tester: "small" } });
   assert.deepEqual(capped.ok ? [] : capped.issues.map((i) => `${i.rule} ${i.path}`), ["WF-TIER /steps/0/model_tier"]);
   assert.ok(api.validateSemantic("workflow", wf("small"), { module: context(), roleTiers: { tester: "small" } }).ok);
+  // Only the table's own keys count: a role named like an Object.prototype member is still "not in the table".
+  const proto: Api.Module = { id: "project.p", layer: "project", agents: [{ id: "constructor" }, { id: "tostring" }] };
+  const named = { ...wf("frontier"), steps: [{ ...wf("frontier").steps[0], role: "constructor" }, ...wf("frontier").steps.slice(1)] };
+  assert.ok(api.validateSemantic("workflow", named, { module: proto, roleTiers: TIERS }).ok);
 });
 
 test("AC-4: each order violation is reported at the step that breaks it", { skip }, () => {

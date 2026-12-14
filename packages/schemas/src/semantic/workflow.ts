@@ -64,7 +64,7 @@ function scriptIssues(w: Workflow, m: Module): Issue[] {
 
 function tierIssues(w: Workflow, tiers: Record<string, Tier>): Issue[] {
   return w.steps.flatMap((s, i) => {
-    const cap = s.role === undefined ? undefined : tiers[s.role];
+    const cap = s.role !== undefined && Object.hasOwn(tiers, s.role) ? tiers[s.role] : undefined;
     if (!s.model_tier || !cap || RANK[s.model_tier] <= RANK[cap]) return [];
     return [issue("WF-TIER", `/steps/${i}/model_tier`, `${s.model_tier} is above ${s.role}'s ${cap} (D.8 rule 4)`)];
   });
