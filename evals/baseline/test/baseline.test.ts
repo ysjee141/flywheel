@@ -120,7 +120,7 @@ test("AC-4: score is passed/runs per task, the mean over tasks, and the spread b
   assert.deepEqual(s.tasks, { a: 0.67, b: 0.33 });
   assert.equal(s.set, 0.5);
   assert.deepEqual(s.byRun, { min: 0, max: 1 });
-  assert.deepEqual(score([], {}), { tasks: {}, set: 0, byRun: { min: 1, max: 0 } });
+  assert.deepEqual(score([], {}), { tasks: {}, set: 0, byRun: null });
 });
 
 test("AC-4: a stopped set counts missing runs as not passed and leaves unfinished run numbers out of the spread", () => {
@@ -130,6 +130,7 @@ test("AC-4: a stopped set counts missing runs as not passed and leaves unfinishe
   assert.equal(s.set, 0.33);
   assert.deepEqual(s.byRun, { min: 0.5, max: 0.5 });
   assert.deepEqual(score([], { a: 3 }).tasks, { a: 0 });
+  assert.equal(score([r("a", 1, true)], { a: 3, b: 3 }).byRun, null);
 });
 
 test("AC-4: a run fails on a session error, then on new tokens over budget, then on the check", () => {

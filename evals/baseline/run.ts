@@ -65,8 +65,8 @@ function prepare(dir: string): { work: string; cfg: string } {
 
 interface Ctx { variant: Variant; claude: string; node: string; agentsMd: string; out: string; token: string }
 
-/** One session and its checks. */
-async function runOne(c: Ctx, t: EvalTask, n: number): Promise<{ record: RunRecord & Record<string, unknown>; usage: Usage }> {
+/** One session and its checks, or the reason to stop when the session's record shows the token. */
+async function runOne(c: Ctx, t: EvalTask, n: number): Promise<{ record: RunRecord & Record<string, unknown>; usage: Usage } | string> {
   const dir = path.join(c.out, c.variant, t.id, String(n)), stream = path.join(dir, "stream.jsonl");
   const { work, cfg } = prepare(dir);
   const t0 = Date.now();
@@ -74,8 +74,8 @@ async function runOne(c: Ctx, t: EvalTask, n: number): Promise<{ record: RunReco
     sessionEnv(c.token), SESSION_MS, stream);
   const secs = Math.round((Date.now() - t0) / 1000);
   const text = readFileSync(stream, "utf8");
-  // the session can read its own environment; a record that shows the token is not kept
-  if (hasSecret(text, c.token)) { rmSync(dir, { recursive: true, force: true }); die(`${t.id} #${n}: the session printed the token; its folder was deleted, run stopped`); }
+  // the session can read its own environment; a record that shows the token is not kept, but earlier runs are
+  if (hasSecret(text, c.token)) { rmSync(dir, { recursive: true, force: true }); return `${t.id} #${n} printed the token; its folder was deleted`; }
   const usage = usageOf(text);
   let checkExit: number | null = 0, output = "";
   for (const ch of t.checks) {
@@ -106,6 +106,19 @@ function setup(): { ctx: Ctx; tasks: EvalTask[]; runs?: number; version: string 
   return { ctx: { variant: a.variant, claude, node: realpathSync(process.execPath), agentsMd, out, token }, tasks, runs, version };
 }
 
+/** The results file; refused when it would hold the token (§15.2 rule 6). */
+function writeResult(file: string, ctx: Ctx, meta: { claude_version: string; model?: string; started: string; stop?: string },
+  records: RunRecord[], planned: Record<string, number>) {
+  const { stop, ...m } = meta;
+  const result = { schema: 1, variant: ctx.variant, ...m, finished: new Date().toISOString(), incomplete: !!stop,
+    ...(stop ? { stop_reason: stop } : {}), records_dir: ctx.out, runs: records, score: score(records, planned) };
+  const text = JSON.stringify(result, null, 2) + "\n";
+  if (hasSecret(text, ctx.token)) die("the result contains the token; nothing written");
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, text);
+  console.log(`${file}: set ${result.score.set}${stop ? ` (stopped: ${stop})` : ""}`);
+}
+
 async function main() {
   const { ctx, tasks, runs, version } = setup();
   const started = new Date(), file = path.join(HERE, "results", `${started.toLocaleDateString("sv-SE")}-${ctx.variant}.json`);
@@ -117,20 +130,16 @@ async function main() {
   for (let n = 1; n <= most && !stop; n++) {
     for (const t of tasks.filter((t) => n <= (runs ?? t.runs))) {
       if (last && shouldStop(last)) { stop = `usage at ${last.fiveHour} (5h) / ${last.sevenDay} (7d)`; break; }
-      const { record: v, usage } = await runOne(ctx, t, n);
+      const r = await runOne(ctx, t, n);
+      if (typeof r === "string") { stop = r; break; }
+      const { record: v, usage } = r;
       [last, model] = [mergeUsage(last, usage), model ?? usage.model];
       records.push(v);
       console.log(`${ctx.variant} ${t.id} #${n}: ${v.passed ? "pass" : `fail (${v.reason})`} ${v.secs}s`);
     }
   }
-  const result = { schema: 1, variant: ctx.variant, claude_version: version, model, started: started.toISOString(), finished: new Date().toISOString(),
-    incomplete: !!stop, ...(stop ? { stop_reason: stop } : {}), records_dir: ctx.out, runs: records,
-    score: score(records, Object.fromEntries(tasks.map((t) => [t.id, runs ?? t.runs]))) };
-  const text = JSON.stringify(result, null, 2) + "\n";
-  if (hasSecret(text, ctx.token)) die("the result contains the token; nothing written");
-  mkdirSync(path.dirname(file), { recursive: true });
-  writeFileSync(file, text);
-  console.log(`${file}: set ${result.score.set}${stop ? ` (stopped: ${stop})` : ""}`);
+  writeResult(file, ctx, { claude_version: version, model, started: started.toISOString(), stop }, records,
+    Object.fromEntries(tasks.map((t) => [t.id, runs ?? t.runs])));
 }
 
 if (import.meta.main) await main();
