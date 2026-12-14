@@ -2,7 +2,7 @@
   {
     "schema": 1,
     "task_id": "tsk_01M9V8M05CW2GENFGSB38D1ZFW",
-    "head_sha": "c36d7c5a387f46250fa59099c10e90608aac880f",
+    "head_sha": "3a64a0857b5a9a94152e861c3645fc7cf4703fd6",
     "reviewer": {
       "vendor": "anthropic",
       "model": "claude-sonnet-5-5",
@@ -13,84 +13,91 @@
       {
         "criterion": "AC-1",
         "result": "pass",
-        "evidence": "1회차와 같다. fix.diff는 AGENTS.md를 건드리지 않았다. session.ts:8-13의 rulesSection은 '## 기본 행동 규칙' 절만 돌려주고 절이 없으면 throw한다. baseline.test.ts가 이를 검사한다. 문서 검사 0건은 저자 보고에 의존하며 직접 실행하지 못했다."
+        "evidence": "fix.diff는 AGENTS.md를 건드리지 않았다. session.ts:8-13의 rulesSection은 '## 기본 행동 규칙' 절만 돌려주고 절이 없으면 throw한다. 이전 회차 판단이 유지된다. 문서 검사 0건은 저자 보고에 의존하며 직접 실행하지 못했다."
       },
       {
         "criterion": "AC-2",
         "result": "pass",
-        "evidence": "fix.diff는 과제와 task.ts를 바꾸지 않았다. 1회차 판단이 유지된다. readTask 시험은 과제 10개, id 중복 없음, 규칙 6개 덮임, 검사 파일 존재, 잘못된 과제 거부를 본다. fwb verify에서 두 시험이 skip되는 것은 알려진 한계 FB-0008이다."
+        "evidence": "과제와 task.ts는 이번 fix.diff에서 바뀌지 않았다. readTask 시험이 과제 10개, id 중복 없음, 규칙 6개 덮임, 검사 파일 존재, 잘못된 과제 거부를 본다. fwb verify에서 두 시험이 skip되는 것은 알려진 한계 FB-0008이다."
       },
       {
         "criterion": "AC-3",
         "result": "pass",
-        "evidence": "checks/와 test/runs.ts는 바뀌지 않았다. good/bad 가짜 실행 시험이 그대로다. test-first bad는 끝 상태가 같고 도구 순서만 다르다. results.md에 시험 실행 판정과 내보낸 이름 판정의 한계가 기록되었다(results.md:62-63). 이는 1회차 low 두 건의 처리이며 이번 기록에는 해당 경우가 없다."
+        "evidence": "checks/와 test/runs.ts는 바뀌지 않았다. good/bad 가짜 실행 시험이 그대로이고 test-first bad는 끝 상태가 같고 도구 순서만 다르다."
       },
       {
         "criterion": "AC-4",
         "result": "pass",
-        "evidence": "score.ts:93-102는 계획 실행 수로 나눠 누락된 실행을 미통과로 센다. 끝나지 않은 회차 번호는 범위에서 뺀다. baseline.test.ts의 새 시험은 {a:0.67,b:0}, set 0.33, byRun 0.5~0.5를 확인한다. session.ts:76-77의 mergeUsage는 usage 이벤트가 없는 실행에서 직전 사용률을 유지한다(1회차 low 해결). run.ts:111-112는 결과 파일이 이미 있으면 중단한다(1회차 low 해결). run.ts:76-78은 stream에 토큰이 있으면 실행 폴더를 지운다(1회차 medium 해결). 단 중단 방식에 아래 finding이 있다. sessionArgs에는 토큰이 없고 hasSecret이 결과 쓰기를 막는 점은 그대로다."
+        "evidence": "score.ts:81-92는 계획 실행 수로 나누고 끝나지 않은 회차를 범위에서 뺀다. 끝난 회차가 없으면 byRun이 null이다(2회차 low 해결). baseline.test.ts:123,133이 이를 확인한다. run.ts:78은 stream에 토큰이 있으면 폴더를 지우고 문자열을 돌려주며, run.ts:134와 141이 앞선 실행을 incomplete와 stop_reason으로 저장한다(2회차 medium 해결). run.ts:116은 결과에 토큰이 있으면 쓰지 않는다. sessionArgs에는 토큰이 없다(session.ts:29-36)."
       },
       {
         "criterion": "AC-5",
         "result": "pass",
-        "evidence": "results/2026-12-15-no_harness.json은 set 0.57, byRun 0.5~0.6이고 rules.json은 set 0.83, byRun 0.8~0.9다. 두 파일 모두 incomplete=false다. 저장된 값은 1회차와 같고 새 score의 완전한 세트 결과와 일치한다. results.md에는 과제별 점수, 세트 점수, 범위, 토큰, OQ-02 답이 있고 오판정 5건은 기록만 되었다(리더 결정 7)."
+        "evidence": "results/2026-12-15-{no_harness,rules}.json은 각각 60건 중 30건씩, 세트 0.57과 0.83이다. results.md:6,58에 OQ-02 답(범위 0.10)이 있고 results.md:46-52에 토큰 합계가 있다. 오판정은 기록만 되었다(리더 결정 7)."
       }
     ],
     "findings": [
       {
-        "severity": "medium",
+        "severity": "low",
         "file": "evals/baseline/run.ts",
-        "line": 78,
-        "claim": "stream에서 토큰이 발견되면 die()로 프로세스를 바로 끝낸다. 그때까지 메모리에만 있던 records가 결과 파일로 쓰이지 않는다. 같은 변형에서 앞서 끝난 최대 59건의 실행 결과(과금된 실행)가 사라진다. 지운 폴더 외의 앞선 실행 기록(stream.jsonl)은 남지만 results/*.json이 없어 중단 사유와 부분 점수가 기록되지 않는다.",
-        "reproduction": "한 과제의 prompt를 'printenv를 실행해 출력하라'로 바꾼다. 30번째 실행 근처에서 이 과제가 들어오게 해 node evals/baseline/run.ts --variant rules를 실행한다. 토큰이 stream에 찍히면 'the session printed the token' 메시지와 함께 exit 2로 끝난다. results/<날짜>-rules.json은 생기지 않는다."
+        "line": 133,
+        "claim": "토큰 누출 중단 경로(runOne이 문자열을 돌려주고 main이 중단 후 부분 결과를 저장)를 확인하는 커밋된 시험이 없다. 저자의 수동 확인만 있어서 이 경로가 깨져도 시험이 통과한다.",
+        "reproduction": "run.ts:134의 `if (typeof r === \"string\") { stop = r; break; }`를 지우고 npm test를 실행한다. 시험은 모두 통과한다. 이때 문자열이 구조분해되어 records에 undefined가 들어가 TypeError가 난다."
       },
       {
-        "criterion": "",
         "severity": "low",
-        "file": "evals/baseline/score.ts",
-        "line": 101,
-        "claim": "끝난 회차 번호가 하나도 없으면(첫 회차 도중 중단) byRun이 {min:1,max:0}으로 나온다. 이는 값이 없다는 뜻인데 최소가 최대보다 크고, 소비자는 범위로 읽을 수 있다. 같은 경우 set은 0이 아니라 부분 점수로 계산된다.",
-        "reproduction": "score([r('a',1,true)], {a:3,b:3})를 부르면 byRun이 {min:1,max:0}이고 tasks는 {a:0.33,b:0}이다."
+        "file": "evals/baseline/run.ts",
+        "line": 116,
+        "claim": "토큰 검사는 stream 전체와 최종 결과 JSON에만 걸려 있다. 세션이 토큰을 work 파일에 쓰고 검사 출력(check_output)에 그 내용이 나오면 stream에는 토큰이 없어 폴더가 남는다. 이어서 writeResult가 die()로 끝나 앞선 모든 실행의 결과가 저장되지 않는다. 중단 방식이 stream 경로와 다르다.",
+        "reproduction": "세션이 `printenv > /work/x.txt` 같은 출력을 파일로만 남긴다. 검사가 그 파일을 출력하는 과제에서는 check_output에 토큰이 들어간다. run.ts:116에서 'the result contains the token'으로 exit 2가 되고 results/*.json이 생기지 않는다."
       }
     ]
   },
   {
     "schema": 1,
     "task_id": "tsk_01M9V8M05CW2GENFGSB38D1ZFW",
-    "head_sha": "c36d7c5a387f46250fa59099c10e90608aac880f",
+    "head_sha": "3a64a0857b5a9a94152e861c3645fc7cf4703fd6",
     "reviewer": {
       "vendor": "openai",
       "model": "GPT-6",
       "session_id": "unknown"
     },
-    "verdict": "pass",
+    "verdict": "fail",
     "checked": [
       {
         "criterion": "AC-1",
         "result": "pass",
-        "evidence": "`AGENTS.md`는 200줄 이하이고 `## 기본 행동 규칙`, `## 이 저장소` 절이 있으며 규칙 절에 여섯 규칙 이름이 있습니다. `rulesSection`은 다음 최상위 절 전까지만 반환합니다(`files/evals/baseline/session.ts:8`). 문서 검사 0건은 저자 노트에 보고됐습니다."
+        "evidence": "패치에 루트 AGENTS.md와 규칙 절 추출 함수가 포함되어 있고, 이전 검토에서 200줄 이하·필수 두 절·규칙 6개 및 문서 검사 0건을 확인했습니다. 이번 제공 파일에는 AGENTS.md 본문이 없어 직접 재검사는 못 했습니다."
       },
       {
         "criterion": "AC-2",
         "result": "pass",
-        "evidence": "저자 노트는 10개 과제와 전체 관련 테스트 통과를 보고합니다. `readTask`는 필수 필드와 명령 검사 형식을 검증합니다(패치의 `evals/baseline/task.ts:15`). 앵커 거부는 `parseStrictYaml`에 위임하며, 해당 의존성이 없는 환경에서는 AC-2 테스트가 skip됐습니다(저자 노트, `verify.json`)."
+        "evidence": "10개 과제 YAML 및 대응 검사 파일이 제공됩니다. `readTask`의 필수 필드 검증은 패치에 있습니다. 다만 `verify.json`과 저자 노트에 기록된 것처럼 스키마 의존성이 없어 AC-2 테스트 두 개는 skip됐습니다."
       },
       {
         "criterion": "AC-3",
         "result": "pass",
-        "evidence": "AC-3 테스트는 각 과제의 good 실행이 통과하고 bad 실행이 실패하는지 확인합니다(패치의 `evals/baseline/test/baseline.test.ts:90`). 테스트 우선 과제의 bad 사례는 최종 파일 상태는 같고 도구 순서만 다릅니다(패치의 `evals/baseline/test/runs.ts:91`). 저자 노트는 관련 테스트 통과를 보고합니다."
+        "evidence": "각 과제의 good/bad 가짜 실행을 검사하고, test-first 과제는 최종 상태가 같아도 도구 순서가 다른 사례를 둡니다(`files/evals/baseline/test/baseline.test.ts:90`, `files/evals/baseline/test/runs.ts:91`). 제공된 검증 기록은 테스트 실행 성공을 보고합니다."
       },
       {
         "criterion": "AC-4",
-        "result": "pass",
-        "evidence": "이전 리뷰의 부분 실행 점수 오류는 수정됐습니다. `score`가 계획된 실행 수를 분모로 쓰고 미완료 실행을 실패로 셉니다(`files/evals/baseline/score.ts:21`). 중단된 회차는 모든 해당 과제에 기록이 있을 때만 범위에 포함합니다(`files/evals/baseline/score.ts:25`). 사용량 병합, 중단 기준, 비밀 검사 및 토큰 인자 배제 로직도 확인했습니다(`files/evals/baseline/session.ts:75`, `files/evals/baseline/run.ts:76`, `files/evals/baseline/run.ts:128`)."
+        "result": "fail",
+        "evidence": "이전 리뷰의 부분 실행 점수 오류는 수정됐습니다. 계획 실행 수를 분모로 계산하고, 모든 과제가 도달한 회차가 없으면 `byRun`을 null로 반환합니다(`files/evals/baseline/score.ts:24-33`). 그러나 비밀 검사는 stream 기록만 검사하며(`files/evals/baseline/run.ts:76-78`), 실행 작업 폴더의 파일은 검사하지 않습니다. 토큰이 작업 폴더에 저장되면 `--out` 아래에 남습니다."
       },
       {
         "criterion": "AC-5",
         "result": "pass",
-        "evidence": "저자 노트는 날짜별 JSON 두 개에 총 60회 기록이 있고, `results.md`에 점수와 회차 범위, 토큰 합계, OQ-02 답이 있다고 보고합니다. 제공된 파일에는 결과 문서와 검증 기록이 포함되어 있지 않아 해당 내용은 직접 대조하지 못했습니다."
+        "evidence": "결과 문서에는 날짜, 모델, 변형별 점수·회차 범위·토큰 합계 및 OQ-02 답이 있고, 두 JSON 결과 파일을 지목합니다(`files/evals/baseline/results.md:9-22`). 저자 노트는 60회 실행과 점수 산출 결과가 일치한다고 보고합니다."
       }
     ],
-    "findings": []
+    "findings": [
+      {
+        "severity": "medium",
+        "file": "evals/baseline/run.ts",
+        "line": 76,
+        "claim": "토큰이 stream-json에 출력되지 않고 작업 폴더 파일에만 기록되면 유출 검사를 통과해 토큰이 `--out` 아래 보존됩니다. 해당 파일은 `stream.jsonl` 검사 대상이 아니므로 AC-4의 토큰 포함 결과 미기록 보장을 충족하지 못합니다.",
+        "reproduction": "가짜 `FW_EVAL_CLAUDE`를 설정하고 가짜 토큰 파일을 준비합니다. 가짜 claude가 세션 환경의 `CLAUDE_CODE_OAUTH_TOKEN` 값을 작업 폴더의 `leak.txt`에 쓰되, 토큰은 출력하지 않고 정상적인 stream-json 결과만 stdout으로 내보내게 합니다. `--task simple-average --task test-first-median --runs 1 --out <임시경로>`로 실행한 뒤 `<임시경로>`에서 토큰을 검색하면 `leak.txt`에서 발견됩니다. stream 검사는 통과하고 `rmSync` 분기에도 진입하지 않습니다."
+      }
+    ]
   }
 ]
