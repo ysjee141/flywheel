@@ -3,12 +3,12 @@
 // Each run: copy the fixture, start one claude -p session in the session box, then run the task's checks in the
 // no-network check box. Results go to evals/baseline/results/<date>-<variant>.json; records stay in --out.
 import { spawn, spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { judgeRun, score, type RunRecord, type Variant } from "./score.ts";
-import { checkArgs, hasSecret, rulesSection, sessionArgs, sessionEnv, shouldStop, usageOf, type Usage } from "./session.ts";
+import { checkArgs, hasSecret, mergeUsage, rulesSection, sessionArgs, sessionEnv, shouldStop, usageOf, type Usage } from "./session.ts";
 import { readTask, type EvalTask } from "./task.ts";
 
 const HERE = import.meta.dirname, ROOT = path.resolve(HERE, "../..");
@@ -73,7 +73,10 @@ async function runOne(c: Ctx, t: EvalTask, n: number): Promise<{ record: RunReco
   const s = await box(sessionArgs({ claude: c.claude, node: c.node, agentsMd: c.agentsMd, work, cfg, prompt: t.input.prompt }),
     sessionEnv(c.token), SESSION_MS, stream);
   const secs = Math.round((Date.now() - t0) / 1000);
-  const usage = usageOf(readFileSync(stream, "utf8"));
+  const text = readFileSync(stream, "utf8");
+  // the session can read its own environment; a record that shows the token is not kept
+  if (hasSecret(text, c.token)) { rmSync(dir, { recursive: true, force: true }); die(`${t.id} #${n}: the session printed the token; its folder was deleted, run stopped`); }
+  const usage = usageOf(text);
   let checkExit: number | null = 0, output = "";
   for (const ch of t.checks) {
     const r = await box(checkArgs({ node: c.node, evalDir: HERE, work, stream, cmd: ch.cmd }), {}, CHECK_MS);
@@ -105,7 +108,9 @@ function setup(): { ctx: Ctx; tasks: EvalTask[]; runs?: number; version: string 
 
 async function main() {
   const { ctx, tasks, runs, version } = setup();
-  const started = new Date().toISOString(), records: (RunRecord & Record<string, unknown>)[] = [];
+  const started = new Date(), file = path.join(HERE, "results", `${started.toLocaleDateString("sv-SE")}-${ctx.variant}.json`);
+  if (existsSync(file)) die(`${path.relative(ROOT, file)} exists; move it first`);
+  const records: (RunRecord & Record<string, unknown>)[] = [];
   let last: Usage | undefined, stop: string | undefined, model: string | undefined;
   const most = Math.max(...tasks.map((t) => runs ?? t.runs));
   // run number first, so a stop leaves every task with the same number of runs
@@ -113,16 +118,16 @@ async function main() {
     for (const t of tasks.filter((t) => n <= (runs ?? t.runs))) {
       if (last && shouldStop(last)) { stop = `usage at ${last.fiveHour} (5h) / ${last.sevenDay} (7d)`; break; }
       const { record: v, usage } = await runOne(ctx, t, n);
-      [last, model] = [usage, model ?? usage.model];
+      [last, model] = [mergeUsage(last, usage), model ?? usage.model];
       records.push(v);
       console.log(`${ctx.variant} ${t.id} #${n}: ${v.passed ? "pass" : `fail (${v.reason})`} ${v.secs}s`);
     }
   }
-  const result = { schema: 1, variant: ctx.variant, claude_version: version, model, started, finished: new Date().toISOString(),
-    incomplete: !!stop, ...(stop ? { stop_reason: stop } : {}), records_dir: ctx.out, runs: records, score: score(records) };
+  const result = { schema: 1, variant: ctx.variant, claude_version: version, model, started: started.toISOString(), finished: new Date().toISOString(),
+    incomplete: !!stop, ...(stop ? { stop_reason: stop } : {}), records_dir: ctx.out, runs: records,
+    score: score(records, Object.fromEntries(tasks.map((t) => [t.id, runs ?? t.runs]))) };
   const text = JSON.stringify(result, null, 2) + "\n";
   if (hasSecret(text, ctx.token)) die("the result contains the token; nothing written");
-  const file = path.join(HERE, "results", `${new Date(started).toLocaleDateString("sv-SE")}-${ctx.variant}.json`);
   mkdirSync(path.dirname(file), { recursive: true });
   writeFileSync(file, text);
   console.log(`${file}: set ${result.score.set}${stop ? ` (stopped: ${stop})` : ""}`);

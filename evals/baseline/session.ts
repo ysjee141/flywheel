@@ -72,6 +72,10 @@ export function usageOf(stream: string): Usage {
   return u;
 }
 
+/** The usage after a run: a run without a usage event (an error, a timeout) keeps the last known levels. */
+export const mergeUsage = (prev: Usage | undefined, cur: Usage): Usage =>
+  ({ ...cur, fiveHour: cur.fiveHour ?? prev?.fiveHour, sevenDay: cur.sevenDay ?? prev?.sevenDay });
+
 /** Stop before the next run when either window is at 80% or more (D-29). Unknown levels do not stop the first run. */
 export const shouldStop = (u: Pick<Usage, "fiveHour" | "sevenDay">) => (u.fiveHour ?? 0) >= 0.8 || (u.sevenDay ?? 0) >= 0.8;
 

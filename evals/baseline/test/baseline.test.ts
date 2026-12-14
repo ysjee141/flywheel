@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { judgeRun, newTokens, score, type RunRecord } from "../score.ts";
-import { checkArgs, hasSecret, rulesSection, sessionArgs, sessionEnv, shouldStop, usageOf } from "../session.ts";
+import { checkArgs, hasSecret, mergeUsage, rulesSection, sessionArgs, sessionEnv, shouldStop, usageOf } from "../session.ts";
 import { EXTRA_BAD, RUNS, type FakeRun } from "./runs.ts";
 
 const BASE = path.join(import.meta.dirname, ".."), ROOT = path.join(BASE, "../..");
@@ -116,11 +116,20 @@ const T = (input: number, output = 0, cache_creation = 0, cache_read = 0) => ({ 
 
 test("AC-4: score is passed/runs per task, the mean over tasks, and the spread between run numbers", () => {
   const r = (task: string, run_no: number, passed: boolean): RunRecord => ({ task, variant: "rules", run_no, passed, tokens: T(0) });
-  const s = score([r("a", 1, true), r("a", 2, true), r("a", 3, false), r("b", 1, true), r("b", 2, false), r("b", 3, false)]);
+  const s = score([r("a", 1, true), r("a", 2, true), r("a", 3, false), r("b", 1, true), r("b", 2, false), r("b", 3, false)], { a: 3, b: 3 });
   assert.deepEqual(s.tasks, { a: 0.67, b: 0.33 });
   assert.equal(s.set, 0.5);
   assert.deepEqual(s.byRun, { min: 0, max: 1 });
-  assert.deepEqual(score([]), { tasks: {}, set: 0, byRun: { min: 1, max: 0 } });
+  assert.deepEqual(score([], {}), { tasks: {}, set: 0, byRun: { min: 1, max: 0 } });
+});
+
+test("AC-4: a stopped set counts missing runs as not passed and leaves unfinished run numbers out of the spread", () => {
+  const r = (task: string, run_no: number, passed: boolean): RunRecord => ({ task, variant: "rules", run_no, passed, tokens: T(0) });
+  const s = score([r("a", 1, true), r("b", 1, false), r("a", 2, true)], { a: 3, b: 3 });
+  assert.deepEqual(s.tasks, { a: 0.67, b: 0 });
+  assert.equal(s.set, 0.33);
+  assert.deepEqual(s.byRun, { min: 0.5, max: 0.5 });
+  assert.deepEqual(score([], { a: 3 }).tasks, { a: 0 });
 });
 
 test("AC-4: a run fails on a session error, then on new tokens over budget, then on the check", () => {
@@ -141,6 +150,10 @@ test("AC-4: usageOf reads tokens, turns, model and the last usage levels; should
   assert.deepEqual(u, { fiveHour: 0.3, sevenDay: 0.4, tokens: T(10, 800, 6800, 82000), model: "claude-sonnet-x", turns: 7, error: false });
   assert.equal(usageOf("").error, true);
   assert.equal(usageOf(JSON.stringify({ type: "result", is_error: true })).error, true);
+  const none = usageOf("");
+  assert.deepEqual([mergeUsage(u, none).fiveHour, mergeUsage(u, none).sevenDay], [0.3, 0.4]);
+  assert.equal(mergeUsage(u, { ...none, fiveHour: 0.9 }).fiveHour, 0.9);
+  assert.equal(mergeUsage(undefined, none).fiveHour, undefined);
   assert.equal(shouldStop({}), false);
   assert.equal(shouldStop({ fiveHour: 0.79, sevenDay: 0.5 }), false);
   assert.equal(shouldStop({ fiveHour: 0.8 }), true);
