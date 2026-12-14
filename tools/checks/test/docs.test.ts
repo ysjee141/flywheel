@@ -1,14 +1,16 @@
 // W0-13b AC-1~4: the docs checker's structure rules (DS-05 5.3, extra-5, PL-03).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { checkDocs, docsChecker, toDoc } from "../docs/check.ts";
 import { readGlossary, type Term } from "../docs/terms.ts";
-import { InputError } from "../src/baseline.ts";
 import { runChecks } from "../src/run.ts";
+
+// readGlossary and docsChecker.run load yaml, which fwb verify's clean clone does not have (CI has it)
+const skip = !existsSync(path.join(import.meta.dirname, "../node_modules")) && "needs tools/checks/node_modules (not in fwb verify's clean clone)";
 
 /** Findings as "RULE file:line symbol" for in-memory docs; `files` lists other paths that exist. */
 function check(docs: Record<string, string>, files: string[] = []) {
@@ -38,7 +40,7 @@ test("AC-1: only missing and out-of-repo link targets fail; schemes, anchors, en
       "DOC-LINK docs/a.md:7 gone>7.md", "DOC-LINK docs/a.md:7 gone9.md", "DOC-LINK top.md:1 ../outside.md"]);
 });
 
-test("AC-1: deleting a linked non-.md file is caught with no .md in the change (the whole scope is checked)", async () => {
+test("AC-1: deleting a linked non-.md file is caught with no .md in the change (the whole scope is checked)", { skip }, async () => {
   const root = mkdtempSync(path.join(os.tmpdir(), "fw-docs-"));
   const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
   const git = (...a: string[]) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: root, env, encoding: "utf8" });
@@ -136,17 +138,18 @@ test("W0-13c AC-3: an avoid word with only a particle after it fails in Korean p
   assert.match(out[0].message, /use "리더"/);
 });
 
-test("W0-13c AC-3: a missing, tagged, aliased or malformed glossary is an input error", () => {
+test("W0-13c AC-3: a missing, tagged, aliased or malformed glossary is an input error", { skip }, async () => {
+  const { InputError } = await import("../src/baseline.ts");
   const root = mkdtempSync(path.join(os.tmpdir(), "fw-gl-"));
-  assert.throws(() => readGlossary(root), /missing/);
+  await assert.rejects(readGlossary(root), /missing/);
   mkdirSync(path.join(root, "docs"));
   for (const t of ["schema: 1\nterms: [&a {term: x, meaning: y, avoid: []}, *a]\n", "schema: 1\nterms: !!js/function x\n", "schema: 2\nterms: []\n",
     "schema: 1\nterms: [{term: x, avoid: []}]\n", "schema: 1\nterms: [{term: x, meaning: y, avoid: [\"두 어절\"]}]\n", "schema: 1\nterms: []\nextra: 1\n"]) {
     writeFileSync(path.join(root, "docs/glossary.yaml"), t);
-    assert.throws(() => readGlossary(root), InputError, t);
+    await assert.rejects(readGlossary(root), InputError, t);
   }
   writeFileSync(path.join(root, "docs/glossary.yaml"), "schema: 1\nterms: [{term: 리더, meaning: y, avoid: [창업자]}]\n");
-  assert.deepEqual(readGlossary(root), [{ term: "리더", meaning: "y", avoid: ["창업자"] }]);
+  assert.deepEqual(await readGlossary(root), [{ term: "리더", meaning: "y", avoid: ["창업자"] }]);
 });
 
 test("W0-13c AC-4: three or more nouns in a row warn in Korean prose; glossary terms, determiners and English files do not", () => {
@@ -163,7 +166,7 @@ test("W0-13c AC-4: warnings alone pass a run; a warning next to a failure does n
   assert.equal(await run([f(true), f(false)]), false);
 });
 
-test("W0-13c AC-6: ste-ko.md ties every §19.1 and §19.4 rule to a rule ID or review; the glossary matches plan §4.1", () => {
+test("W0-13c AC-6: ste-ko.md ties every §19.1 and §19.4 rule to a rule ID or review; the glossary matches plan §4.1", { skip }, async () => {
   const root = path.resolve(import.meta.dirname, "../../..");
   const ste = readFileSync(path.join(root, "docs/ste-ko.md"), "utf8");
   for (const [sec, n] of [["19.1", 8], ["19.4", 5]] as const) for (let i = 1; i <= n; i++)
@@ -172,6 +175,6 @@ test("W0-13c AC-6: ste-ko.md ties every §19.1 and §19.4 rule to a rule ID or r
   for (const r of ["DOC-SENT", "DOC-BANNED", "DOC-TERM", "DOC-NOUNCHAIN"]) assert.match(ste, new RegExp(`^\\| \`${r}\` \\| .+ \\| .+ \\|$`, "m"), `${r} example`);
   const plan = (f: string, head: string) => readFileSync(path.join(root, f), "utf8").split(head)[1].split("\n### 4.2")[0];
   const terms = (t: string) => t.split("\n").filter((l) => /^\| /.test(l)).slice(1).map((l) => l.split(" | ")[0].slice(2));
-  assert.deepEqual(readGlossary(root).map((t) => t.term), terms(plan("plan-draft.md", "### 4.1 핵심 용어")));
+  assert.deepEqual((await readGlossary(root)).map((t) => t.term), terms(plan("plan-draft.md", "### 4.1 핵심 용어")));
   for (const [f, head] of [["plan-draft.md", "### 4.1 핵심 용어"], ["plan-draft.en.md", "### 4.1 Key Terms"]]) assert.match(plan(f, head), /\]\(docs\/glossary\.yaml\)/, f);
 });

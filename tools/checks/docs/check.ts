@@ -51,7 +51,7 @@ export const docsChecker: Checker = {
     const out = execFileSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "ls-files", "-z"], { cwd: root, encoding: "utf8", maxBuffer: 64 << 20 });
     // a file deleted from the working tree but still in the index is skipped, as the CLI does
     const files = out.split("\0").filter((f) => f.endsWith(".md") && existsSync(path.join(root, f)));
-    const glossary = readGlossary(root);
+    const glossary = await readGlossary(root);
     const docs = files.map((f) => toDoc(f, readFileSync(path.join(root, f), "utf8")));
     return { ok: true, value: checkDocs(docs, (rel) => existsSync(path.join(root, rel)), glossary) };
   },

@@ -3,7 +3,6 @@
 // eojeol; match phrases when the glossary needs one.
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { InputError, readStrictYaml } from "../src/baseline.ts";
 import type { Doc, Raw } from "./check.ts";
 import { hash8, PARTICLE, proseLang, sentencesOf, unquoted } from "./sentences.ts";
 
@@ -14,7 +13,9 @@ const isTerm = (t: unknown): t is Term => !!t && typeof t === "object" && Object
   typeof (t as Term).term === "string" && typeof (t as Term).meaning === "string" && Array.isArray((t as Term).avoid) &&
   (t as Term).avoid.every((a) => typeof a === "string" && /^\S+$/.test(a));
 
-export function readGlossary(root: string): Term[] {
+export async function readGlossary(root: string): Promise<Term[]> {
+  // yaml loads here, not at import: fwb verify's clean clone has no node_modules, and the other docs rules need none
+  const { InputError, readStrictYaml } = await import("../src/baseline.ts");
   const file = path.join(root, GLOSSARY);
   if (!existsSync(file)) throw new InputError(`${GLOSSARY} is missing`);
   const g = readStrictYaml(file) as { schema?: unknown; terms?: unknown } | null;
