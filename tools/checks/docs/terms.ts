@@ -10,7 +10,8 @@ export interface Term { term: string; meaning: string; avoid: string[] }
 export const GLOSSARY = "docs/glossary.yaml";
 
 const isTerm = (t: unknown): t is Term => !!t && typeof t === "object" && Object.keys(t).every((k) => ["term", "meaning", "avoid"].includes(k)) &&
-  typeof (t as Term).term === "string" && typeof (t as Term).meaning === "string" && Array.isArray((t as Term).avoid) &&
+  typeof (t as Term).term === "string" && (t as Term).term.trim() !== "" && typeof (t as Term).meaning === "string" && (t as Term).meaning.trim() !== "" &&
+  Array.isArray((t as Term).avoid) &&
   (t as Term).avoid.every((a) => typeof a === "string" && /^\S+$/.test(a));
 
 export async function readGlossary(root: string): Promise<Term[]> {
@@ -20,7 +21,7 @@ export async function readGlossary(root: string): Promise<Term[]> {
   if (!existsSync(file)) throw new InputError(`${GLOSSARY} is missing`);
   const g = readStrictYaml(file) as { schema?: unknown; terms?: unknown } | null;
   if (!g || g.schema !== 1 || !Array.isArray(g.terms) || !g.terms.every(isTerm) || Object.keys(g).some((k) => k !== "schema" && k !== "terms"))
-    throw new InputError(`${GLOSSARY}: needs schema: 1 and terms: [{ term, meaning, avoid: [single words] }]`);
+    throw new InputError(`${GLOSSARY}: needs schema: 1 and terms: [{ term, meaning (both non-empty), avoid: [single words] }]`);
   return g.terms;
 }
 

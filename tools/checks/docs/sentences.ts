@@ -24,14 +24,17 @@ const SKIP = /^\s*(?:\||#{1,6}(?:\s|$)|>)/;
 const ITEM = /^\s*([-*+]|\d+[.)])\s+/;
 const clean = (s: string) => s.replace(/(`+).*?\1/g, "CODE").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/<\/?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?\/?>/g, "").replace(/\*\*/g, "");
 
-/** HTML comments, on one line or over several, are left out. */
+/** Inline code blanked to spaces of the same length, so markers inside it are not seen but positions still match. */
+const masked = (l: string) => l.replace(/(`+).*?\1/g, (m) => " ".repeat(m.length));
+
+/** HTML comments, on one line or over several, are left out; "<!--" inside inline code is code, not a comment. */
 function uncomment(lines: string[]): string[] {
   let open = false;
   return lines.map((l) => {
     let out = "";
     for (;;) {
-      if (open) { const e = l.indexOf("-->"); if (e < 0) return out; open = false; l = l.slice(e + 3); }
-      const s = l.indexOf("<!--");
+      if (open) { const e = masked(l).indexOf("-->"); if (e < 0) return out; open = false; l = l.slice(e + 3); }
+      const s = masked(l).indexOf("<!--");
       if (s < 0) return out + l;
       out += l.slice(0, s); l = l.slice(s + 4); open = true;
     }

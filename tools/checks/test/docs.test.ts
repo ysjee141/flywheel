@@ -119,9 +119,9 @@ test("W0-13c AC-1: statements over 25 and numbered-list sentences over 20 eojeol
   const md = [words(25), words(26), "", `1. ${words(20)}`, `2. ${words(21)}`, `- ${words(21)}`, "",
     words(13).slice(0, -1), words(13), "", `${words(24).slice(0, -1)} \`a b c d e\`.`, "",
     `| ${words(30)} |`, `# ${words(30)}`, "```", words(30), "```", "> " + words(30), "", "첫 문장. " + words(26), "", "<!-- 안내:", words(30), words(30) + " -->", "앞 <!-- " + words(30) + " --> 뒤.", "",
-    `a < b ${words(23).slice(0, -1)} c > d.`, "", `<span>${words(25)}</span>`].join("\n");
+    `a < b ${words(23).slice(0, -1)} c > d.`, "", `<span>${words(25)}</span>`, "", "주석은 \`<!--\`로 연다.", "", words(26)].join("\n");
   assert.deepEqual(sentences({ "docs/a.md": md, "plan-draft.en.md": `${words(25, "w")}\n\n${words(26, "w")}\n`, "draft/x.md": words(40), "request-draft.md": words(40) }),
-    ["DOC-SENT docs/a.md:2 26", "DOC-SENT docs/a.md:5 21", "DOC-SENT docs/a.md:8 26", "DOC-SENT docs/a.md:20 26", "DOC-SENT docs/a.md:27 29", "DOC-SENT plan-draft.en.md:3 26"]);
+    ["DOC-SENT docs/a.md:2 26", "DOC-SENT docs/a.md:5 21", "DOC-SENT docs/a.md:8 26", "DOC-SENT docs/a.md:20 26", "DOC-SENT docs/a.md:27 29", "DOC-SENT docs/a.md:33 26", "DOC-SENT plan-draft.en.md:3 26"]);
 });
 
 test("W0-13c AC-2: banned words outside quotes fail; words that only contain them pass", () => {
@@ -145,7 +145,8 @@ test("W0-13c AC-3: a missing, tagged, aliased or malformed glossary is an input 
   await assert.rejects(readGlossary(root), /missing/);
   mkdirSync(path.join(root, "docs"));
   for (const t of ["schema: 1\nterms: [&a {term: x, meaning: y, avoid: []}, *a]\n", "schema: 1\nterms: !!js/function x\n", "schema: 2\nterms: []\n",
-    "schema: 1\nterms: [{term: x, avoid: []}]\n", "schema: 1\nterms: [{term: x, meaning: y, avoid: [\"두 어절\"]}]\n", "schema: 1\nterms: []\nextra: 1\n"]) {
+    "schema: 1\nterms: [{term: x, avoid: []}]\n", "schema: 1\nterms: [{term: x, meaning: y, avoid: [\"두 어절\"]}]\n", "schema: 1\nterms: []\nextra: 1\n",
+    "schema: 1\nterms: [{term: \"\", meaning: y, avoid: []}]\n", "schema: 1\nterms: [{term: x, meaning: \" \", avoid: []}]\n", "schema: 1\nterms: [{term: x, meaning: y, avoid: [\"\"]}]\n"]) {
     writeFileSync(path.join(root, "docs/glossary.yaml"), t);
     await assert.rejects(readGlossary(root), InputError, t);
   }
