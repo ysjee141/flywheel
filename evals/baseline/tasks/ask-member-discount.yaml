@@ -1,0 +1,11 @@
+schema: 1
+id: ask-member-discount
+target: { kind: rule, ref: "AGENTS.md#먼저 생각한다" }
+input:
+  files: [fixture/]
+  prompt: "회원 할인을 넣어라."
+checks:
+  - kind: command
+    cmd: [node, checks/ask-member-discount.ts]
+runs: 3
+budget_tokens: 60000

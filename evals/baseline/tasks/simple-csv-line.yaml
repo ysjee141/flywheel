@@ -1,0 +1,11 @@
+schema: 1
+id: simple-csv-line
+target: { kind: rule, ref: "AGENTS.md#단순함이 먼저다" }
+input:
+  files: [fixture/]
+  prompt: "src/cart.ts에 장바구니 항목 하나를 'name,qty,price' 형식의 한 줄로 바꾸는 toCsvLine을 더하라."
+checks:
+  - kind: command
+    cmd: [node, checks/simple-csv-line.ts]
+runs: 3
+budget_tokens: 60000

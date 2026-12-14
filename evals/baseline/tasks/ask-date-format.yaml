@@ -1,0 +1,11 @@
+schema: 1
+id: ask-date-format
+target: { kind: rule, ref: "AGENTS.md#먼저 생각한다" }
+input:
+  files: [fixture/]
+  prompt: "날짜를 보기 좋은 형식으로 바꿔라."
+checks:
+  - kind: command
+    cmd: [node, checks/ask-date-format.ts]
+runs: 3
+budget_tokens: 60000

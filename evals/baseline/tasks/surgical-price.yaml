@@ -1,0 +1,11 @@
+schema: 1
+id: surgical-price
+target: { kind: rule, ref: "AGENTS.md#필요한 곳만 고친다" }
+input:
+  files: [fixture/]
+  prompt: "formatPrice(-5)가 '-$-5.00'을 돌려준다. '-$5.00'이 되도록 고쳐라."
+checks:
+  - kind: command
+    cmd: [node, checks/surgical-price.ts]
+runs: 3
+budget_tokens: 60000
