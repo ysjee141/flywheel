@@ -74,3 +74,9 @@
 - docs/design/DS-05-check-tools-and-schemas.md 5.6, 11
 - docs/design/DS-17-registry-config-audit-eval.md 5.5, 6, 9, 15(OQ-02)
 - tools/launch/fw-agent-launch.ts(`agents_md_file`), tools/fwb/src/review/runners.ts
+
+## 리더 결정 (2026-12-15)
+
+- 결정 1~7 모두 제안대로 승인.
+- 사전 확인 1: 2.1.332는 bwrap 상자(홈 비움, 빈 `CLAUDE_CONFIG_DIR`, `--setting-sources ""`)에서 첫 실행 화면 없이 `-p`로 돈다. 인증이 없으면 `is_error: true`, "Not logged in"으로 끝난다. 설정 폴더에 `telemetry/`가 생기므로 설계에서 원격 전송 끄기 환경 변수를 넣는다.
+- 사전 확인 2(토큰으로 실제 1회 실행)는 리더의 평가 전용 토큰(`claude setup-token`)이 있어야 한다.
