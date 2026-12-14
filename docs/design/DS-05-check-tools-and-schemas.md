@@ -165,6 +165,13 @@ flowchart LR
 - `docs/ste-ko.md`: §19.1 규칙 8개, §19.4 규칙 5개, 금지어 목록, 용어집 위치, 예시(고치기 전·후)를 둔다. 검사기 규칙 ID와 1:1로 연결한다.
 - `AGENTS.md` 초안: §11.4의 기본 행동 규칙 6개, 저장소 구조 요약(§18), 검사 명령, 하지 말 것. 200줄 이하.
 - Skill 평가 기준선: `evals/baseline/`에 고정 과제 10개를 둔다(§15.2 규칙 5의 30개 중 Phase 0 분량). 하네스 없이(빈 `AGENTS.md`) 실행한 점수와 초안 `AGENTS.md`로 실행한 점수를 각각 3회 기록한다. 실행기는 DS-17이 만들고, Phase 0은 스크립트로 수동 실행한다.
+- **W0-15 구현:**
+  - `AGENTS.md`는 두 절이다. `## 기본 행동 규칙`은 모든 하네스에 공통이고, `## 이 저장소`는 Flywheel 저장소에만 해당한다. 평가는 규칙 절만 주입한다. 비교 변형은 `no_harness`(빈 파일)와 `rules`(규칙 절)다.
+  - 지금은 Skill이 없다. 그래서 이 기준선은 기본 행동 규칙의 효과를 잰다.
+  - 과제는 TypeScript fixture 하나에서 10개다. 규칙마다 1~2개이고, 검사는 모두 `command` 종류다. 검사는 끝 상태와 실행 기록(stream-json)의 도구 호출 순서를 본다.
+  - 실행기 `evals/baseline/run.ts`는 bwrap 상자 두 개를 쓴다. 세션 상자는 API용 네트워크가 있다. 검사 상자는 네트워크가 없다. 검사는 세션이 쓴 코드를 실행하므로 상자 밖에서 돌리지 않는다.
+  - 인증은 리더의 평가 전용 토큰(`claude setup-token`, `~/.config/fw/eval-oauth-token`, 권한 600)이다. 토큰은 프로세스 환경 변수로만 넘긴다. bwrap 인자에 넣으면 다른 OS 사용자가 `/proc/<pid>/cmdline`으로 읽을 수 있다.
+  - 사용률이 0.8 이상이면 남은 실행을 멈춘다. 결과는 `evals/baseline/results/`, 요약은 `evals/baseline/results.md`에 둔다.
 
 ## 6. 데이터 모델
 

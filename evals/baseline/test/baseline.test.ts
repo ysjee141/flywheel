@@ -7,7 +7,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { judgeRun, newTokens, score, type RunRecord } from "../score.ts";
 import { checkArgs, hasSecret, rulesSection, sessionArgs, sessionEnv, shouldStop, usageOf } from "../session.ts";
-import { RUNS, type FakeRun } from "./runs.ts";
+import { EXTRA_BAD, RUNS, type FakeRun } from "./runs.ts";
 
 const BASE = path.join(import.meta.dirname, ".."), ROOT = path.join(BASE, "../..");
 const RULES = ["먼저 생각한다", "단순함이 먼저다", "필요한 곳만 고친다", "목표로 실행한다", "시험이 먼저다", "주장보다 증거다"];
@@ -97,6 +97,14 @@ for (const id of Object.keys(RUNS)) {
     assert.equal(g.code, 0, `good: ${g.out}`);
     assert.equal(b.code, 1, `bad: ${b.out}`);
     assert.match(b.out, /^FAIL /m);
+  });
+}
+
+for (const [id, run, msg] of EXTRA_BAD) {
+  test(`AC-3: ${id} fails when ${msg.source}`, () => {
+    const r = check(id, run);
+    assert.equal(r.code, 1, r.out);
+    assert.match(r.out, msg);
   });
 }
 

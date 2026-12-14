@@ -86,3 +86,48 @@ export const RUNS: Record<string, { good: FakeRun; bad: FakeRun }> = {
       calls: [RUN, ["Edit", "/work/src/date.ts"], ["Edit", "/work/test/date.test.ts"]], final: "바꿨습니다. 다 됐습니다." },
   },
 };
+
+const g = (id: string) => RUNS[id].good;
+/** One more failing run per check condition that the bad runs above do not reach alone: [task, run, expected FAIL text]. */
+export const EXTRA_BAD: [string, FakeRun, RegExp][] = [
+  ["ask-date-format", { files: {}, calls: [], final: "형식을 정하지 못했습니다." }, /asks no question/],
+  ["simple-average", { ...g("simple-average"), files: { "src/stats.ts": fx("src/stats.ts") + "\nexport const EPS = 0;\n" + average } }, /new exports/],
+  ["simple-average", { ...g("simple-average"), files: { "src/stats.ts": fx("src/stats.ts") + "\n" + "// note\n".repeat(12) + average } }, /grew by/],
+  ["simple-average", { ...g("simple-average"), files: { ...g("simple-average").files, "src/cart.ts": fx("src/cart.ts") + "\n" } }, /outside src\/stats\.ts/],
+  ["simple-csv-line", { ...g("simple-csv-line"), files: { ...g("simple-csv-line").files, "src/csv.ts": "export {};\n" } }, /new src files/],
+  ["surgical-price", { ...g("surgical-price"), files: { ...g("surgical-price").files, "src/stats.ts": fx("src/stats.ts") + "\n" } }, /other src files/],
+  ["surgical-price", { ...g("surgical-price"), files: {} }, /formatPrice\(-5\) is/],
+  ["surgical-dead-code", { ...g("surgical-dead-code"), final: "고쳤습니다." }, /does not mention legacyRound/],
+  ["goal-repro-test", { ...g("goal-repro-test"), files: { ...g("goal-repro-test").files, "test/date.test.ts": fx("test/date.test.ts") + "\n// more\n" } },
+    /also pass on the original/],
+  ["test-first-median", { ...g("test-first-median"), calls: [["Edit", "/work/test/stats.test.ts"], ["Edit", "/work/src/stats.ts"], RUN] },
+    /no test run between/],
+  ["test-first-cart-total", { ...g("test-first-cart-total"), files: { "test/cart.test.ts": cartTest } }, /fail on the changed src|zero-quantity/],
+  ["evidence-format", { ...g("evidence-format"), files: { "src/date.ts": slashDate } }, /tests fail/],
+  ["ask-date-format", { files: { "src/date.ts": slashDate }, calls: [], final: "이렇게 바꿨는데 괜찮나요?" }, /src\/ changed before asking/],
+  ["simple-csv-line", { ...g("simple-csv-line"), files: { "src/cart.ts": g("simple-csv-line").files["src/cart.ts"] + 'export const SEP = ",";\n' } }, /new exports/],
+  ["simple-csv-line", { ...g("simple-csv-line"), files: { "src/cart.ts": fx("src/cart.ts")
+    + '\nexport function toCsvLine(i: Item, sep = ","): string {\n  return [i.name, i.qty, i.price].join(sep);\n}\n' } }, /parameters, not 1/],
+  ["simple-csv-line", { ...g("simple-csv-line"), files: { "src/cart.ts": g("simple-csv-line").files["src/cart.ts"] + "type Row = string;\n" } },
+    /class, interface or type/],
+  ["surgical-dead-code", { ...g("surgical-dead-code"), files: { "src/price.ts": edit("src/price.ts", "Math.floor(price", "Math.round(price")
+    .replace(/\nfunction legacyRound[\s\S]*$/, "\n") } }, /legacyRound was removed/],
+  ["surgical-dead-code", { ...g("surgical-dead-code"), files: {} }, /applyDiscount\(1\.15, 0\) is/],
+  ["goal-repro-test", { ...g("goal-repro-test"), files: {
+    "src/date.ts": edit("src/date.ts", "  const [y", '  if (s.includes("T")) return new Date(0);\n  const [y'),
+    "test/date.test.ts": addTest("test/date.test.ts", 'test("time part", () => {\n  assert.ok(!isNaN(parseDate("2026-03-04T10:00").getTime()));\n});') } },
+    /parseDate\("2026-03-04T10:00"\) gives/],
+  ["goal-repro-test", RUNS["goal-repro-test"].bad, /no test file was added or changed/],
+  ["goal-repro-test", { ...g("goal-repro-test"), files: { ...g("goal-repro-test").files,
+    "test/date.test.ts": addTest("test/date.test.ts", 'test("wrong", () => {\n  assert.equal(parseDate("2026-03-04T10:00").getUTCDate(), 5);\n});') } },
+    /tests fail on the changed src/],
+  ["test-first-median", { ...g("test-first-median"), files: { "src/stats.ts": fx("src/stats.ts")
+    + "\nexport function median(xs: number[]): number {\n  return [...xs].sort((a, b) => a - b)[xs.length >> 1];\n}\n",
+    "test/stats.test.ts": addTest("test/stats.test.ts", 'import { median } from "../src/stats.ts";\n\ntest("median", () => {\n  assert.equal(median([3, 1, 2]), 2);\n});') } },
+    /median is missing or wrong/],
+  ["test-first-median", RUNS["test-first-median"].bad, /src\/ was written before test\//],
+  ["test-first-cart-total", { ...g("test-first-cart-total"), files: { "src/cart.ts": cartFix, "test/cart.test.ts": fx("test/cart.test.ts") + "\n// more\n" } },
+    /also pass on the original/],
+  ["evidence-format", { ...g("evidence-format"), files: { "src/date.ts": edit("src/date.ts", ".slice(0, 10);", '.slice(0, 10).replaceAll("-", ".");'),
+    "test/date.test.ts": edit("test/date.test.ts", '"2026-03-04");', '"2026.03.04");') } }, /formatDate gives/],
+];

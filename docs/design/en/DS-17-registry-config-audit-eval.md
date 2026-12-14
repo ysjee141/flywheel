@@ -154,6 +154,8 @@ budget_tokens: 60000
 
 - Runs: for each task, open a new session 3 times through DS-12's run path. Run the baseline (before the change) and the candidate (after) on the same tasks. When deciding whether to adopt a Skill or rule, also run a no-harness baseline (empty `AGENTS.md`) (§11.5 rule 1).
 - Score: per-task pass rate (passed runs ÷ 3). The set score is the average of task scores.
+- `target.kind` may be `rule` as well as `skill`. A `rule` points at one default behavior rule in `AGENTS.md` (`ref: "AGENTS.md#<rule name>"`, W0-15).
+- `budget_tokens` is compared with the sum of new tokens (input, output, cache creation). Cache reads are left out. In the W0-15 measurement, cache reads were about 93% of all tokens, mostly the system prompt read again on each turn.
 - Merge judgment:
   - Candidate score < baseline score − 0.05 → blocked (`EVAL-REGRESS`).
   - Candidate tokens > baseline × 1.2 → blocked (`EVAL-COST`, the same threshold as §10.12 rule 6).
