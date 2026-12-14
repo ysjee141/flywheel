@@ -32,5 +32,5 @@ export async function runChecks(checker: Checker, files: string[], known: string
     return !w && !baseline.has(f.fingerprint);
   });
   const findings = [...fresh, ...waiverFindings(waivers, used, new Set(files), new Set(known), today)];
-  return { report: { schema: 1, checker: checker.id, version: VERSION, findings, ok: findings.length === 0 }, unwaived: fresh };
+  return { report: { schema: 1, checker: checker.id, version: VERSION, findings, ok: findings.every((f) => f.warn) }, unwaived: fresh };
 }

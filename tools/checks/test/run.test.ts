@@ -21,6 +21,7 @@ function repo() {
   const lint = (...a: string[]) => lintAs("loc", ...a);
   git("init", "-q");
   write("tools/checks/baseline/.keep", "");
+  write("docs/glossary.yaml", "schema: 1\nterms: []\n");
   return { root, git, write, commit, lint, lintAs };
 }
 
@@ -183,4 +184,16 @@ test("W0-13a AC-4: unowned waiver rule, unknown checker, all with --baseline or 
   }
   r.write("tools/checks/waivers.yaml", LOC_WAIVER.replace("LOC-26", "LOC-62")); r.commit();
   const bad = r.lintAs("all"); assert.equal(bad.code, 2); assert.match(bad.out, /no checker owns rule LOC-62/);
+});
+
+test("W0-13c AC-3·AC-4: through the CLI, a warning alone exits 0 marked warning; a missing glossary exits 2", { skip }, () => {
+  const r = repo();
+  r.write("docs/a.md", "에이전트 설정 감사 기록을 본다.\n"); r.commit();
+  const warn = r.lintAs("docs");
+  assert.equal(warn.code, 0, warn.out);
+  assert.match(warn.out, /^warning DOC-NOUNCHAIN docs\/a\.md:1 /m);
+  rmSync(path.join(r.root, "docs/glossary.yaml"));
+  const missing = r.lintAs("docs");
+  assert.equal(missing.code, 2, missing.out);
+  assert.match(missing.out, /glossary\.yaml is missing/);
 });
