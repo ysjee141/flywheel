@@ -115,12 +115,13 @@ function sentences(docs: Record<string, string>, glossary: Term[] = GLOSSARY) {
     .map((f) => `${f.rule} ${f.file}:${f.line} ${f.rule === "DOC-SENT" ? f.measured : f.symbol!.split("@")[0]}${f.warn ? " warn" : ""}`);
 }
 
-test("W0-13c AC-1: statements over 25 and numbered-list sentences over 20 eojeol fail; code, tables, headings and other files do not count", () => {
+test("W0-13c AC-1: statements over 25 and numbered-list sentences over 20 eojeol fail; code, tables, headings, HTML comments and other files do not count", () => {
   const md = [words(25), words(26), "", `1. ${words(20)}`, `2. ${words(21)}`, `- ${words(21)}`, "",
     words(13).slice(0, -1), words(13), "", `${words(24).slice(0, -1)} \`a b c d e\`.`, "",
-    `| ${words(30)} |`, `# ${words(30)}`, "```", words(30), "```", "> " + words(30), "", "첫 문장. " + words(26)].join("\n");
+    `| ${words(30)} |`, `# ${words(30)}`, "```", words(30), "```", "> " + words(30), "", "첫 문장. " + words(26), "", "<!-- 안내:", words(30), words(30) + " -->", "앞 <!-- " + words(30) + " --> 뒤.", "",
+    `a < b ${words(23).slice(0, -1)} c > d.`, "", `<span>${words(25)}</span>`].join("\n");
   assert.deepEqual(sentences({ "docs/a.md": md, "plan-draft.en.md": `${words(25, "w")}\n\n${words(26, "w")}\n`, "draft/x.md": words(40), "request-draft.md": words(40) }),
-    ["DOC-SENT docs/a.md:2 26", "DOC-SENT docs/a.md:5 21", "DOC-SENT docs/a.md:8 26", "DOC-SENT docs/a.md:20 26", "DOC-SENT plan-draft.en.md:3 26"]);
+    ["DOC-SENT docs/a.md:2 26", "DOC-SENT docs/a.md:5 21", "DOC-SENT docs/a.md:8 26", "DOC-SENT docs/a.md:20 26", "DOC-SENT docs/a.md:27 29", "DOC-SENT plan-draft.en.md:3 26"]);
 });
 
 test("W0-13c AC-2: banned words outside quotes fail; words that only contain them pass", () => {

@@ -20,15 +20,29 @@ export const PARTICLE = "(?:은|는|이|가|을|를|의|에|에서|에게|으로
 /** Text in double quotes is a mention, not a use: "적절히" in a rule that bans it. */
 export const unquoted = (s: string) => s.replace(/"[^"]*"|“[^”]*”/g, " ");
 
-const SKIP = /^\s*(?:\||#{1,6}(?:\s|$)|>|<!--)/;
+const SKIP = /^\s*(?:\||#{1,6}(?:\s|$)|>)/;
 const ITEM = /^\s*([-*+]|\d+[.)])\s+/;
-const clean = (s: string) => s.replace(/(`+).*?\1/g, "CODE").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/<[^>]*>/g, "").replace(/\*\*/g, "");
+const clean = (s: string) => s.replace(/(`+).*?\1/g, "CODE").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/<\/?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?\/?>/g, "").replace(/\*\*/g, "");
 
-/** Paragraphs are runs of lines split by blank lines, list items, tables, headings, quotes and comments. */
+/** HTML comments, on one line or over several, are left out. */
+function uncomment(lines: string[]): string[] {
+  let open = false;
+  return lines.map((l) => {
+    let out = "";
+    for (;;) {
+      if (open) { const e = l.indexOf("-->"); if (e < 0) return out; open = false; l = l.slice(e + 3); }
+      const s = l.indexOf("<!--");
+      if (s < 0) return out + l;
+      out += l.slice(0, s); l = l.slice(s + 4); open = true;
+    }
+  });
+}
+
+/** Paragraphs are runs of lines split by blank lines, list items, tables, headings and quotes. */
 function blocks(d: Doc): { numbered: boolean; parts: { line: number; text: string }[] }[] {
   const out: ReturnType<typeof blocks> = [];
   let cur: (typeof out)[number] | undefined;
-  d.text.forEach((l, i) => {
+  uncomment(d.text).forEach((l, i) => {
     if (!l.trim() || SKIP.test(l)) { cur = undefined; return; }
     const m = ITEM.exec(l);
     if (m || !cur) out.push(cur = { numbered: !!m && /\d/.test(m[1]), parts: [] });
