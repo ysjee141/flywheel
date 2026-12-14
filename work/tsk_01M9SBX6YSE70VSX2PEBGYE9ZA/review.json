@@ -2,7 +2,7 @@
   {
     "schema": 1,
     "task_id": "tsk_01M9SBX6YSE70VSX2PEBGYE9ZA",
-    "head_sha": "367f87aa9c6a2133814fb2ce2c7607eda4821cc9",
+    "head_sha": "a2ff5b994805060989105c6bd6c4bc889d2e5b9b",
     "reviewer": {
       "vendor": "anthropic",
       "model": "claude-sonnet-5-5",
@@ -13,48 +13,40 @@
       {
         "criterion": "AC-1",
         "result": "pass",
-        "evidence": "schemas.test.ts:34-37, 48-50에서 valid 예제(feature, script-approval, planning, company-finance)와 context.module.yaml이 YAML→validate→validateSemantic 순서로 모두 빈 issue로 통과한다. 코드를 읽어 확인했고 직접 실행하지는 않았다."
+        "evidence": "1회차에 통과였고 fix.diff는 tierIssues와 시험 1건만 바꿨다. 유효 예제 경로(workflow.ts:82-87)는 그대로다. 표에 없는 역할은 cap이 undefined라 통과한다."
       },
       {
         "criterion": "AC-2",
         "result": "pass",
-        "evidence": "index.ts:29-34 toIssue가 additionalProperty/missingProperty를 경로에 붙이고, schemas.test.ts:52-72가 13개 입력의 경로(/owner, /schema, /layer, /version, /makers, /scopes, /steps/1/role, /steps/3/model_tier 등)를 단언한다. module.schema.json:116-126, workflow.schema.json:52-68의 if/then이 이를 뒷받침한다."
+        "evidence": "구조 검사는 index.ts:37-40, toIssue(29-34)에 있고 fix.diff가 건드리지 않았다. 필드 경로는 이전과 같다."
       },
       {
         "criterion": "AC-3",
         "result": "pass",
-        "evidence": "schemas.test.ts:74-81이 WF-ON-FAIL(없는 대상, 앞으로 가는 대상), WF-SELF-REVIEW, MOD-SELF-REVIEW, SCHEMA를 단언한다. 구현은 workflow.ts:25-34, 50-55와 module.ts:13-17에 있다."
+        "evidence": "WF-ON-FAIL(workflow.ts:25-34), WF-SELF-REVIEW(50-55), MOD-SELF-REVIEW(module.ts:14-17)는 변경이 없다."
       },
       {
         "criterion": "AC-4",
         "result": "pass",
-        "evidence": "workflow.ts의 WF-ORDER(73-80), WF-ROLE(36-48), WF-SCRIPT(57-63), WF-TIER(65-71), WF-STEP-DUP(20-23)과 module.ts의 MOD-EXTERNAL(19-21), MOD-DUP(5-11)이 구현돼 있다. 등급 표에 없는 역할은 workflow.ts:68의 !cap에서 통과하며 schemas.test.ts:83-97이 이를 시험한다. 순서 위반 경로도 99-106에서 단언한다."
+        "evidence": "workflow.ts:67에서 Object.hasOwn(tiers, s.role)로 표 자신의 키만 읽는다. 1회차 지적(constructor 같은 상속 속성 이름이 거짓 WF-TIER를 만듦)이 고쳐졌다. schemas.test.ts:97-100 회귀 시험이 이를 확인한다. 등급 초과와 표에 없는 역할 통과 분기는 유지된다. NEXT[...]와 Map·Set 조회는 상속 키 문제가 없다."
       },
       {
         "criterion": "AC-5",
         "result": "pass",
-        "evidence": "yaml.ts:6-16이 maxAliasCount 0, customTags [], uniqueKeys, 앵커·태그 순회 거부를 적용한다. schemas.test.ts:108-114가 별칭, 앵커, !!js/function, !!str, 문법 오류, 중복 키를 모두 YAML 규칙으로 단언한다."
+        "evidence": "parseStrictYaml은 이번 변경 범위가 아니고 1회차 결과가 유효하다."
       },
       {
         "criterion": "AC-6",
         "result": "pass",
-        "evidence": "schemas.test.ts:33-46이 valid/invalid 디렉터리를 전수 순회하고, 무효 예제는 파일명 접두사 규칙 ID 하나로만 실패하도록 단언한다. checks.yml:28에 packages/schemas 설치가, 37에 packages/schemas/test/ 경로가 추가됐다. 다만 fwb verify의 깨끗한 복제본에서는 node_modules가 없어 skip되므로(test:10) 실제 실행은 CI에 의존한다."
+        "evidence": "예제 전체 검사 시험은 변경이 없다. 작성자 로컬 실행은 86개 모두 통과다. CI 부분은 PR checks로 확인하기로 한 것으로 받아들인다."
       }
     ],
-    "findings": [
-      {
-        "severity": "low",
-        "file": "packages/schemas/src/semantic/workflow.ts",
-        "line": 67,
-        "claim": "tiers[s.role]가 일반 객체의 상속 속성을 읽는다. 역할 이름이 constructor, toString, valueOf이고 model_tier가 있으면 등급 표에 없는 역할인데도 cap이 Function으로 잡힌다. RANK[cap]이 undefined라 비교가 false가 되어 거짓 WF-TIER가 난다. AC-4의 '등급 표에 없는 역할은 통과한다'와 어긋난다. 이름 패턴이 허용하는 입력이라 실제로 일어날 수 있지만 드물다.",
-        "reproduction": "module.agents에 id 'constructor'를 두고 steps:[{id:a,kind:make,role:constructor,model_tier:small},{id:b,kind:check,run:checks},{id:c,kind:gate,gate:merge_gate}]인 workflow를 만든다. validate는 통과한다. validateSemantic('workflow', wf, {module, roleTiers:{}})를 부르면 WF-TIER /steps/0/model_tier가 나온다. 이 경우 통과해야 한다. Object.hasOwn(tiers, role)로 확인하거나 Map/null-prototype 객체를 쓰면 고칠 수 있다."
-      }
-    ]
+    "findings": []
   },
   {
     "schema": 1,
     "task_id": "tsk_01M9SBX6YSE70VSX2PEBGYE9ZA",
-    "head_sha": "367f87aa9c6a2133814fb2ce2c7607eda4821cc9",
+    "head_sha": "a2ff5b994805060989105c6bd6c4bc889d2e5b9b",
     "reviewer": {
       "vendor": "openai",
       "model": "GPT-6",
@@ -65,32 +57,32 @@
       {
         "criterion": "AC-1",
         "result": "pass",
-        "evidence": "유효 예제를 모두 순회하는 시험이 있습니다([schemas.test.ts](/in/files/packages/schemas/test/schemas.test.ts:33)). 스키마와 의미 검사는 순서대로 호출합니다([index.ts](/in/files/packages/schemas/test/schemas.test.ts:23))."
+        "evidence": "유효 매니페스트와 Workflow 예제를 모두 순회하고 YAML→구조→의미 검사 순서로 확인한다([schemas.test.ts](/in/files/packages/schemas/test/schemas.test.ts:22)). 유효 Workflow 예제에는 기본 흐름과 script·approval 흐름이 있다([feature.yaml](/in/files/packages/schemas/examples/workflow/valid/feature.yaml:1), [script-approval.yaml](/in/files/packages/schemas/examples/workflow/valid/script-approval.yaml:1))."
       },
       {
         "criterion": "AC-2",
         "result": "pass",
-        "evidence": "정의되지 않은 필드, 필수 필드, layer/version, 회사 전용 필드, 단계별 필드와 run/gate 경로를 확인하는 사례가 있습니다([schemas.test.ts](/in/files/packages/schemas/test/schemas.test.ts:52)). 스키마의 루트와 단계 객체는 추가 속성을 거부합니다([module.schema.json](/in/files/packages/schemas/module.schema.json:5), [workflow.schema.json](/in/files/packages/schemas/workflow.schema.json:5))."
+        "evidence": "요구된 필드·잘못된 값·단계별 금지 필드 및 run/gate 오류 사례와 경로 검증이 있다([schemas.test.ts](/in/files/packages/schemas/test/schemas.test.ts:52)). 두 스키마는 추가 속성을 거부하고 단계 종류별 필드 조건을 둔다([module.schema.json](/in/files/packages/schemas/module.schema.json:5), [workflow.schema.json](/in/files/packages/schemas/workflow.schema.json:5))."
       },
       {
         "criterion": "AC-3",
         "result": "pass",
-        "evidence": "없는/뒤 단계 on_fail, make-review 역할 중복, maker-reviewer 중복, 미정의 필드 사례를 확인합니다([schemas.test.ts](/in/files/packages/schemas/test/schemas.test.ts:74)). 구현은 대상 단계 존재와 앞 단계 여부를 검사합니다([workflow.ts](/in/files/packages/schemas/src/semantic/workflow.ts:18))."
+        "evidence": "없는/뒤 단계 on_fail, make-review 자기 검토, makers-reviewers 중복, 미정의 필드 사례를 검사한다([schemas.test.ts](/in/files/packages/schemas/test/schemas.test.ts:74)). 의미 검사에서 on_fail 대상 단계 존재와 앞 단계 여부를 확인한다([workflow.ts](/in/files/packages/schemas/src/semantic/workflow.ts:18))."
       },
       {
         "criterion": "AC-4",
         "result": "pass",
-        "evidence": "등급 표 누락/상한, 순서 위반, 중복 단계 ID 등 사례가 있으며([schemas.test.ts](/in/files/packages/schemas/test/schemas.test.ts:83)), 구현은 역할, 스크립트, 등급, 순서를 각각 검사합니다([workflow.ts](/in/files/packages/schemas/src/semantic/workflow.ts:31))."
+        "evidence": "순서 위반, 역할·스크립트·등급·중복 사례가 시험에 포함돼 있다([schemas.test.ts](/in/files/packages/schemas/test/schemas.test.ts:83)). 이전 지적이었던 Object.prototype 상속 속성의 잘못된 등급 읽기는 `Object.hasOwn`으로 고쳐졌고, `constructor` 역할 회귀 사례가 추가됐다([workflow.ts](/in/files/packages/schemas/src/semantic/workflow.ts:66), [schemas.test.ts](/in/files/packages/schemas/test/schemas.test.ts:98))."
       },
       {
         "criterion": "AC-5",
         "result": "pass",
-        "evidence": "앵커, 별칭, 태그, 문법 오류, 중복 키를 거부하는 시험이 있습니다([schemas.test.ts](/in/files/packages/schemas/test/schemas.test.ts:108)). 파서는 첫 오류와 앵커·별칭·태그를 YAML 위반으로 반환합니다([yaml.ts](/in/files/packages/schemas/src/yaml.ts:6))."
+        "evidence": "앵커, 별칭, 태그, 문법 오류 및 중복 키를 YAML 위반으로 거부하는 시험이 있다([schemas.test.ts](/in/files/packages/schemas/test/schemas.test.ts:108)). 파서는 파싱 오류와 앵커·별칭·태그를 검사한다([yaml.ts](/in/files/packages/schemas/src/yaml.ts:6))."
       },
       {
         "criterion": "AC-6",
         "result": "pass",
-        "evidence": "유효·무효 예제 디렉터리를 모두 읽고, 무효 파일명의 규칙 ID와 결과를 대조합니다([schemas.test.ts](/in/files/packages/schemas/test/schemas.test.ts:33)). CI 시험 명령에 schemas 시험 경로가 포함되어 있습니다([checks.yml](/in/files/.github/workflows/checks.yml:36))."
+        "evidence": "유효·무효 예제 디렉터리의 YAML 파일을 모두 읽고, 무효 예제는 파일명 규칙 ID와 검사 결과를 대조한다([schemas.test.ts](/in/files/packages/schemas/test/schemas.test.ts:33)). CI가 schemas 의존성을 설치하고 해당 시험 경로를 실행한다([checks.yml](/in/files/.github/workflows/checks.yml:27))."
       }
     ],
     "findings": []
