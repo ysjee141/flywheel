@@ -756,6 +756,7 @@ v0.2에서 모듈 4개를 추가했다. 추가한 모듈은 "구분" 열에 **�
 
 ```yaml
 # modules/project/planning/module.yaml (예시)
+schema: 1
 id: project.planning
 version: 0.1.0
 layer: project            # company | project | memory
@@ -775,8 +776,8 @@ workflows:
 templates:
   - templates/prd.md
 memory:
-  read: [knowledge/*, wiki/{project}/*]
-  write_proposal: [wiki/{project}/planning/*]
+  read: [knowledge/*, "wiki/{project}/*"]
+  write_proposal: ["wiki/{project}/planning/*"]
 owns:                     # 이 모듈이 정본을 가진 산출물 (§6.6)
   - docs/prd/*.md
 hitl:
@@ -2922,19 +2923,20 @@ flowchart LR
 
 1. 단계 사이의 순환은 `on_fail`로만 만든다. 재시도 상한은 §8.3 규칙 3을 따른다.
 2. 모듈은 위험 등급, 관문, 재시도 상한, 리뷰 수를 낮추거나 끌 수 없다. 플랫폼이 위험 등급에 맞는 공통 단계(R2의 Codex 리뷰, 강화 검사)를 덧붙인다.
-3. `role`은 같은 모듈의 역할 명세(§6.7.1), `depends_on`에 있는 다른 모듈의 역할(`<모듈 ID>/<역할 ID>`), 또는 플랫폼 리뷰 역할(`platform.reviewer`)이어야 한다. 만든 역할이 자기 산출물을 검토하는 구성은 거부한다(§6.8.3). `run: script:<id>`의 스크립트는 매니페스트에 해시와 함께 선언한다.
+3. `role`은 같은 모듈의 역할 명세(§6.7.1, 매니페스트의 `agents[].id`를 그대로 쓴다), `depends_on`에 있는 다른 모듈의 역할(`<모듈 ID>/<역할 ID>`), 또는 플랫폼 리뷰 역할(`platform.reviewer`)이어야 한다. 만든 역할이 자기 산출물을 검토하는 구성은 거부한다(§6.8.3). `run: script:<id>`의 스크립트는 매니페스트에 해시와 함께 선언한다.
 4. `model_tier`는 역할 명세의 값보다 높일 수 없다.
 5. 단계 종류(`kind`)는 네 가지다. `make`는 역할이 산출물을 만든다. `check`는 `run: checks` 또는 `run: script:<id>`로 모델 없이 검사한다. `review`는 리뷰 역할이 판정한다. `gate`는 `merge_gate` 또는 `approval:<action>`이다. 작업 상태는 현재 단계의 종류로 정한다(§8.3 규칙 14).
 6. 단계 순서 규칙: `make` 뒤에는 `make` 또는 `check`가 온다. `check` 뒤에는 `make`, `review`, `gate`가 온다. `review` 뒤에는 `review` 또는 `gate`가 온다. `approval:<action>` 뒤에는 `merge_gate`가 온다. 마지막 단계는 `merge_gate`다. 규칙을 어긴 Workflow는 등록을 거부한다(PL-10). 리뷰 뒤 검사가 필요하면 리뷰 앞의 검사 단계에 넣는다.
 
 ```yaml
 # modules/project/server/workflows/feature.yaml (예시)
+schema: 1
 id: feature
 applies_to: {kinds: [feature, bugfix], max_risk: R2}
 steps:
   - id: implement
     kind: make
-    role: server.developer     # 역할 명세 ID
+    role: developer            # 역할 명세 ID
     model_tier: standard       # Sonnet
     inputs: [spec, context_pack]
     outputs: [patch, evidence]

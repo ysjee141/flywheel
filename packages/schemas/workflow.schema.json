@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://flywheel.invalid/schemas/workflow.schema.json",
+  "title": "Workflow (plan appendix D.8, DS-21 5.4)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "id", "applies_to", "steps"],
+  "properties": {
+    "schema": { "const": 1 },
+    "id": { "$ref": "#/$defs/name" },
+    "applies_to": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kinds", "max_risk"],
+      "properties": {
+        "kinds": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "enum": ["feature", "bugfix", "docs", "research", "prd", "design", "plan", "decision"] }
+        },
+        "max_risk": { "enum": ["R0", "R1", "R2", "R3"] }
+      }
+    },
+    "steps": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/step" } },
+    "on_fail": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/name" },
+      "additionalProperties": { "$ref": "#/$defs/name" }
+    }
+  },
+  "$defs": {
+    "name": { "type": "string", "pattern": "^[a-z][a-z0-9_-]*$" },
+    "names": { "type": "array", "items": { "$ref": "#/$defs/name" } },
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind"],
+      "properties": {
+        "id": { "$ref": "#/$defs/name" },
+        "kind": { "enum": ["make", "check", "review", "gate"] },
+        "role": {
+          "type": "string",
+          "pattern": "^([a-z][a-z0-9_-]*|platform\\.reviewer|[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+/[a-z][a-z0-9_-]*)$"
+        },
+        "run": { "type": "string", "pattern": "^(checks|script:[a-z][a-z0-9_-]*)$" },
+        "gate": { "type": "string", "pattern": "^(merge_gate|approval:[a-z][a-z0-9_-]*(\\.[a-z][a-z0-9_-]*)+)$" },
+        "model_tier": { "enum": ["small", "standard", "frontier"] },
+        "inputs": { "$ref": "#/$defs/names" },
+        "outputs": { "$ref": "#/$defs/names" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "kind": { "enum": ["make", "review"] } } },
+          "then": { "required": ["role"], "properties": { "role": true, "run": false, "gate": false } }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "check" } } },
+          "then": { "required": ["run"], "properties": { "run": true, "role": false, "gate": false, "model_tier": false } }
+        },
+        {
+          "if": { "properties": { "kind": { "const": "gate" } } },
+          "then": {
+            "required": ["gate"],
+            "properties": { "gate": true, "role": false, "run": false, "model_tier": false, "inputs": false, "outputs": false }
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M9SBX6YSE70VSX2PEBGYE9ZA",
+  "head_sha": "a2ff5b994805060989105c6bd6c4bc889d2e5b9b",
+  "reviewer": {
+    "vendor": "openai",
+    "model": "GPT-6",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "유효 매니페스트와 Workflow 예제를 모두 순회하고 YAML→구조→의미 검사 순서로 확인한다([schemas.test.ts](/in/files/packages/schemas/test/schemas.test.ts:22)). 유효 Workflow 예제에는 기본 흐름과 script·approval 흐름이 있다([feature.yaml](/in/files/packages/schemas/examples/workflow/valid/feature.yaml:1), [script-approval.yaml](/in/files/packages/schemas/examples/workflow/valid/script-approval.yaml:1))."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "요구된 필드·잘못된 값·단계별 금지 필드 및 run/gate 오류 사례와 경로 검증이 있다([schemas.test.ts](/in/files/packages/schemas/test/schemas.test.ts:52)). 두 스키마는 추가 속성을 거부하고 단계 종류별 필드 조건을 둔다([module.schema.json](/in/files/packages/schemas/module.schema.json:5), [workflow.schema.json](/in/files/packages/schemas/workflow.schema.json:5))."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "없는/뒤 단계 on_fail, make-review 자기 검토, makers-reviewers 중복, 미정의 필드 사례를 검사한다([schemas.test.ts](/in/files/packages/schemas/test/schemas.test.ts:74)). 의미 검사에서 on_fail 대상 단계 존재와 앞 단계 여부를 확인한다([workflow.ts](/in/files/packages/schemas/src/semantic/workflow.ts:18))."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "순서 위반, 역할·스크립트·등급·중복 사례가 시험에 포함돼 있다([schemas.test.ts](/in/files/packages/schemas/test/schemas.test.ts:83)). 이전 지적이었던 Object.prototype 상속 속성의 잘못된 등급 읽기는 `Object.hasOwn`으로 고쳐졌고, `constructor` 역할 회귀 사례가 추가됐다([workflow.ts](/in/files/packages/schemas/src/semantic/workflow.ts:66), [schemas.test.ts](/in/files/packages/schemas/test/schemas.test.ts:98))."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "앵커, 별칭, 태그, 문법 오류 및 중복 키를 YAML 위반으로 거부하는 시험이 있다([schemas.test.ts](/in/files/packages/schemas/test/schemas.test.ts:108)). 파서는 파싱 오류와 앵커·별칭·태그를 검사한다([yaml.ts](/in/files/packages/schemas/src/yaml.ts:6))."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "pass",
+      "evidence": "유효·무효 예제 디렉터리의 YAML 파일을 모두 읽고, 무효 예제는 파일명 규칙 ID와 검사 결과를 대조한다([schemas.test.ts](/in/files/packages/schemas/test/schemas.test.ts:33)). CI가 schemas 의존성을 설치하고 해당 시험 경로를 실행한다([checks.yml](/in/files/.github/workflows/checks.yml:27))."
+    }
+  ],
+  "findings": []
+}

@@ -1,0 +1,17 @@
+# The manifest the workflow examples belong to (semantic checks need it).
+schema: 1
+id: project.server
+version: 0.1.0
+layer: project
+title: 서버
+depends_on: [project.qa]
+agents:
+  - id: developer
+    prompt: agents/developer.md
+  - id: tester
+    prompt: agents/tester.md
+scripts:
+  - id: sum
+    path: scripts/sum.ts
+    sha256: "1111111111111111111111111111111111111111111111111111111111111111"
+roles_external: [project.qa/qa]

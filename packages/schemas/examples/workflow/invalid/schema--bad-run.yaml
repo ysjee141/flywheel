@@ -1,0 +1,16 @@
+schema: 1
+id: sample
+applies_to: {kinds: [feature], max_risk: R2}
+steps:
+  - id: implement
+    kind: make
+    role: developer
+  - id: verify
+    kind: check
+    run: shell
+  - id: review
+    kind: review
+    role: platform.reviewer
+  - id: merge
+    kind: gate
+    gate: merge_gate

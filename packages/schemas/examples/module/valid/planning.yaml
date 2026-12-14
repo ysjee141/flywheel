@@ -1,0 +1,30 @@
+# plan §7.1 example (modules/project/planning/module.yaml) with schema: 1
+schema: 1
+id: project.planning
+version: 0.1.0
+layer: project            # company | project | memory
+title: 기획
+depends_on:
+  - memory.wiki
+  - company.business      # 선택 의존은 optional_depends_on에 쓴다
+agents:
+  - id: planner
+    prompt: agents/planner.md
+    tools: [read, write_docs, memory.search, memory.propose]
+skills:
+  - skills/write-prd/SKILL.md
+  - vendor: humanizer       # 차용 Skill(§11.5.1)
+workflows:
+  - workflows/prd.yaml
+templates:
+  - templates/prd.md
+memory:
+  read: [knowledge/*, "wiki/{project}/*"]
+  write_proposal: ["wiki/{project}/planning/*"]
+owns:                     # 이 모듈이 정본을 가진 산출물 (§6.6)
+  - docs/prd/*.md
+hitl:
+  - gate: prd.approve
+    level: L2
+evals:
+  - evals/prd-quality.yaml

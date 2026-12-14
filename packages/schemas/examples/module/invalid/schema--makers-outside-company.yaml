@@ -1,0 +1,6 @@
+schema: 1
+id: project.sample
+version: 0.1.0
+layer: project
+title: 시험
+makers: [writer]

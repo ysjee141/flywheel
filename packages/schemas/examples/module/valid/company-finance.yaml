@@ -1,0 +1,32 @@
+# Company module (appendix D.6): makers and reviewers do not overlap; scripts run without a model (DS-21 5.4)
+schema: 1
+id: company.finance
+version: 1.2.0
+layer: company
+title: 재무
+agents:
+  - id: analyst
+    prompt: agents/analyst.md
+scripts:
+  - id: monthly-sum
+    path: scripts/monthly_sum.ts
+    sha256: "0000000000000000000000000000000000000000000000000000000000000000"
+workflows:
+  - workflows/close.yaml
+scopes: [company, service]
+makers: [analyst, code]
+reviewers: [leader, expert]
+records: [ledger_month]
+gates:
+  launch: [ledger_month]
+approvals: [finance.close]
+panels:
+  - id: burn
+    question: 이번 달 지출은 계획 안인가?
+    metric: monthly_spend
+    unit: KRW
+    basis: actual
+    source: ledger_month
+    max_age_hours: 48
+    next_action: 계획을 넘는 항목을 본다
+    min_sample: 1

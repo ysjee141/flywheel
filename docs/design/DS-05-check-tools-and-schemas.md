@@ -21,7 +21,7 @@ Phase 0에서 검사기 4종과 스키마 묶음을 만든다. 모든 검사기�
 | LOC 검사기 | `fw lint loc` | 51줄 이상 함수, 이유 없는 26~50줄 함수 |
 | 문서 검사기 | `fw lint docs` | 깨진 링크와 참조, 정의 없는 ID, 긴 문장, 금지어, 용어집 위반, 주입 상한 초과 |
 | Mermaid 검사기 | `fw lint mermaid` | 문법 오류 다이어그램 |
-| 스키마 검사기 | `fw lint schema` | 형식이 틀린 매니페스트, Workflow, 작업 명세, 정책 |
+| 스키마 검사기 | `fw lint schema` | 형식이 틀린 매니페스트, Workflow, 작업 명세, 정책. Phase 1에 모듈 파일이 생길 때 만든다(DS-21). W0-14는 라이브러리만 만든다 |
 
 검사기는 "이번 PR에서 새로 생긴 위반"만 실패로 센다(§12.6 규칙 3). 기존 위반은 기준선 파일에 둔다.
 
@@ -151,6 +151,14 @@ flowchart LR
 - 스키마마다 `examples/valid/*.json`, `examples/invalid/*.json`을 둔다. 무효 예제는 파일 이름에 기대 오류 경로를 쓴다(예: `missing-owns.json`).
 - 검증기는 `ajv` 8(2020 모드, `strict: true`)이다. YAML 파일은 `yaml` 패키지로 읽되, 앵커·별칭·사용자 태그를 금지한다. 정의되지 않은 동작을 막기 위해서다.
 - 스키마로 표현할 수 없는 규칙은 코드 검사로 둔다. 예: Workflow `on_fail`의 대상 단계가 존재할 것, `role`이 같은 모듈의 역할, `depends_on`에 있는 다른 모듈의 역할, `platform.reviewer` 중 하나일 것, 만든 역할과 검토 역할이 겹치지 않을 것, 단계 종류(`kind`)와 단계 순서 규칙을 지킬 것(부록 D.8 규칙 1~6, §6.8.3). 이 검사는 `packages/schemas/src/semantic/*.ts`에 둔다.
+- **W0-14 구현:** 이번에는 `module.schema.json`과 `workflow.schema.json`만 만들었다. 나머지 7개는 쓰는 작업에서 만든다(`task`는 W1 작업 명세, `plan`은 DS-11, `role`은 DS-17·DS-21, 승인 2개는 DS-10, `review-verdict`는 DS-13, `policy`는 DS-03).
+  - 입구는 `validate(kind, value)`와 `validateSemantic(kind, value, ctx)`이고, 결과는 `{ rule, path, message }` 목록이다. Workflow 의미 검사는 그 Workflow를 선언한 매니페스트를 `ctx.module`로 받는다.
+  - 규칙 ID: `YAML`, `SCHEMA`, `MOD-DUP`, `MOD-SELF-REVIEW`, `MOD-EXTERNAL`, `WF-STEP-DUP`, `WF-ON-FAIL`, `WF-ROLE`, `WF-SELF-REVIEW`, `WF-SCRIPT`, `WF-TIER`, `WF-ORDER`.
+  - 단계 종류마다 다른 필드 규칙은 스키마의 `if`/`then`에 둔다. strict 모드의 `strictRequired` 때문에 `then`의 `required` 속성은 같은 `then`의 `properties`에도 적는다.
+  - `on_fail`의 대상은 앞 단계여야 한다(부록 D.8 규칙 1). 같은 모듈 역할은 `agents[].id`를 그대로 쓴다. `platform.reviewer`는 `review` 단계에서만 쓴다.
+  - D.8 규칙 4(`model_tier`)의 역할별 등급 표는 호출자가 넘긴다. 표에 없는 역할은 건너뛴다. Registry(DS-17)가 `agents/*.yaml`을 읽어 넘긴다.
+  - `REG-LAYER`, `REG-FILES`, `REG-OWNS`, `REG-DEPS`는 Registry 몫이다. 이 패키지는 매니페스트 하나와 그 Workflow 안에서 판정할 수 있는 규칙만 맡는다.
+  - 예제는 YAML이고 `examples/<module|workflow>/<valid|invalid>/`에 둔다. 무효 예제의 파일 이름은 `<기대 규칙>--<설명>.yaml`이다. 계획서 §7.1 예시는 `{project}`가 흐름 시퀀스 안에서 YAML 오류였으므로 따옴표로 감쌌다.
 
 ### 5.6 `docs/ste-ko.md`와 `AGENTS.md` 초안 (W0-13, W0-15)
 

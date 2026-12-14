@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M9SBX6YSE70VSX2PEBGYE9ZA",
+  "head_sha": "367f87aa9c6a2133814fb2ce2c7607eda4821cc9",
+  "reviewer": {
+    "vendor": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "schemas.test.ts:34-37, 48-50에서 valid 예제(feature, script-approval, planning, company-finance)와 context.module.yaml이 YAML→validate→validateSemantic 순서로 모두 빈 issue로 통과한다. 코드를 읽어 확인했고 직접 실행하지는 않았다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "index.ts:29-34 toIssue가 additionalProperty/missingProperty를 경로에 붙이고, schemas.test.ts:52-72가 13개 입력의 경로(/owner, /schema, /layer, /version, /makers, /scopes, /steps/1/role, /steps/3/model_tier 등)를 단언한다. module.schema.json:116-126, workflow.schema.json:52-68의 if/then이 이를 뒷받침한다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "schemas.test.ts:74-81이 WF-ON-FAIL(없는 대상, 앞으로 가는 대상), WF-SELF-REVIEW, MOD-SELF-REVIEW, SCHEMA를 단언한다. 구현은 workflow.ts:25-34, 50-55와 module.ts:13-17에 있다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "workflow.ts의 WF-ORDER(73-80), WF-ROLE(36-48), WF-SCRIPT(57-63), WF-TIER(65-71), WF-STEP-DUP(20-23)과 module.ts의 MOD-EXTERNAL(19-21), MOD-DUP(5-11)이 구현돼 있다. 등급 표에 없는 역할은 workflow.ts:68의 !cap에서 통과하며 schemas.test.ts:83-97이 이를 시험한다. 순서 위반 경로도 99-106에서 단언한다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "yaml.ts:6-16이 maxAliasCount 0, customTags [], uniqueKeys, 앵커·태그 순회 거부를 적용한다. schemas.test.ts:108-114가 별칭, 앵커, !!js/function, !!str, 문법 오류, 중복 키를 모두 YAML 규칙으로 단언한다."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "pass",
+      "evidence": "schemas.test.ts:33-46이 valid/invalid 디렉터리를 전수 순회하고, 무효 예제는 파일명 접두사 규칙 ID 하나로만 실패하도록 단언한다. checks.yml:28에 packages/schemas 설치가, 37에 packages/schemas/test/ 경로가 추가됐다. 다만 fwb verify의 깨끗한 복제본에서는 node_modules가 없어 skip되므로(test:10) 실제 실행은 CI에 의존한다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "low",
+      "file": "packages/schemas/src/semantic/workflow.ts",
+      "line": 67,
+      "claim": "tiers[s.role]가 일반 객체의 상속 속성을 읽는다. 역할 이름이 constructor, toString, valueOf이고 model_tier가 있으면 등급 표에 없는 역할인데도 cap이 Function으로 잡힌다. RANK[cap]이 undefined라 비교가 false가 되어 거짓 WF-TIER가 난다. AC-4의 '등급 표에 없는 역할은 통과한다'와 어긋난다. 이름 패턴이 허용하는 입력이라 실제로 일어날 수 있지만 드물다.",
+      "reproduction": "module.agents에 id 'constructor'를 두고 steps:[{id:a,kind:make,role:constructor,model_tier:small},{id:b,kind:check,run:checks},{id:c,kind:gate,gate:merge_gate}]인 workflow를 만든다. validate는 통과한다. validateSemantic('workflow', wf, {module, roleTiers:{}})를 부르면 WF-TIER /steps/0/model_tier가 나온다. 이 경우 통과해야 한다. Object.hasOwn(tiers, role)로 확인하거나 Map/null-prototype 객체를 쓰면 고칠 수 있다."
+    }
+  ]
+}

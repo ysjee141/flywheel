@@ -1,0 +1,28 @@
+# run: script, an external role from a depends_on module, two reviews, then approval before merge_gate
+schema: 1
+id: report
+applies_to: {kinds: [docs], max_risk: R1}
+steps:
+  - id: total
+    kind: check
+    run: script:sum
+  - id: draft
+    kind: make
+    role: developer
+  - id: lint
+    kind: check
+    run: checks
+  - id: qa
+    kind: review
+    role: project.qa/qa
+  - id: review
+    kind: review
+    role: platform.reviewer
+  - id: approve
+    kind: gate
+    gate: approval:report.publish
+  - id: merge
+    kind: gate
+    gate: merge_gate
+on_fail:
+  qa: draft

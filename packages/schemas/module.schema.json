@@ -1,0 +1,140 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://flywheel.invalid/schemas/module.schema.json",
+  "title": "Module manifest (plan §7.1, appendix D.6, DS-21 6)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "id", "version", "layer", "title"],
+  "properties": {
+    "schema": { "const": 1 },
+    "id": { "$ref": "#/$defs/moduleId" },
+    "version": { "type": "string", "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$" },
+    "layer": { "enum": ["company", "project", "memory"] },
+    "title": { "$ref": "#/$defs/text" },
+    "depends_on": { "$ref": "#/$defs/moduleIds" },
+    "optional_depends_on": { "$ref": "#/$defs/moduleIds" },
+    "agents": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "prompt"],
+        "properties": {
+          "id": { "$ref": "#/$defs/name" },
+          "prompt": { "$ref": "#/$defs/path" },
+          "tools": { "$ref": "#/$defs/texts" }
+        }
+      }
+    },
+    "skills": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          { "$ref": "#/$defs/path" },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["vendor"],
+            "properties": { "vendor": { "$ref": "#/$defs/name" } }
+          }
+        ]
+      }
+    },
+    "workflows": { "$ref": "#/$defs/paths" },
+    "templates": { "$ref": "#/$defs/paths" },
+    "evals": { "$ref": "#/$defs/paths" },
+    "memory": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "read": { "$ref": "#/$defs/texts" },
+        "write_proposal": { "$ref": "#/$defs/texts" }
+      }
+    },
+    "owns": { "$ref": "#/$defs/paths" },
+    "hitl": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["gate", "level"],
+        "properties": {
+          "gate": { "$ref": "#/$defs/action" },
+          "level": { "enum": ["L0", "L1", "L2", "L3"] }
+        }
+      }
+    },
+    "scripts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "path", "sha256"],
+        "properties": {
+          "id": { "$ref": "#/$defs/name" },
+          "path": { "$ref": "#/$defs/path" },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+        }
+      }
+    },
+    "roles_external": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+/[a-z][a-z0-9_-]*$" }
+    },
+    "gates": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/name" },
+      "additionalProperties": { "$ref": "#/$defs/texts" }
+    },
+    "panels": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "question", "metric", "unit", "basis", "source", "max_age_hours", "next_action"],
+        "properties": {
+          "id": { "$ref": "#/$defs/name" },
+          "question": { "$ref": "#/$defs/text" },
+          "metric": { "$ref": "#/$defs/text" },
+          "unit": { "$ref": "#/$defs/text" },
+          "basis": { "$ref": "#/$defs/text" },
+          "source": { "$ref": "#/$defs/text" },
+          "max_age_hours": { "type": "integer", "minimum": 1 },
+          "next_action": { "$ref": "#/$defs/text" },
+          "min_sample": { "type": "integer", "minimum": 1 },
+          "counter_metric": { "$ref": "#/$defs/text" }
+        }
+      }
+    },
+    "scopes": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["company", "service"] } },
+    "makers": { "$ref": "#/$defs/actors" },
+    "reviewers": { "$ref": "#/$defs/actors" },
+    "records": { "$ref": "#/$defs/names" },
+    "approvals": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/action" } }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "layer": { "const": "company" } } },
+      "then": {
+        "required": ["scopes", "makers", "reviewers"],
+        "properties": { "scopes": true, "makers": true, "reviewers": true }
+      },
+      "else": {
+        "properties": { "scopes": false, "makers": false, "reviewers": false, "records": false, "approvals": false }
+      }
+    }
+  ],
+  "$defs": {
+    "text": { "type": "string", "minLength": 1 },
+    "texts": { "type": "array", "items": { "$ref": "#/$defs/text" } },
+    "name": { "type": "string", "pattern": "^[a-z][a-z0-9_-]*$" },
+    "names": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/name" } },
+    "moduleId": { "type": "string", "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+$" },
+    "moduleIds": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/moduleId" } },
+    "action": { "type": "string", "pattern": "^[a-z][a-z0-9_-]*(\\.[a-z][a-z0-9_-]*)+$" },
+    "path": { "type": "string", "minLength": 1, "not": { "pattern": "(^/|(^|/)\\.\\.(/|$))" } },
+    "paths": { "type": "array", "items": { "$ref": "#/$defs/path" } },
+    "actors": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/name" } }
+  }
+}
