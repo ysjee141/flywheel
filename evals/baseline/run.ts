@@ -63,23 +63,48 @@ function prepare(dir: string): { work: string; cfg: string } {
   return { work, cfg };
 }
 
-async function main() {
+interface Ctx { variant: Variant; claude: string; node: string; agentsMd: string; out: string; token: string }
+
+/** One session and its checks. */
+async function runOne(c: Ctx, t: EvalTask, n: number): Promise<{ record: RunRecord & Record<string, unknown>; usage: Usage }> {
+  const dir = path.join(c.out, c.variant, t.id, String(n)), stream = path.join(dir, "stream.jsonl");
+  const { work, cfg } = prepare(dir);
+  const t0 = Date.now();
+  const s = await box(sessionArgs({ claude: c.claude, node: c.node, agentsMd: c.agentsMd, work, cfg, prompt: t.input.prompt }),
+    sessionEnv(c.token), SESSION_MS, stream);
+  const secs = Math.round((Date.now() - t0) / 1000);
+  const usage = usageOf(readFileSync(stream, "utf8"));
+  let checkExit: number | null = 0, output = "";
+  for (const ch of t.checks) {
+    const r = await box(checkArgs({ node: c.node, evalDir: HERE, work, stream, cmd: ch.cmd }), {}, CHECK_MS);
+    output += r.out;
+    if (r.code !== 0) { checkExit = r.code; break; }
+  }
+  const v = judgeRun(usage.error, checkExit, usage.tokens, t.budget_tokens);
+  return { usage, record: { task: t.id, variant: c.variant, run_no: n, ...v, tokens: usage.tokens, turns: usage.turns, secs,
+    session_exit: s.code, check_exit: checkExit, check_output: output.slice(0, OUTPUT_MAX) } };
+}
+
+/** Command line to the run context; exits 2 on bad input. */
+function setup(): { ctx: Ctx; tasks: EvalTask[]; runs?: number; version: string } {
   const { values: a } = parseArgs({ options: { variant: { type: "string" }, task: { type: "string", multiple: true },
     runs: { type: "string" }, out: { type: "string" } } });
   if (a.variant !== "no_harness" && a.variant !== "rules") die("--variant must be no_harness or rules");
-  const variant: Variant = a.variant;
   const runs = a.runs === undefined ? undefined : Number(a.runs);
   if (runs !== undefined && !(Number.isInteger(runs) && runs > 0)) die("--runs must be a positive integer");
   const tasks = loadTasks(a.task ?? []);
   const token = readToken();
   const claude = realpathSync(process.env.FW_EVAL_CLAUDE ?? path.join(os.homedir(), ".local/share/claude/versions/2.1.332"));
-  const node = realpathSync(process.execPath);
   const version = spawnSync(claude, ["--version"], { encoding: "utf8" }).stdout.trim();
   const out = a.out ? path.resolve(a.out) : mkdtempSync(path.join(os.tmpdir(), "fw-eval-"));
-  const agentsMd = path.join(out, `AGENTS.${variant}.md`);
+  const agentsMd = path.join(out, `AGENTS.${a.variant}.md`);
   mkdirSync(out, { recursive: true });
-  writeFileSync(agentsMd, variant === "rules" ? rulesSection(readFileSync(path.join(ROOT, "AGENTS.md"), "utf8")) : "");
+  writeFileSync(agentsMd, a.variant === "rules" ? rulesSection(readFileSync(path.join(ROOT, "AGENTS.md"), "utf8")) : "");
+  return { ctx: { variant: a.variant, claude, node: realpathSync(process.execPath), agentsMd, out, token }, tasks, runs, version };
+}
 
+async function main() {
+  const { ctx, tasks, runs, version } = setup();
   const started = new Date().toISOString(), records: (RunRecord & Record<string, unknown>)[] = [];
   let last: Usage | undefined, stop: string | undefined, model: string | undefined;
   const most = Math.max(...tasks.map((t) => runs ?? t.runs));
@@ -87,30 +112,17 @@ async function main() {
   for (let n = 1; n <= most && !stop; n++) {
     for (const t of tasks.filter((t) => n <= (runs ?? t.runs))) {
       if (last && shouldStop(last)) { stop = `usage at ${last.fiveHour} (5h) / ${last.sevenDay} (7d)`; break; }
-      const dir = path.join(out, variant, t.id, String(n)), stream = path.join(dir, "stream.jsonl");
-      const { work, cfg } = prepare(dir);
-      const t0 = Date.now();
-      const s = await box(sessionArgs({ claude, node, agentsMd, work, cfg, prompt: t.input.prompt }), sessionEnv(token), SESSION_MS, stream);
-      const secs = Math.round((Date.now() - t0) / 1000);
-      last = usageOf(readFileSync(stream, "utf8"));
-      model ??= last.model;
-      let checkExit: number | null = 0, output = "";
-      for (const c of t.checks) {
-        const r = await box(checkArgs({ node, evalDir: HERE, work, stream, cmd: c.cmd }), {}, CHECK_MS);
-        output += r.out;
-        if (r.code !== 0) { checkExit = r.code; break; }
-      }
-      const v = judgeRun(last.error, checkExit, last.tokens, t.budget_tokens);
-      records.push({ task: t.id, variant, run_no: n, ...v, tokens: last.tokens, turns: last.turns, secs, session_exit: s.code,
-        check_exit: checkExit, check_output: output.slice(0, OUTPUT_MAX) });
-      console.log(`${variant} ${t.id} #${n}: ${v.passed ? "pass" : `fail (${v.reason})`} ${secs}s`);
+      const { record: v, usage } = await runOne(ctx, t, n);
+      [last, model] = [usage, model ?? usage.model];
+      records.push(v);
+      console.log(`${ctx.variant} ${t.id} #${n}: ${v.passed ? "pass" : `fail (${v.reason})`} ${v.secs}s`);
     }
   }
-  const result = { schema: 1, variant, claude_version: version, model, started, finished: new Date().toISOString(),
-    incomplete: !!stop, ...(stop ? { stop_reason: stop } : {}), records_dir: out, runs: records, score: score(records) };
+  const result = { schema: 1, variant: ctx.variant, claude_version: version, model, started, finished: new Date().toISOString(),
+    incomplete: !!stop, ...(stop ? { stop_reason: stop } : {}), records_dir: ctx.out, runs: records, score: score(records) };
   const text = JSON.stringify(result, null, 2) + "\n";
-  if (hasSecret(text, token)) die("the result contains the token; nothing written");
-  const file = path.join(HERE, "results", `${new Date(started).toLocaleDateString("sv-SE")}-${variant}.json`);
+  if (hasSecret(text, ctx.token)) die("the result contains the token; nothing written");
+  const file = path.join(HERE, "results", `${new Date(started).toLocaleDateString("sv-SE")}-${ctx.variant}.json`);
   mkdirSync(path.dirname(file), { recursive: true });
   writeFileSync(file, text);
   console.log(`${file}: set ${result.score.set}${stop ? ` (stopped: ${stop})` : ""}`);
