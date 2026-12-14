@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M9V8M05CW2GENFGSB38D1ZFW",
+  "head_sha": "9de061c43a43c27e5802c2407038ca37fe7ccaa2",
+  "reviewer": {
+    "vendor": "openai",
+    "model": "GPT-6",
+    "session_id": "unknown"
+  },
+  "verdict": "fail",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "AGENTS.md는 81줄이며 `## 기본 행동 규칙`과 `## 이 저장소`가 있고, 규칙 절에 여섯 규칙이 있다(AGENTS.md:1, AGENTS.md:8, AGENTS.md:38). rulesSection은 다음 최상위 절 전까지만 반환한다(evals/baseline/session.ts:9). 문서 검사 결과는 제공된 저자 노트에 새 오류 0건으로 기록되어 있다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "10개 과제 YAML과 대응 검사 파일이 patch에 포함되어 있다. readTask는 필수 입력과 명령 검사 형식, 양의 runs 및 budget을 검사한다(evals/baseline/task.ts:15). 앵커 거부는 parseStrictYaml에 위임하며, 관련 AC-2 테스트는 의존성이 없는 이 검토 환경에서 실행할 수 없고 verify 환경에서도 skip된 것으로 기록됐다(저자 노트, evals/baseline/test/baseline.test.ts:37)."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "각 과제의 good/bad 가짜 실행을 검사에 적용해 good은 종료 코드 0, bad는 1인지 확인한다(evals/baseline/test/baseline.test.ts:90). 테스트 우선 과제는 같은 최종 파일 상태에서 호출 순서만 바꾼 bad 사례도 포함한다(evals/baseline/test/runs.ts:91). 저자 노트는 해당 테스트를 포함해 131개 통과를 보고한다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "fail",
+      "evidence": "토큰 합계, 사용률 중단, 세션 인자 및 비밀 검사 구현은 제공된 테스트에 포함되어 있다(evals/baseline/session.ts:51, evals/baseline/session.ts:72). 하지만 score는 실제 기록 수를 분모로 삼아, 3회 중 일부 기록만 있을 때 점수를 과대평가한다(evals/baseline/score.ts:20)."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "두 결과 JSON에 변형별 30건씩 기록되어 있고, results.md에 과제 점수, 세트 점수, 회차 범위, 토큰 합계 및 OQ-02 답이 있다(evals/baseline/results.md:9, evals/baseline/results.md:22). 결과 문서는 검사 오판정을 별도로 기록한다(evals/baseline/results.md:38)."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "medium",
+      "file": "evals/baseline/score.ts",
+      "line": 20,
+      "claim": "실행 기록이 3회보다 적은 과제의 점수가 통과÷3이 아니라 관측된 실행 중 통과 비율로 계산되어 부분 실행 결과가 과대평가된다. 회차별 점수도 누락된 과제를 분모에서 제외한다.",
+      "reproduction": "`score([{task:\"a\",variant:\"rules\",run_no:1,passed:true,tokens:{input:0,output:0,cache_creation:0,cache_read:0}}])`를 호출하면 `tasks.a`와 `set`이 1로 나온다. 설계상 3회 중 1회 통과 점수는 0.33이어야 한다. `runs` 인자가 1인 실행이나 중단으로 일부 기록만 남은 결과에서 재현된다."
+    }
+  ]
+}
