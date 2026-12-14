@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M9S8JXTF5SW9AEKDK26H36XR",
+  "head_sha": "ed4295de5a859889ca3a0e90c609a46c1f229a12",
+  "reviewer": {
+    "vendor": "openai",
+    "model": "GPT-6",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "`files/tools/checks/docs/sentences.ts:30-42,44-73,76-88`에서 인라인 코드 안의 주석 표식을 무시하고, 여러 줄 주석을 제거한 뒤 문장과 어절을 계산합니다. `files/tools/checks/test/docs.test.ts:118-125`가 경계값, 두 줄 문장, 인라인 코드, 제외 영역, 영어 문장을 검증합니다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "`files/tools/checks/docs/sentences.ts:20-21,91-98`에서 큰따옴표 안을 제외하고 한국어·영어 금지어를 찾습니다. `files/tools/checks/test/docs.test.ts:127-133`이 지정 금지어, 포함 문자열, 인용 예외를 확인합니다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "`files/tools/checks/docs/terms.ts:12-25`가 용어와 뜻의 공백뿐인 값을 거부하고, `:30-39`가 한국어 용어 사용을 검사합니다. `files/tools/checks/test/docs.test.ts:135-155`에서 TERM 동작과 누락·잘못된 용어집 입력 오류를 확인합니다. 2회차 지적은 빈 값 검증과 추가 시험으로 수정됐습니다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "`files/tools/checks/docs/nounchain.ts:19-44`가 명사 연쇄를 경고로 만들고, `files/tools/checks/src/run.ts:28-35`는 경고만 있으면 통과시킵니다. `files/tools/checks/src/cli.ts:73-76`은 경고 표식을 출력합니다. `files/tools/checks/test/docs.test.ts:157-169`와 `files/tools/checks/test/run.test.ts:189-199`가 분류와 CLI 동작을 확인합니다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "작성자 기록에 따르면 의존성이 있는 환경에서 `node tools/checks/src/cli.ts all`은 종료 코드 0, 새 위반 0건이며 빈 docs 기준선에서는 종료 코드 1입니다. `files/tools/checks/baseline/docs.json`에 docs 기준선이 있고 loc·mermaid 기준선은 변경되지 않았습니다. `verify.json`의 깨끗한 복제본 시험은 종료 코드 0입니다."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "pass",
+      "evidence": "`files/tools/checks/test/docs.test.ts:171-182`가 §19.1·§19.4 규칙 연결, 금지어·예시, 용어집과 계획서 표의 일치를 검사합니다. 용어집은 계획서 표 전체와 일치합니다. 설계의 ‘20개’와 표의 22개 차이는 수용된 차이로 취급했습니다."
+    }
+  ],
+  "findings": []
+}

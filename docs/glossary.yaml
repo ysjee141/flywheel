@@ -1,0 +1,70 @@
+# 용어집 정본(계획서 §4.1 초판, DS-05 5.3·6). 한 개념에는 한 용어만 쓴다(§19.1 규칙 5).
+# avoid: 이 용어 대신 쓰지 않는 말. 한 어절씩. 문서 검사기 DOC-TERM이 한국어 문서에서 찾는다.
+schema: 1
+terms:
+  - term: "리더"
+    meaning: "1인 기업의 소유자이자 결정권자다. 모든 HITL 승인을 한다. 이 문서에서 \"사람\"은 리더를 뜻한다."
+    avoid: ["창업자", "대표님", "오너", "사장"]
+  - term: "모듈"
+    meaning: "하나의 업무 기능 묶음이다. 에이전트 역할, Skill, Workflow, 템플릿, Memory 범위를 가진다."
+    avoid: []
+  - term: "Company 모듈"
+    meaning: "회사 전체에 하나만 있는 모듈이다. 모든 프로젝트가 함께 쓴다."
+    avoid: []
+  - term: "Project 모듈"
+    meaning: "프로젝트마다 하나씩 생기는 모듈 인스턴스다."
+    avoid: []
+  - term: "Orchestrator"
+    meaning: "작업을 나누고, 순서를 정하고, 결과를 모으는 실행기다. `fw-core` 안의 결정론적 스케줄러다(§8.12)."
+    avoid: []
+  - term: "Workflow"
+    meaning: "모듈이 정의하는 일의 표준 단계다. 계획을 승인하면 단계마다 작업이 만들어진다(§8.12, 부록 D.8)."
+    avoid: []
+  - term: "하네스"
+    meaning: "에이전트를 실행하는 규칙, 도구, Hook, 평가의 묶음이다."
+    avoid: []
+  - term: "HITL 관문"
+    meaning: "사람이 확인해야 다음 단계로 가는 지점이다."
+    avoid: []
+  - term: "Feedback Loop"
+    meaning: "결과를 평가하고 그 결과로 다음 실행을 고치는 순환이다."
+    avoid: []
+  - term: "SSOT"
+    meaning: "하나의 정보에 하나의 정본만 둔다는 원칙이다."
+    avoid: []
+  - term: "작업 계획"
+    meaning: "리더가 한 번 승인하는 실행 범위다. 작업 목록, 허용 경로, 상한, 멈춤 조건을 담는다(§8.10)."
+    avoid: []
+  - term: "결정 요청"
+    meaning: "계획 안에서 AI가 정하면 안 되는 사항을 리더에게 묻는 요청이다. 해당 작업만 멈춘다(§8.10)."
+    avoid: []
+  - term: "자동 병합"
+    meaning: "승인된 계획 안에서 게이트를 통과한 변경을 리더 확인 없이 병합하는 것이다(§8.10)."
+    avoid: []
+  - term: "위험 등급 (R0~R3)"
+    meaning: "변경의 위험도다. 검사와 승인의 강도를 정한다(§8.4)."
+    avoid: []
+  - term: "HITL 수준 (L0~L3)"
+    meaning: "사람이 참여하는 방식이다. 위험 등급과 다른 축이다(§9.3)."
+    avoid: []
+  - term: "패스키"
+    meaning: "승인 페이지에서 쓰는 WebAuthn 인증 수단이다. 승인 내용의 해시에 서명한다(§9.5)."
+    avoid: []
+  - term: "오염 (taint)"
+    meaning: "신뢰 수준 T3 입력을 읽은 작업에 붙는 표시다. 지울 수 없고 쓰기 권한을 줄인다(§5.5.4)."
+    avoid: []
+  - term: "`fw-agent`"
+    meaning: "에이전트를 실행하는 전용 OS 사용자다. 리더의 파일과 자격증명에 접근하지 못한다(§5.5.1)."
+    avoid: []
+  - term: "Executor"
+    meaning: "별도 OS 사용자로 실행하는 프로그램이다. 승인과 게이트를 다시 확인한 뒤 병합과 허용된 행동만 실행한다(§5.6)."
+    avoid: []
+  - term: "병합 게이트"
+    meaning: "Executor가 병합 전에 확인하는 조건 묶음이다(§5.6.1)."
+    avoid: []
+  - term: "표본 감사"
+    meaning: "매주 금요일 리더가 자동 병합된 PR 10건을 무작위로 골라 확인하는 일이다(§9.6.3)."
+    avoid: []
+  - term: "Dreaming"
+    meaning: "유휴 시간에 transcript를 기준으로 메모리를 검증하고 정리하는 배치다(§10.4)."
+    avoid: []

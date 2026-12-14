@@ -22,15 +22,19 @@ const isWaiver = (w: Record<string, unknown>) =>
   Object.keys(w).every((k) => ["rule", "path", "symbol", "reason", "expires"].includes(k));
 
 /** YAML without anchors, aliases or custom tags (DS-05 5.5, 9.2). */
-export function readWaivers(file: string): Waiver[] {
-  if (!existsSync(file)) return [];
+export function readStrictYaml(file: string): unknown {
   const doc = YAML.parseDocument(readFileSync(file, "utf8"), { customTags: [], merge: false, maxAliasCount: 0 });
   let bad = doc.errors[0]?.message;
   YAML.visit(doc, (_k, n) => {
     if (YAML.isAlias(n) || ((YAML.isScalar(n) || YAML.isCollection(n)) && (n.anchor || n.tag))) { bad = "anchors, aliases and tags are not allowed"; return YAML.visit.BREAK; }
   });
   if (bad) throw new InputError(`${file}: ${bad}`);
-  const list = doc.toJS() ?? [];
+  return doc.toJS();
+}
+
+export function readWaivers(file: string): Waiver[] {
+  if (!existsSync(file)) return [];
+  const list = readStrictYaml(file) ?? [];
   if (!Array.isArray(list) || !list.every((w) => w && typeof w === "object" && isWaiver(w)))
     throw new InputError(`${file}: each waiver needs rule, path, reason (10+ characters), expires (YYYY-MM-DD), and optional symbol`);
   return list as Waiver[];

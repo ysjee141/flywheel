@@ -71,7 +71,7 @@ async function runOne(c: Checker, root: string, o: Opts, waivers: Waiver[]): Pro
     return stop.length ? 1 : writeBaseline(baseFile, c.id, unwaived.map((f) => f.fingerprint));
   }
   if (o.json) console.log(JSON.stringify(report, null, 1));
-  else for (const f of report.findings) console.log(`${f.rule} ${f.file}:${f.line} ${f.message}`);
+  else for (const f of report.findings) console.log(`${f.warn ? "warning " : ""}${f.rule} ${f.file}:${f.line} ${f.message}`);
   if (!o.json) console.error(`${c.id}: ${files.length} files, ${report.findings.length} new findings`);
   return report.ok ? 0 : 1;
 }

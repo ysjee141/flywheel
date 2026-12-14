@@ -148,6 +148,8 @@ flowchart TB
 
 ### 4.1 Key Terms
 
+The canonical glossary is [`docs/glossary.yaml`](docs/glossary.yaml). The table below is its first edition. The docs checker checks terms against it (§19.1 rule 5).
+
 | Term | Meaning |
 |---|---|
 | Leader | The owner and decision maker of the one-person company. The Leader gives every HITL approval. In this document, "human" means the Leader. |

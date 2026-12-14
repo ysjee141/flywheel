@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M9S8JXTF5SW9AEKDK26H36XR",
+  "head_sha": "6fc36df9243ce40b25f51dd0dafa9946bccfa8ac",
+  "reviewer": {
+    "vendor": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "sentences.ts:42-57은 문장을 어절 단위로 나누고, 줄 경계를 넘는 문장을 하나로 묶는다. 인라인 코드는 clean(25행)에서 CODE 한 어절이 된다. 한도는 66행에서 번호 목록 20, 그 밖 25다. 표·제목·인용·펜스는 SKIP과 toDoc에서 빠지고, proseLang(11-15행)이 대상 밖 파일을 거른다. docs.test.ts:118-124가 경계값(25/26, 20/21, 글머리표 21, 두 줄, 인라인 코드, 영문 26)을 직접 비교한다. 영문 단어 수는 같은 로직이다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "sentences.ts:74-81에서 BANNED_KO는 적절히, 가능하면, 어절 단독 등만 잡는다. 등급·등록은 PARTICLE 뒤 구두점 제한 때문에 걸리지 않는다. 큰따옴표 안은 unquoted(21행)가 지운다. BANNED_EN은 appropriately, if possible, etc.만 잡고 etcetera는 \\betc\\.에 걸리지 않는다. docs.test.ts:126-132가 이를 확인한다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "terms.ts:29-38은 avoid 단어 뒤에 조사와 구두점만 오는 어절만 DOC-TERM으로 잡고 메시지에 대신 쓸 용어를 담는다. 한국어 파일 한정(33행)이고 큰따옴표 안은 제외한다. readGlossary(16-25행)는 파일이 없거나, 스키마가 틀리거나, 앵커·태그가 있으면 InputError를 던진다. cli.ts:100이 이를 종료 코드 2로 바꾼다. docs.test.ts:134-153이 확인하며, 141행 시험은 node_modules가 없으면 건너뛴다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "nounchain.ts는 warn:true인 DOC-NOUNCHAIN을 내고(41행), 여러 단어 용어집 용어는 한 명사로 묶고(21행), 한국어에만 적용한다(39행). run.ts:35는 경고만 남으면 ok=true이고 cli.ts:74는 'warning ' 접두를 붙인다. docs.test.ts:155-167이 확인한다. 실제 용어집의 '위험 등급 (R0~R3)'은 36행 정규식에 맞지 않아 묶이지 않는다. 경고 전용이라 영향은 작다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "docs 검사기는 check.ts:43에서 새 규칙을 연결하고, 기준선 필터링은 run.ts:29-33이 맡는다. 저자가 기록한 실행은 all 종료 코드 0, 빈 기준선에서는 1이다. run.test.ts:88-97이 같은 내용을 시험하지만 node_modules가 없으면 건너뛰므로, 깨끗한 복제본의 verify는 이를 실행하지 않았다. verify.json의 commit(6bb36be)이 head(6fc36df)와 달라 같은 커밋을 검증했는지는 이 폴더만으로 확인되지 않는다. 저자가 의존성 있는 환경에서 75/75 통과를 보고했고 코드에서 모순되는 점은 없다."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "pass",
+      "evidence": "docs.test.ts:169-180은 ste-ko.md의 §19.1 규칙 8개와 §19.4 규칙 5개가 규칙 ID나 '리뷰로 확인'에 이어지는지, 금지어 목록과 예시가 있는지 확인한다. 용어집 용어를 계획서 §4.1 표와 직접 비교하고, 한·영 §4.1이 glossary.yaml을 가리키는지도 본다. glossary.yaml은 22개 용어를 담는다. 20개라는 문구와의 차이는 작성자가 밝혔고 시험이 개수가 아닌 표와 비교하므로 수용한다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "low",
+      "file": "tools/checks/docs/sentences.ts",
+      "line": 23,
+      "claim": "SKIP은 여러 줄 HTML 주석의 첫 줄(<!--)만 건너뛴다. 주석 안 둘째 줄부터는 일반 문장으로 세어져 DOC-SENT·DOC-BANNED·DOC-TERM 오탐이 날 수 있다. AC에 들어 있지 않은 경계 사례다.",
+      "reproduction": "docs/x.md에 '<!--', 이어서 27어절 한 줄('말 말 … 말.'), 마지막에 '-->'를 넣고 node tools/checks/src/cli.ts docs를 돌린다. 주석 안 줄에 DOC-SENT가 나올 것으로 읽힌다. 실행해 보지는 않았다."
+    },
+    {
+      "severity": "low",
+      "file": "tools/checks/docs/sentences.ts",
+      "line": 25,
+      "claim": "clean의 <[^>]*> 제거는 HTML 태그가 아닌 부등호 텍스트도 지운다. 'a < b ... c > d'처럼 쓰인 문장은 사이 어절이 사라져 어절 수가 줄고, 한도를 넘는 문장을 놓친다(미탐).",
+      "reproduction": "docs/y.md에 '조건 < ' + 말 15어절 + ' > 끝 ' + 말 12어절 + '.' 형태 한 문장(총 27어절 이상)을 쓰고 docs 검사기를 돌린다. 부등호 사이가 지워져 DOC-SENT가 나지 않을 것으로 읽힌다. 실행해 보지는 않았다."
+    }
+  ]
+}

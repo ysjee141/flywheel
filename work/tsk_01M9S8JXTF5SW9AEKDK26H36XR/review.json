@@ -1,0 +1,98 @@
+[
+  {
+    "schema": 1,
+    "task_id": "tsk_01M9S8JXTF5SW9AEKDK26H36XR",
+    "head_sha": "ed4295de5a859889ca3a0e90c609a46c1f229a12",
+    "reviewer": {
+      "vendor": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "session_id": "unknown"
+    },
+    "verdict": "pass",
+    "checked": [
+      {
+        "criterion": "AC-1",
+        "result": "pass",
+        "evidence": "sentences.ts:59-74 문장 분리, :83 지시문 20/서술문 25 한도, :36-37 인라인 코드 마스킹 뒤 주석 처리. docs.test.ts의 AC-1 시험에 인라인 코드 안 <!-- 사례(33행 26어절)를 더함. 2회차 지적 반영 확인."
+      },
+      {
+        "criterion": "AC-2",
+        "result": "pass",
+        "evidence": "sentences.ts:91-97 BANNED_KO는 어절 전체 일치라 등급·등록은 통과하고, unquoted(:21)가 큰따옴표 안을 제외한다. 영문 etc.·appropriately·if possible은 :92. 영문 etcetera는 \\betc\\.로 걸리지 않는다."
+      },
+      {
+        "criterion": "AC-3",
+        "result": "pass",
+        "evidence": "terms.ts:12-14에서 term·meaning 빈 문자열(공백 포함)을 입력 오류로 거른다. 시험에 빈 term, 공백 meaning, 빈 avoid 사례가 추가되었다(fix.diff). 앵커·태그·스키마 오류와 파일 없음도 InputError로 처리한다."
+      },
+      {
+        "criterion": "AC-4",
+        "result": "pass",
+        "evidence": "nounchain.ts와 cli.ts의 warning 표시, 종료 코드 0 처리는 이전 회차에서 확인한 그대로이고 이번 변경은 건드리지 않았다. 작성자가 시험 75/75를 보고했다."
+      },
+      {
+        "criterion": "AC-5",
+        "result": "pass",
+        "evidence": "verify.json은 fwb-selfcheck와 node --test 모두 exit 0이다. 작성자가 all exit 0과 빈 기준선에서 exit 1(581건)을 보고했다. 기준선 파일 baseline/docs.json이 있다. 이 환경에서 직접 실행은 하지 못했다."
+      },
+      {
+        "criterion": "AC-6",
+        "result": "pass",
+        "evidence": "용어집을 표 전체(22개)와 직접 비교하는 시험이 있다. 20개와 22개의 차이는 작성자가 밝혔고 설계 확인을 받았다. ste-ko.md와 계획서의 정본 링크는 이전 회차 확인 그대로다."
+      }
+    ],
+    "findings": [
+      {
+        "severity": "low",
+        "file": "tools/checks/docs/sentences.ts",
+        "line": 37,
+        "claim": "uncomment()는 주석을 연 줄의 나머지 부분에서 인라인 코드를 다시 마스킹한다. 주석 본문에 짝 없는 백틱이 있으면 뒤쪽 정상 인라인 코드와 짝이 지어져 그 사이의 -->가 가려진다. 주석이 닫히지 않은 것으로 처리되어 다음 -->가 나올 때까지 뒤 줄이 모두 빠지고, 이 구간의 DOC-SENT·DOC-BANNED가 누락된다(위반을 놓치는 쪽).",
+        "reproduction": "docs/a.md에 `<!-- it`s --> 뒤 `c` 문장.` 한 줄을 쓴다. 이어서 26어절 서술문을 한 단락 쓴다. sentencesOf를 돌리면 첫 줄 이후 --> 마스킹 때문에 open 상태가 유지되어, 뒤의 26어절 문장이 DOC-SENT로 잡히지 않는다."
+      }
+    ]
+  },
+  {
+    "schema": 1,
+    "task_id": "tsk_01M9S8JXTF5SW9AEKDK26H36XR",
+    "head_sha": "ed4295de5a859889ca3a0e90c609a46c1f229a12",
+    "reviewer": {
+      "vendor": "openai",
+      "model": "GPT-6",
+      "session_id": "unknown"
+    },
+    "verdict": "pass",
+    "checked": [
+      {
+        "criterion": "AC-1",
+        "result": "pass",
+        "evidence": "`files/tools/checks/docs/sentences.ts:30-42,44-73,76-88`에서 인라인 코드 안의 주석 표식을 무시하고, 여러 줄 주석을 제거한 뒤 문장과 어절을 계산합니다. `files/tools/checks/test/docs.test.ts:118-125`가 경계값, 두 줄 문장, 인라인 코드, 제외 영역, 영어 문장을 검증합니다."
+      },
+      {
+        "criterion": "AC-2",
+        "result": "pass",
+        "evidence": "`files/tools/checks/docs/sentences.ts:20-21,91-98`에서 큰따옴표 안을 제외하고 한국어·영어 금지어를 찾습니다. `files/tools/checks/test/docs.test.ts:127-133`이 지정 금지어, 포함 문자열, 인용 예외를 확인합니다."
+      },
+      {
+        "criterion": "AC-3",
+        "result": "pass",
+        "evidence": "`files/tools/checks/docs/terms.ts:12-25`가 용어와 뜻의 공백뿐인 값을 거부하고, `:30-39`가 한국어 용어 사용을 검사합니다. `files/tools/checks/test/docs.test.ts:135-155`에서 TERM 동작과 누락·잘못된 용어집 입력 오류를 확인합니다. 2회차 지적은 빈 값 검증과 추가 시험으로 수정됐습니다."
+      },
+      {
+        "criterion": "AC-4",
+        "result": "pass",
+        "evidence": "`files/tools/checks/docs/nounchain.ts:19-44`가 명사 연쇄를 경고로 만들고, `files/tools/checks/src/run.ts:28-35`는 경고만 있으면 통과시킵니다. `files/tools/checks/src/cli.ts:73-76`은 경고 표식을 출력합니다. `files/tools/checks/test/docs.test.ts:157-169`와 `files/tools/checks/test/run.test.ts:189-199`가 분류와 CLI 동작을 확인합니다."
+      },
+      {
+        "criterion": "AC-5",
+        "result": "pass",
+        "evidence": "작성자 기록에 따르면 의존성이 있는 환경에서 `node tools/checks/src/cli.ts all`은 종료 코드 0, 새 위반 0건이며 빈 docs 기준선에서는 종료 코드 1입니다. `files/tools/checks/baseline/docs.json`에 docs 기준선이 있고 loc·mermaid 기준선은 변경되지 않았습니다. `verify.json`의 깨끗한 복제본 시험은 종료 코드 0입니다."
+      },
+      {
+        "criterion": "AC-6",
+        "result": "pass",
+        "evidence": "`files/tools/checks/test/docs.test.ts:171-182`가 §19.1·§19.4 규칙 연결, 금지어·예시, 용어집과 계획서 표의 일치를 검사합니다. 용어집은 계획서 표 전체와 일치합니다. 설계의 ‘20개’와 표의 22개 차이는 수용된 차이로 취급했습니다."
+      }
+    ],
+    "findings": []
+  }
+]
