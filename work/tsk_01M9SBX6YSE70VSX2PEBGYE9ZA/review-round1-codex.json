@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M9SBX6YSE70VSX2PEBGYE9ZA",
+  "head_sha": "367f87aa9c6a2133814fb2ce2c7607eda4821cc9",
+  "reviewer": {
+    "vendor": "openai",
+    "model": "GPT-6",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "유효 예제를 모두 순회하는 시험이 있습니다([schemas.test.ts](/in/files/packages/schemas/test/schemas.test.ts:33)). 스키마와 의미 검사는 순서대로 호출합니다([index.ts](/in/files/packages/schemas/test/schemas.test.ts:23))."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "정의되지 않은 필드, 필수 필드, layer/version, 회사 전용 필드, 단계별 필드와 run/gate 경로를 확인하는 사례가 있습니다([schemas.test.ts](/in/files/packages/schemas/test/schemas.test.ts:52)). 스키마의 루트와 단계 객체는 추가 속성을 거부합니다([module.schema.json](/in/files/packages/schemas/module.schema.json:5), [workflow.schema.json](/in/files/packages/schemas/workflow.schema.json:5))."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "없는/뒤 단계 on_fail, make-review 역할 중복, maker-reviewer 중복, 미정의 필드 사례를 확인합니다([schemas.test.ts](/in/files/packages/schemas/test/schemas.test.ts:74)). 구현은 대상 단계 존재와 앞 단계 여부를 검사합니다([workflow.ts](/in/files/packages/schemas/src/semantic/workflow.ts:18))."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "등급 표 누락/상한, 순서 위반, 중복 단계 ID 등 사례가 있으며([schemas.test.ts](/in/files/packages/schemas/test/schemas.test.ts:83)), 구현은 역할, 스크립트, 등급, 순서를 각각 검사합니다([workflow.ts](/in/files/packages/schemas/src/semantic/workflow.ts:31))."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "앵커, 별칭, 태그, 문법 오류, 중복 키를 거부하는 시험이 있습니다([schemas.test.ts](/in/files/packages/schemas/test/schemas.test.ts:108)). 파서는 첫 오류와 앵커·별칭·태그를 YAML 위반으로 반환합니다([yaml.ts](/in/files/packages/schemas/src/yaml.ts:6))."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "pass",
+      "evidence": "유효·무효 예제 디렉터리를 모두 읽고, 무효 파일명의 규칙 ID와 결과를 대조합니다([schemas.test.ts](/in/files/packages/schemas/test/schemas.test.ts:33)). CI 시험 명령에 schemas 시험 경로가 포함되어 있습니다([checks.yml](/in/files/.github/workflows/checks.yml:36))."
+    }
+  ],
+  "findings": []
+}
