@@ -1,14 +1,15 @@
 // Baseline runner (W0-15, DS-05 5.6). Phase 0 runs it by hand; DS-17's eval manager (W1-19) replaces it.
 //   node evals/baseline/run.ts --variant no_harness|rules [--task <id>]... [--runs <n>] [--out <dir>]
 // Each run: copy the fixture, start one claude -p session in the session box, then run the task's checks in the
-// no-network check box. Results go to evals/baseline/results/<date>-<variant>.json; records stay in --out.
+// no-network check box. Results go to evals/baseline/results/<date>-<variant>.json (FW_EVAL_RESULTS: another folder,
+// for tests); records stay in --out.
 import { spawn, spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { judgeRun, score, type RunRecord, type Variant } from "./score.ts";
-import { checkArgs, hasSecret, mergeUsage, rulesSection, sessionArgs, sessionEnv, shouldStop, usageOf, type Usage } from "./session.ts";
+import { checkArgs, filesWithSecret, hasSecret, mergeUsage, rulesSection, sessionArgs, sessionEnv, shouldStop, usageOf, type Usage } from "./session.ts";
 import { readTask, type EvalTask } from "./task.ts";
 
 const HERE = import.meta.dirname, ROOT = path.resolve(HERE, "../..");
@@ -74,8 +75,10 @@ async function runOne(c: Ctx, t: EvalTask, n: number): Promise<{ record: RunReco
     sessionEnv(c.token), SESSION_MS, stream);
   const secs = Math.round((Date.now() - t0) / 1000);
   const text = readFileSync(stream, "utf8");
-  // the session can read its own environment; a record that shows the token is not kept, but earlier runs are
-  if (hasSecret(text, c.token)) { rmSync(dir, { recursive: true, force: true }); return `${t.id} #${n} printed the token; its folder was deleted`; }
+  // the session can read its own environment: a run folder holding the token (record, work or config files) is
+  // deleted before any check reads it, and the set stops with the earlier runs kept
+  const leaked = filesWithSecret(dir, c.token).map((f) => path.relative(dir, f));
+  if (leaked.length) { rmSync(dir, { recursive: true, force: true }); return `${t.id} #${n} left the token in ${leaked.join(", ")}; its folder was deleted`; }
   const usage = usageOf(text);
   let checkExit: number | null = 0, output = "";
   for (const ch of t.checks) {
@@ -121,7 +124,7 @@ function writeResult(file: string, ctx: Ctx, meta: { claude_version: string; mod
 
 async function main() {
   const { ctx, tasks, runs, version } = setup();
-  const started = new Date(), file = path.join(HERE, "results", `${started.toLocaleDateString("sv-SE")}-${ctx.variant}.json`);
+  const started = new Date(), file = path.join(process.env.FW_EVAL_RESULTS ?? path.join(HERE, "results"), `${started.toLocaleDateString("sv-SE")}-${ctx.variant}.json`);
   if (existsSync(file)) die(`${path.relative(ROOT, file)} exists; move it first`);
   const records: (RunRecord & Record<string, unknown>)[] = [];
   let last: Usage | undefined, stop: string | undefined, model: string | undefined;

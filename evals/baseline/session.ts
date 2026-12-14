@@ -1,5 +1,6 @@
 // Session and check boxes for the baseline runs (W0-15 design "상자"). No dependencies, so the tests run anywhere.
-import { realpathSync } from "node:fs";
+import { readdirSync, readFileSync, realpathSync } from "node:fs";
+import path from "node:path";
 
 export interface Tokens { input: number; output: number; cache_creation: number; cache_read: number }
 export interface Usage { fiveHour?: number; sevenDay?: number; tokens: Tokens; model?: string; turns: number; error: boolean }
@@ -80,3 +81,10 @@ export const mergeUsage = (prev: Usage | undefined, cur: Usage): Usage =>
 export const shouldStop = (u: Pick<Usage, "fiveHour" | "sevenDay">) => (u.fiveHour ?? 0) >= 0.8 || (u.sevenDay ?? 0) >= 0.8;
 
 export const hasSecret = (text: string, secret: string) => secret.length >= 8 && text.includes(secret);
+
+/** Files under dir (links not followed) that contain the secret: the session can write its environment anywhere it may. */
+export function filesWithSecret(dir: string, secret: string): string[] {
+  if (secret.length < 8) return [];
+  return readdirSync(dir, { recursive: true, withFileTypes: true }).filter((d) => d.isFile())
+    .map((d) => path.join(d.parentPath, d.name)).filter((f) => readFileSync(f).includes(secret));
+}

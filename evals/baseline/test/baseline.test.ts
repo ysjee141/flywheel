@@ -1,12 +1,12 @@
 // W0-15 tests: AGENTS.md (AC-1), task files (AC-2), checks on fake runs (AC-3), runner pieces (AC-4).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { judgeRun, newTokens, score, type RunRecord } from "../score.ts";
-import { checkArgs, hasSecret, mergeUsage, rulesSection, sessionArgs, sessionEnv, shouldStop, usageOf } from "../session.ts";
+import { checkArgs, filesWithSecret, hasSecret, mergeUsage, rulesSection, sessionArgs, sessionEnv, shouldStop, usageOf } from "../session.ts";
 import { EXTRA_BAD, RUNS, type FakeRun } from "./runs.ts";
 
 const BASE = path.join(import.meta.dirname, ".."), ROOT = path.join(BASE, "../..");
@@ -179,4 +179,46 @@ test("AC-4: the token is only in the session environment, never in bwrap argumen
   assert.equal(hasSecret(`{"x":"${token}"}`, token), true);
   assert.equal(hasSecret('{"x":"other"}', token), false);
   assert.equal(hasSecret("anything", ""), false);
+});
+
+test("AC-4: filesWithSecret finds the token in any file of a run folder, without following links", () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "eval-secret-")), outside = mkdtempSync(path.join(os.tmpdir(), "eval-outside-"));
+  try {
+    const token = "sk-ant-oat01-FAKE-TOKEN-VALUE";
+    mkdirSync(path.join(dir, "work/deep"), { recursive: true });
+    writeFileSync(path.join(dir, "stream.jsonl"), "{}\n");
+    writeFileSync(path.join(outside, "t"), token);
+    symlinkSync(path.join(outside, "t"), path.join(dir, "work/link"));
+    assert.deepEqual(filesWithSecret(dir, token), []);
+    writeFileSync(path.join(dir, "work/deep/note.txt"), `x ${token} y`);
+    assert.deepEqual(filesWithSecret(dir, token), [path.join(dir, "work/deep/note.txt")]);
+    assert.deepEqual(filesWithSecret(dir, ""), []);
+  } finally { rmSync(dir, { recursive: true, force: true }); rmSync(outside, { recursive: true, force: true }); }
+});
+
+const boxSkip = spawnSync("/usr/bin/bwrap", ["--ro-bind", "/usr", "/usr", "--symlink", "usr/bin", "/bin", "--symlink", "usr/lib", "/lib",
+  "--symlink", "usr/lib64", "/lib64", "--unshare-all", "--share-net", "/usr/bin/true"]).status !== 0 && "bwrap cannot run here";
+
+test("AC-4: a session that leaves the token in a work file stops the set; earlier runs are saved, the folder is gone", { skip: skip || boxSkip }, () => {
+  const tmp = mkdtempSync(path.join(os.tmpdir(), "eval-leak-")), token = "sk-fake-token-0123456789";
+  try {
+    const claude = path.join(tmp, "claude"), tokenFile = path.join(tmp, "token"), out = path.join(tmp, "out"), results = path.join(tmp, "results");
+    // a stand-in for claude: the median task writes its environment's token into the work folder, the others just finish
+    writeFileSync(claude, '#!/bin/sh\n[ "$1" = --version ] && { echo fake; exit 0; }\n'
+      + 'case "$2" in *중앙값*) echo "$CLAUDE_CODE_OAUTH_TOKEN" > /work/note.txt ;; esac\n'
+      + 'echo \'{"type":"result","is_error":false,"result":"done","num_turns":1}\'\n');
+    chmodSync(claude, 0o755);
+    writeFileSync(tokenFile, token, { mode: 0o600 });
+    const r = spawnSync(process.execPath, [path.join(BASE, "run.ts"), "--variant", "rules", "--task", "simple-average", "--task", "test-first-median",
+      "--runs", "1", "--out", out], { encoding: "utf8", timeout: 120_000,
+      env: { ...process.env, FW_EVAL_CLAUDE: claude, FW_EVAL_TOKEN_FILE: tokenFile, FW_EVAL_RESULTS: results } });
+    assert.equal(r.status, 0, r.stderr);
+    const [file] = readdirSync(results);
+    const j = JSON.parse(readFileSync(path.join(results, file), "utf8"));
+    assert.equal(j.incomplete, true);
+    assert.match(j.stop_reason, /^test-first-median #1 left the token in work\/note\.txt; its folder was deleted$/);
+    assert.deepEqual(j.runs.map((x: any) => x.task), ["simple-average"]);
+    assert.ok(!existsSync(path.join(out, "rules/test-first-median/1")));
+    assert.deepEqual(filesWithSecret(tmp, token), [tokenFile]);
+  } finally { rmSync(tmp, { recursive: true, force: true }); }
 });
