@@ -1,21 +1,73 @@
 id: tsk_01M9SBX6YSE70VSX2PEBGYE9ZA
 title: "W0-14: 모듈 매니페스트·Workflow JSON Schema와 의미 검사"
 project: flywheel
-goal: "TODO: what this task achieves (10-1000 chars)"
+goal: >-
+  DS-05 5.5의 module.schema.json과 workflow.schema.json을 packages/schemas에 만들고,
+  스키마로 표현할 수 없는 부록 D.6·D.8 규칙을 의미 검사 코드로 둔다. 유효·무효 예제와 PL-10(스키마) 시험으로 확인한다.
+  나머지 스키마와 fw lint schema 검사기는 쓰는 작업에서 만든다(분석 제안 1~8 리더 승인 2026-12-14).
 risk: R2
 kind: feature
 workflow: fwb/build
 acceptance:
   - id: AC-1
-    given: TODO
-    when: TODO
-    then: TODO
-    verify:
+    given: "§7.1 예시 매니페스트(schema: 1 추가), 회사 모듈 매니페스트, D.8 예시 Workflow(role: developer), run: script와 approval 관문이 든 Workflow"
+    when: validate와 validateSemantic을 부른다
+    then: 모두 통과한다
+    verify: &t
       kind: test
-      ref: TODO
+      ref: packages/schemas/test/schemas.test.ts
+  - id: AC-2
+    given: "정의되지 않은 필드, schema 없음, 잘못된 layer·version, 비회사 모듈의 makers, 회사 모듈의 scopes 없음, check 단계의 role, make 단계의 role 없음, gate 단계의 model_tier, 잘못된 run·gate 형식"
+    when: validate를 부른다
+    then: 각각 SCHEMA 위반이고 경로가 그 필드를 가리킨다
+    verify: *t
+  - id: AC-3
+    given: "없는 단계를 가리키거나 뒤 단계로 가는 on_fail, 같은 역할이 make와 review인 Workflow, makers와 reviewers가 겹치는 매니페스트, 정의되지 않은 필드"
+    when: 검사한다(PL-10 스키마 부분)
+    then: 각각 WF-ON-FAIL, WF-SELF-REVIEW, MOD-SELF-REVIEW, SCHEMA로 실패한다
+    verify: *t
+  - id: AC-4
+    given: "단계 순서 위반 5종, 모르는 역할, depends_on에 없는 외부 역할, make 단계의 platform.reviewer, 없는 스크립트, 등급 초과, 등급 표에 없는 역할, 단계 ID 중복, 매니페스트 역할·스크립트 중복"
+    when: validateSemantic을 부른다
+    then: "각각 WF-ORDER, WF-ROLE, MOD-EXTERNAL, WF-SCRIPT, WF-TIER, WF-STEP-DUP, MOD-DUP으로 실패한다. 등급 표에 없는 역할은 통과한다"
+    verify: *t
+  - id: AC-5
+    given: "앵커, 별칭, !!js/function 태그, YAML 문법 오류"
+    when: parseStrictYaml을 부른다
+    then: 모두 YAML 위반으로 거부한다(DS-05 추가-7)
+    verify: *t
+  - id: AC-6
+    given: packages/schemas/examples 아래 유효·무효 예제 전체
+    when: 시험이 예제를 모두 검사한다
+    then: "유효 예제는 모두 통과하고, 무효 예제는 파일 이름의 규칙 ID로 실패한다. CI가 이 시험을 돌린다"
+    verify: *t
 verify:
-  - - TODO
+  - - node
+    - --test
+    - packages/schemas/test/
+    - tools/checks/test/
+    - tools/fwb/test/
 change_scope:
-  modify: []
-  create: []
-  allowed_dirs: []
+  modify:
+    - .github/workflows/checks.yml
+    - docs/design/DS-05-check-tools-and-schemas.md
+    - docs/design/en/DS-05-check-tools-and-schemas.md
+    - plan-draft.md
+    - plan-draft.en.md
+  create:
+    - { path: packages/schemas/package.json, role: "패키지, ajv 8.20.0·yaml 2.9.1" }
+    - { path: packages/schemas/pnpm-lock.yaml, role: 의존성 고정 }
+    - { path: packages/schemas/module.schema.json, role: 매니페스트 스키마 }
+    - { path: packages/schemas/workflow.schema.json, role: Workflow 스키마 }
+    - { path: packages/schemas/src/index.ts, role: "검증 입구", interface: "validate(kind, value), validateSemantic(kind, value, ctx)" }
+    - { path: packages/schemas/src/yaml.ts, role: "엄격한 YAML 읽기", interface: "parseStrictYaml(text)" }
+    - { path: packages/schemas/src/semantic/module.ts, role: "MOD-* 규칙" }
+    - { path: packages/schemas/src/semantic/workflow.ts, role: "WF-* 규칙" }
+    - { path: packages/schemas/test/schemas.test.ts, role: 시험 }
+  allowed_dirs:
+    - packages/schemas/
+non_goals:
+  - DS-05 5.5의 나머지 스키마 7개(쓰는 작업에서)
+  - fw lint schema 검사기와 tools/checks 변경(DS-21 작업에서)
+  - Registry 규칙 REG-LAYER·REG-FILES·REG-OWNS·REG-DEPS(DS-17)
+  - role.schema.json과 agents/*.yaml 읽기(등급 표는 호출자가 넘긴다)
