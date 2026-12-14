@@ -1,0 +1,21 @@
+id: tsk_01M9S8JXTF5SW9AEKDK26H36XR
+title: "W0-13c: 문서 문장 규칙(문장 길이, 금지어, 용어집, 명사 연쇄 경고)과 ste-ko.md"
+project: flywheel
+goal: "TODO: what this task achieves (10-1000 chars)"
+risk: R2
+kind: feature
+workflow: fwb/build
+acceptance:
+  - id: AC-1
+    given: TODO
+    when: TODO
+    then: TODO
+    verify:
+      kind: test
+      ref: TODO
+verify:
+  - - TODO
+change_scope:
+  modify: []
+  create: []
+  allowed_dirs: []
