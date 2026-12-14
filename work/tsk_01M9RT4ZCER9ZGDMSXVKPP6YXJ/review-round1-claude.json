@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M9RT4ZCER9ZGDMSXVKPP6YXJ",
+  "head_sha": "5569fe244f46bbda0d951bca7800ba87020500d4",
+  "reviewer": {
+    "vendor": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "session_id": "unknown"
+  },
+  "verdict": "inconclusive",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "links.ts:6의 TITLE 정규식이 \"…\", '…', (…) 제목 안 이스케이프를 허용한다. links.ts:22는 ASCII 구두점 앞 역슬래시만 이스케이프하므로 dir\\file.md는 그대로 남고 missing\\(part.md는 missing(part.md가 된다. docs.test.ts의 새 6번째 줄 사례(missing(part, gone4~6, dir\\file.md 통과)가 코드 읽기와 일치한다. verify.json의 node --test는 exit 0이다. 직접 실행은 하지 않았다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "not_checked",
+      "evidence": "files/에는 links.ts와 docs.test.ts만 있고 절 참조 검사 구현이 없다. 이 patch도 건드리지 않는다. 판정 근거가 없다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "not_checked",
+      "evidence": "ID 검사 구현 파일이 files/에 없어 확인하지 못했다. verify.json의 테스트 통과 기록만 있다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "not_checked",
+      "evidence": "DOC-INJECT 구현이 files/에 없어 확인하지 못했다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "not_checked",
+      "evidence": "cli.ts, run.test.ts, baseline/docs.json이 files/에 없어 확인하지 못했다."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "not_checked",
+      "evidence": "checks.yml이 files/에 없다. 작성자 note의 bash -x 실행 기록(종료 코드 0, docs는 PR 쪽 검사기)만 있고 독립 확인은 못 했다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "low",
+      "file": "tools/checks/docs/links.ts",
+      "line": 17,
+      "claim": "<…> 형식 목적지 안의 \\> 이스케이프를 처리하지 않는다. indexOf(\">\")가 첫 > 에서 끊기므로 CommonMark와 다르게 읽는다. 이스케이프된 >가 든 경로는 잘려서 잘못된 대상으로 검사된다.",
+      "reproduction": "inlineLinks('[a](<x\\\\>y.md>)')를 호출한다. 결과는 'x\\\\'이고 TITLE 검사에서 'y.md>)'가 맞지 않아 링크가 누락된다. 그 결과 없는 파일이어도 DOC-LINK가 나오지 않는다. 드문 입력이다."
+    }
+  ]
+}

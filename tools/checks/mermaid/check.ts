@@ -11,27 +11,35 @@ type Parse = (text: string) => Promise<unknown>;
 const OPEN = /^( {0,3})(`{3,}|~{3,})(.*)$/;
 const CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
 
-/** Fenced blocks whose info string's first word is "mermaid" (CommonMark fences). `line` is the first content line. */
-export function mermaidBlocks(text: string): Block[] {
-  const out: Block[] = [];
-  let open: { indent: number; fence: string; mermaid: boolean; line: number; body: string[] } | null = null;
+/** A fenced code block (CommonMark). `line` is the first content line (1-based); `open`/`close` are the 0-based fence
+ * line indexes, `close` = line count when the fence never closes. */
+export interface Fence { line: number; info: string; text: string; open: number; close: number }
+
+export function fences(text: string): Fence[] {
+  const out: Fence[] = [];
+  let cur: { indent: number; fence: string; info: string; open: number; body: string[] } | null = null;
   const lines = text.split(/\r\n|\r|\n/);   // CommonMark line endings: LF, CRLF, or a lone CR
   for (let i = 0; i < lines.length; i++) {
-    if (!open) {
+    if (!cur) {
       const m = OPEN.exec(lines[i]);
       // a backtick fence's info string cannot hold a backtick (CommonMark 4.5)
-      if (m && !(m[2][0] === "`" && m[3].includes("`"))) open = { indent: m[1].length, fence: m[2], mermaid: m[3].trim().split(/\s+/)[0] === "mermaid", line: i + 2, body: [] };
+      if (m && !(m[2][0] === "`" && m[3].includes("`"))) cur = { indent: m[1].length, fence: m[2], info: m[3].trim(), open: i, body: [] };
       continue;
     }
     const c = CLOSE.exec(lines[i]);
-    if (c && c[1][0] === open.fence[0] && c[1].length >= open.fence.length) {
-      if (open.mermaid) out.push({ line: open.line, text: open.body.join("\n") });
-      open = null;
-    } else open.body.push(lines[i].replace(new RegExp(`^ {0,${open.indent}}`), ""));
+    if (c && c[1][0] === cur.fence[0] && c[1].length >= cur.fence.length) {
+      out.push({ line: cur.open + 2, info: cur.info, text: cur.body.join("\n"), open: cur.open, close: i });
+      cur = null;
+    } else cur.body.push(lines[i].replace(new RegExp(`^ {0,${cur.indent}}`), ""));
   }
   // an unclosed fence runs to the end of the document
-  if (open?.mermaid) out.push({ line: open.line, text: open.body.join("\n") });
+  if (cur) out.push({ line: cur.open + 2, info: cur.info, text: cur.body.join("\n"), open: cur.open, close: lines.length });
   return out;
+}
+
+/** Fenced blocks whose info string's first word is "mermaid". */
+export function mermaidBlocks(text: string): Block[] {
+  return fences(text).filter((f) => f.info.split(/\s+/)[0] === "mermaid").map((f) => ({ line: f.line, text: f.text }));
 }
 
 /** mermaid needs a DOM even to parse (DOMPurify hooks); jsdom supplies the globals DS-05 5.4 names. */

@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M9RT4ZCER9ZGDMSXVKPP6YXJ",
+  "head_sha": "5569fe244f46bbda0d951bca7800ba87020500d4",
+  "reviewer": {
+    "vendor": "openai",
+    "model": "GPT-6",
+    "session_id": "unknown"
+  },
+  "verdict": "inconclusive",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "fail",
+      "evidence": "[links.ts:6](/in/files/tools/checks/docs/links.ts:6)의 `\\\\.`는 CommonMark가 허용하지 않는 역슬래시 이스케이프도 제목에서 받아들입니다. 재현 입력 `[x](missing.md \"bad \\\\a\")`는 DOC-LINK를 내지만, 이 제목은 유효한 CommonMark 링크 제목이 아니므로 링크로 검사하면 안 됩니다. 추가된 시험 [docs.test.ts:24](/in/files/tools/checks/test/docs.test.ts:24)은 유효한 구두점 이스케이프만 확인합니다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "not_checked",
+      "evidence": "현재 제공된 전체 파일에는 절 참조 검사 구현과 시험이 없습니다. [verify.json](/in/verify.json)은 전체 시험 명령의 종료 코드 0을 기록하지만 AC-2의 사례별 결과는 확인할 수 없습니다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "not_checked",
+      "evidence": "현재 제공된 전체 파일에는 ID 검사 구현과 시험이 없습니다. 검증 기록만으로 AC-3의 정의·중복 사례를 판정할 수 없습니다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "not_checked",
+      "evidence": "현재 제공된 전체 파일에는 DOC-INJECT 구현과 시험이 없습니다. 검증 기록만으로 줄 수 경계를 판정할 수 없습니다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "not_checked",
+      "evidence": "현재 제공된 전체 파일에 CLI·기준선 구현이 없어 `docs`와 `all`의 저장소 실행 결과를 판정할 수 없습니다. [verify.json](/in/verify.json)의 테스트 성공 기록은 이를 대체하지 않습니다."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "not_checked",
+      "evidence": "현재 제공된 파일에 `.github/workflows/checks.yml` 변경이나 CI 실행 기록이 없습니다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "low",
+      "file": "tools/checks/docs/links.ts",
+      "line": 6,
+      "claim": "링크 제목 파서가 ASCII 구두점이 아닌 문자 앞의 역슬래시도 유효한 이스케이프로 받아들여, 유효한 링크가 아닌 입력에서 DOC-LINK 오탐을 낼 수 있습니다.",
+      "reproduction": "`[x](missing.md \"bad \\\\a\")`를 `inlineLinks`에 전달하면 `missing.md`가 반환되고, 대상 파일이 없을 때 DOC-LINK가 생성됩니다. CommonMark 구두점 이스케이프 조건에 맞춰 `\\\\a`를 허용하지 않아야 합니다."
+    }
+  ]
+}

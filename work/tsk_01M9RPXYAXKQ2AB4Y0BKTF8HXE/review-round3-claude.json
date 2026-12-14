@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M9RPXYAXKQ2AB4Y0BKTF8HXE",
+  "head_sha": "074977bebba7ff6f532ae00169d12e6e7daf1ba4",
+  "reviewer": {
+    "vendor": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "links.ts:6 LINK 정규식이 \"…\", '…', (…) 제목을 모두 받는다. docs.test.ts의 gone2.md/gone3.md 사례(fix.diff)로 2회차 지적이 고쳐졌다. 이스케이프된 코드·펜스는 check.ts:19-23 toDoc이 제거한다. 저장소 밖 경로는 links.ts:22, 전체 범위 검사는 check.ts:45-50이 처리한다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "secref.ts:6-8,25-34. SEC은 언어별 plan 제목과 맞추고 BODY는 'DS-nn 본문 N절'과 자기 문서 제목에 맞춘다. 부록(A-Z)도 HEAD 정규식에 있다. 수정 범위 밖이며 2회차 이후 변경 없음."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "ids.ts:20-25 굵은 ID를 첫 칸 뒤에서만 찾아 첫 칸 **D-13**은 한 번만 센다. 첫 칸 D-14와 다른 칸 **D-14**는 DOC-ID-DUP이고 시험(fix.diff)이 이를 확인한다. 범위(covers 44-45), 글자 꼬리, 파일 간 중복 허용, NOT_IDS(12), ~2 번호(check.ts:26-35)가 모두 맞다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "inject.ts:12-13 끝 개행을 빼고 줄 수를 세어 201줄과 101줄만 보고한다(measured=n). 200줄과 100줄은 n > limit이 거짓이라 통과한다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "check.ts:41-52 docsChecker가 cli.ts에 연결된다. verify.json은 node --test tools/checks/test/ 종료 코드 0이다. 단 verify는 커밋 29c4c2c 기준이고 HEAD는 074977b라서, 3회차 수정이 verify에 반영되지 않았다(low 지적 참조)."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "pass",
+      "evidence": "수동 기준이다. 작성자가 붙인 모의 실행 기록에서 Lint 단계가 loc, mermaid, docs를 모두 종료 코드 0으로 돌렸고, docs는 기준 커밋에 검사기가 없어 PR 쪽 검사기로 돌았다. checks.yml 변경은 patch.diff 기준이다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "low",
+      "file": "tools/checks/docs/links.ts",
+      "line": 6,
+      "claim": "링크 대상에 괄호가 들어 있으면 오탐이 난다. 대상 정규식 [^)\\s>]+가 첫 ')'에서 끊기므로, 존재하는 파일 'a_(b).md'를 가리키는 링크가 'a_(b'로 읽혀 DOC-LINK가 난다. 또 <gone file.md>처럼 꺾쇠 안에 공백이 있는 대상은 아예 건너뛰어 없는 파일을 놓친다.",
+      "reproduction": "docs/a.md에 '[x](a_(b).md)'를 쓰고 docs/a_(b).md를 만든 뒤 docs 검사기를 돌리면 'a_(b' 대상으로 DOC-LINK가 난다. '[y](<gone file.md>)'는 아무 위반도 나지 않는다."
+    },
+    {
+      "severity": "low",
+      "file": "tools/checks/docs/ids.ts",
+      "line": 12,
+      "claim": "표준 이름 제외 목록이 SHA-256, UTF-8, P-256뿐이라 SHA-512, UTF-16, AES-256 같은 이름은 DOC-ID-UNDEF 오탐이 난다. 작성자가 인정한 범위(설계 승인)이므로 참고만 한다.",
+      "reproduction": "docs/design/DS-01-a.md에 'AES-256 SHA-512'를 쓰고 docs 검사기를 돌리면 두 건이 DOC-ID-UNDEF로 나온다."
+    },
+    {
+      "severity": "low",
+      "file": "tools/checks/docs/check.ts",
+      "line": 22,
+      "claim": "인라인 코드를 줄 단위로만 지워서 여러 줄에 걸친 `…` 안의 링크나 ID는 검사 대상이 된다. 또 verify.json 커밋이 29c4c2c라 HEAD 074977b의 3회차 수정(fix.diff)은 verify 범위 밖이다.",
+      "reproduction": "문서에 두 줄에 걸쳐 '`see [a](gone.md)' 다음 줄에 'end`'를 쓰면 gone.md가 DOC-LINK로 나온다. HEAD에서 fwb verify를 다시 돌려 verify.json의 commit이 074977b인지 확인한다."
+    }
+  ]
+}

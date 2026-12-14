@@ -44,7 +44,7 @@ jobs:
         run: |
           if [ -z "$BASE" ]; then exec node tools/checks/src/cli.ts all; fi
           rc=0
-          for c in loc mermaid; do
+          for c in loc mermaid docs; do
             if git cat-file -e "$BASE:tools/checks/$c" 2>/dev/null; then
               if [ ! -d "$RUNNER_TEMP/base" ]; then
                 git worktree add --detach "$RUNNER_TEMP/base" "$BASE"
