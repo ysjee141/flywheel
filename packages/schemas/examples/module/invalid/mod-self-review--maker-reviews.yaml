@@ -1,0 +1,8 @@
+schema: 1
+id: company.sample
+version: 0.1.0
+layer: company
+title: 시험
+scopes: [company]
+makers: [writer, code]
+reviewers: [leader, writer]

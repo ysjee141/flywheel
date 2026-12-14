@@ -1,0 +1,5 @@
+schema: 1
+id: team.sample
+version: 0.1.0
+layer: team
+title: 시험

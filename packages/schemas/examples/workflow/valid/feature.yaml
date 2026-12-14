@@ -1,0 +1,24 @@
+# plan appendix D.8 example (modules/project/server/workflows/feature.yaml) with schema: 1 and role: developer
+schema: 1
+id: feature
+applies_to: {kinds: [feature, bugfix], max_risk: R2}
+steps:
+  - id: implement
+    kind: make
+    role: developer            # 같은 모듈 역할 명세 ID(agents[].id)
+    model_tier: standard       # Sonnet
+    inputs: [spec, context_pack]
+    outputs: [patch, evidence]
+  - id: verify
+    kind: check
+    run: checks                # 모델 없음: lint, 타입, 테스트, LOC
+  - id: review
+    kind: review
+    role: platform.reviewer    # R2면 플랫폼이 Codex 리뷰를 덧붙인다
+    model_tier: standard
+  - id: merge
+    kind: gate
+    gate: merge_gate           # Executor가 실행한다
+on_fail:
+  verify: implement            # 최대 3회
+  review: implement

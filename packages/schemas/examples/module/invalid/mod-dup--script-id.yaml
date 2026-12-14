@@ -1,0 +1,12 @@
+schema: 1
+id: project.sample
+version: 0.1.0
+layer: project
+title: 시험
+scripts:
+  - id: sum
+    path: scripts/a.ts
+    sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  - id: sum
+    path: scripts/b.ts
+    sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb

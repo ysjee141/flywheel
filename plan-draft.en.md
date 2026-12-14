@@ -756,6 +756,7 @@ Every module has a `module.yaml` file. The Module Registry registers modules fro
 
 ```yaml
 # modules/project/planning/module.yaml (example)
+schema: 1
 id: project.planning
 version: 0.1.0
 layer: project            # company | project | memory
@@ -775,8 +776,8 @@ workflows:
 templates:
   - templates/prd.md
 memory:
-  read: [knowledge/*, wiki/{project}/*]
-  write_proposal: [wiki/{project}/planning/*]
+  read: [knowledge/*, "wiki/{project}/*"]
+  write_proposal: ["wiki/{project}/planning/*"]
 owns:                     # artifacts this module is the source of truth for (§6.6)
   - docs/prd/*.md
 hitl:
@@ -2922,19 +2923,20 @@ Modules define only the order of steps in a Workflow. The execution model is §8
 
 1. Loops between steps are only made with `on_fail`. Retry caps follow §8.3 rule 3.
 2. Modules cannot lower or turn off risk grades, gates, retry caps, or review counts. The platform adds common steps for the risk grade (Codex review and strengthened checks for R2).
-3. `role` must be a role spec of the same module (§6.7.1), a role of another module listed in `depends_on` (`<module ID>/<role ID>`), or the platform review role (`platform.reviewer`). A setup where a role reviews its own artifact is rejected (§6.8.3). Scripts for `run: script:<id>` are declared with their hash in the manifest.
+3. `role` must be one of three. It is a role spec of the same module (§6.7.1), named by the manifest's `agents[].id` as is. It is a role of another module listed in `depends_on` (`<module ID>/<role ID>`). Or it is the platform review role (`platform.reviewer`). A setup where a role reviews its own artifact is rejected (§6.8.3). Scripts for `run: script:<id>` are declared with their hash in the manifest.
 4. `model_tier` cannot be higher than the role spec's value.
 5. There are four step kinds (`kind`). `make`: a role makes an artifact. `check`: `run: checks` or `run: script:<id>` checks without a model. `review`: a review role gives a verdict. `gate`: `merge_gate` or `approval:<action>`. The task state comes from the kind of the current step (§8.3 rule 14).
 6. Step order rules: after `make` comes `make` or `check`. After `check` comes `make`, `review`, or `gate`. After `review` comes `review` or `gate`. After `approval:<action>` comes `merge_gate`. The last step is `merge_gate`. A Workflow that breaks these rules is rejected at registration (PL-10). If a check is needed after review, put it into the check step before the review.
 
 ```yaml
 # modules/project/server/workflows/feature.yaml (example)
+schema: 1
 id: feature
 applies_to: {kinds: [feature, bugfix], max_risk: R2}
 steps:
   - id: implement
     kind: make
-    role: server.developer     # role spec ID
+    role: developer            # role spec ID
     model_tier: standard       # Sonnet
     inputs: [spec, context_pack]
     outputs: [patch, evidence]

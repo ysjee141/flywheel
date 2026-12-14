@@ -21,7 +21,7 @@ Phase 0 builds four checkers and a schema bundle. All checkers use the same outp
 | LOC checker | `fw lint loc` | Functions of 51+ lines; 26–50-line functions without a reason |
 | Document checker | `fw lint docs` | Broken links and references, undefined IDs, long sentences, banned words, glossary violations, injection caps exceeded |
 | Mermaid checker | `fw lint mermaid` | Diagrams with syntax errors |
-| Schema checker | `fw lint schema` | Malformed manifests, Workflows, task specs, policies |
+| Schema checker | `fw lint schema` | Malformed manifests, Workflows, task specs, policies. Built in Phase 1 once module files exist (DS-21); W0-14 builds the library only |
 
 Checkers count only violations "new in this PR" as failures (§12.6 rule 3). Existing violations are kept in baseline files.
 
@@ -151,6 +151,14 @@ flowchart LR
 - Each schema has `examples/valid/*.json` and `examples/invalid/*.json`. Invalid examples name the expected error path in the file name (e.g. `missing-owns.json`).
 - The validator is `ajv` 8 (2020 mode, `strict: true`). YAML files are read with the `yaml` package, with anchors, aliases, and custom tags forbidden to avoid undefined behavior.
 - Rules a schema cannot express are code checks. Examples: `on_fail` targets of a Workflow exist; `role` is a role of the same module, a role of another module listed in `depends_on`, or `platform.reviewer`; making and reviewing roles do not overlap; step kinds (`kind`) and step order rules are kept (Appendix D.8 rules 1–6, §6.8.3). These checks live in `packages/schemas/src/semantic/*.ts`.
+- **W0-14 implementation:** only `module.schema.json` and `workflow.schema.json` exist so far. The other seven come with the work that uses them. That is `task` with the W1 task spec, `plan` with DS-11, and `role` with DS-17 and DS-21. The two approval schemas come with DS-10, `review-verdict` with DS-13, and `policy` with DS-03.
+  - The entry points are `validate(kind, value)` and `validateSemantic(kind, value, ctx)`, and the result is a list of `{ rule, path, message }`. The Workflow semantic check takes the manifest that declares the Workflow as `ctx.module`.
+  - Rule IDs: `YAML`, `SCHEMA`, `MOD-DUP`, `MOD-SELF-REVIEW`, `MOD-EXTERNAL`, `WF-STEP-DUP`, `WF-ON-FAIL`, `WF-ROLE`, `WF-SELF-REVIEW`, `WF-SCRIPT`, `WF-TIER`, `WF-ORDER`.
+  - Field rules that differ by step kind are in the schema as `if`/`then`. Because of strict mode's `strictRequired`, a property in a `then` `required` list is also listed in that `then`'s `properties`.
+  - An `on_fail` target must be an earlier step (Appendix D.8 rule 1). A role of the same module is its `agents[].id` as is. `platform.reviewer` is used only in `review` steps.
+  - The caller passes the per-role tier table for D.8 rule 4 (`model_tier`). Roles missing from the table are skipped. The Registry (DS-17) reads `agents/*.yaml` and passes it.
+  - `REG-LAYER`, `REG-FILES`, `REG-OWNS`, and `REG-DEPS` belong to the Registry. This package covers only rules decidable inside one manifest and its Workflows.
+  - Examples are YAML under `examples/<module|workflow>/<valid|invalid>/`. An invalid example is named `<expected rule>--<description>.yaml`. The §7.1 example in the plan was a YAML error (`{project}` inside a flow sequence), so its values are now quoted.
 
 ### 5.6 `docs/ste-ko.md` and the `AGENTS.md` Draft (W0-13, W0-15)
 
