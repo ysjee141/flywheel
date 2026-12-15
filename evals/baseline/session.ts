@@ -83,9 +83,11 @@ export const shouldStop = (u: Pick<Usage, "fiveHour" | "sevenDay">) => (u.fiveHo
 
 export const hasSecret = (text: string, secret: string) => secret.length >= 8 && text.includes(secret);
 
-/** Paths under dir that hold the secret, plain or zlib-compressed (git loose objects), or that cannot be read: the
+/** Paths under dir that hold the secret, plain or zlib-compressed (git loose objects), that cannot be read, or whose
+ *  zlib content is too large to search: the
  *  session can write its environment anywhere it may, and an unreadable path could hide it. Links are not followed.
- *  shortcut: base64, split strings and git pack files are not searched; the real fix is no token in the session (DS-12). */
+ *  shortcut: base64, split strings, git pack files and truncated zlib are not searched; the real fix is no token in the
+ *  session (DS-12). Further bypasses are recorded, not fixed (W0-15b leader decision). */
 export function filesWithSecret(dir: string, secret: string): string[] {
   if (secret.length < 8) return [];
   const found: string[] = [];
@@ -98,7 +100,8 @@ export function filesWithSecret(dir: string, secret: string): string[] {
       else if (e.isFile()) {
         let b: Buffer;
         try { b = readFileSync(p); } catch { found.push(p); continue; }
-        if (b.includes(secret) || (b[0] === 0x78 && inflated(b).includes(secret))) found.push(p);
+        const z = isZlib(b) ? inflated(b) : undefined;
+        if (b.includes(secret) || z === null || z?.includes(secret)) found.push(p);
       }
     }
   };
@@ -106,8 +109,14 @@ export function filesWithSecret(dir: string, secret: string): string[] {
   return found;
 }
 
-function inflated(b: Buffer): Buffer {
-  try { return inflateSync(b); } catch { return Buffer.alloc(0); }
+const INFLATE_MAX = 64 * 1024 * 1024;
+/** A zlib header (RFC 1950): method 8, header check a multiple of 31. */
+const isZlib = (b: Buffer) => b.length >= 2 && (b[0] & 0x0f) === 8 && ((b[0] << 8) | b[1]) % 31 === 0;
+
+/** Inflated content; null when it would pass INFLATE_MAX (a bomb could hide the token, so the caller counts it as a
+ *  leak); empty when the data is not really zlib. */
+function inflated(b: Buffer): Buffer | null {
+  try { return inflateSync(b, { maxOutputLength: INFLATE_MAX }); } catch (e: any) { return e?.code === "ERR_BUFFER_TOO_LARGE" ? null : Buffer.alloc(0); }
 }
 
 /** Deletes a run folder, giving folders back their permissions first; returns what is still there. */

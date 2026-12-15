@@ -197,12 +197,15 @@ test("AC-4: filesWithSecret finds the token in any file of a run folder, without
   } finally { rmSync(dir, { recursive: true, force: true }); rmSync(outside, { recursive: true, force: true }); }
 });
 
-test("AC-4: filesWithSecret also finds a zlib-compressed token (a git object)", () => {
+test("AC-4: filesWithSecret also finds a zlib-compressed token at any window size, and counts a zlib bomb as a leak", () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), "eval-secret-")), token = "sk-ant-oat01-FAKE-TOKEN-VALUE";
   try {
     writeFileSync(path.join(dir, "obj"), deflateSync(Buffer.from(`blob 40\0${token}`)));
     writeFileSync(path.join(dir, "x-not-zlib"), Buffer.from([0x78, 1, 2, 3]));
     assert.deepEqual(filesWithSecret(dir, token), [path.join(dir, "obj")]);
+    writeFileSync(path.join(dir, "small-window"), deflateSync(Buffer.from(token), { windowBits: 10 })); // header 0x28, not 0x78
+    writeFileSync(path.join(dir, "zz-bomb"), deflateSync(Buffer.alloc(65 * 1024 * 1024)));             // inflates past the limit
+    assert.deepEqual(filesWithSecret(dir, token).sort(), ["obj", "small-window", "zz-bomb"].map((f) => path.join(dir, f)));
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
