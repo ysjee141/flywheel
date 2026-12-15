@@ -21,6 +21,20 @@ ADR: docs/design/DS-05-check-tools-and-schemas.md 5.6, docs/design/DS-17-registr
 | 누출이 의심되면 실행기 전체를 `die` | 앞선 실행 결과가 사라진다(W0-15 리뷰 2회차 지적) |
 | base64·쪼갠 문자열까지 찾기 | 끝이 없다. 근본 대책은 DS-12 중계다 |
 
+## 구조
+
+| 파일 | 바뀌는 것 |
+|---|---|
+| `evals/baseline/session.ts` | `filesWithSecret`를 직접 순회로 바꾼다. `removeRun`을 더한다 |
+| `evals/baseline/run.ts` | `runOne`의 누출 처리에서 `removeRun`을 부르고 사유를 정한다 |
+| `evals/baseline/test/baseline.test.ts` | 단위 시험과 끝까지 시험 |
+| `evals/baseline/results.md` | 토큰 검사 한계 문단 |
+
+```ts
+export function filesWithSecret(dir: string, secret: string): string[]; // 누출 경로(읽을 수 없는 경로 포함)
+export function removeRun(dir: string): string[];                       // 지운 뒤 남은 경로
+```
+
 ## 시험 계획
 
 | 기준 | 사례 | 기대 |
