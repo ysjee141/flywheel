@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M9VFY6GP11QG1Q50GK4CFCZE",
+  "head_sha": "2e4432e5fbf501003d8a1336f1428ef9e7ce5eac",
+  "reviewer": {
+    "vendor": "openai",
+    "model": "GPT-6",
+    "session_id": "unknown"
+  },
+  "verdict": "fail",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "verify.json에 baseline 테스트를 포함한 전체 테스트 명령이 종료 코드 0으로 기록되어 있습니다. 이번 patch.diff는 AC-1 관련 파일을 바꾸지 않았습니다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "verify.json의 전체 테스트 명령이 종료 코드 0이며, patch.diff는 과제 로더와 과제 파일을 변경하지 않았습니다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "verify.json의 전체 테스트 명령이 종료 코드 0이며, patch.diff는 과제별 검사기와 검사 조건을 변경하지 않았습니다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "fail",
+      "evidence": "patch.diff의 evals/baseline/session.ts에서 압축 검사는 첫 바이트가 0x78일 때만 inflateSync를 시도합니다. 유효한 zlib 스트림은 다른 CMF 바이트로도 시작할 수 있어 AC-4의 zlib 압축 파일 검출을 모두 보장하지 못합니다. run.ts는 누출이 없다고 판단하면 검사를 계속합니다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "not_checked",
+      "evidence": "제공된 파일 목록에는 results/*.json과 evals/baseline/results.md가 없어 60건, 점수표, OQ-02 답을 대조할 수 없습니다. author note만으로 결과 파일을 확인한 것으로 처리할 수 없습니다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "medium",
+      "file": "evals/baseline/session.ts",
+      "line": 100,
+      "claim": "zlib 데이터의 첫 바이트가 0x78이 아니면 압축 해제 및 토큰 검색을 하지 않아, 유효한 zlib 압축 파일에 든 토큰을 누출로 판정하지 않을 수 있습니다.",
+      "reproduction": "비-root 환경에서 유효한 zlib 헤더가 0x78이 아닌 스트림을 만듭니다. 예: Node에서 deflateSync(Buffer.from(token), { windowBits: 9 })로 파일을 쓰고 filesWithSecret(dir, token)을 호출합니다. 생성된 스트림이 0x78로 시작하지 않으면 현재 조건 `b[0] === 0x78`이 거짓이 되어 결과에서 해당 파일이 빠집니다. 이 파일을 실행 폴더에 둔 채 runOne을 실행하면 누출 판정과 폴더 삭제 없이 다음 검사로 진행합니다."
+    }
+  ]
+}
