@@ -6,6 +6,11 @@
 - W0-15의 분석, 리더 결정 1~7, 사전 측정, 설계를 그대로 이어받는다(`work/tsk_01M9V8M05CW2GENFGSB38D1ZFW/analysis.md`, `design.md`).
 - W0-15의 구현과 60회 실행 결과는 이미 이 브랜치에 커밋되어 있다. 이 작업의 변경은 토큰 검사 보강뿐이다.
 
+## 기존 방식
+
+- `evals/baseline/session.ts`의 `filesWithSecret`는 `readdirSync(dir, { recursive: true })`로 파일을 모아 평문으로 찾는다. 읽기 오류는 잡지 않는다.
+- `run.ts`의 `runOne`은 누출이면 `rmSync(dir, { recursive: true, force: true })`로 지우고 중단 사유를 돌려준다. `main`은 앞선 결과를 저장한다(W0-15 리뷰 2회차 수정).
+
 ## 남은 지적 (W0-15 리뷰 4회차, Claude)
 
 1. **medium.** `filesWithSecret`가 읽을 수 없는 파일이나 폴더를 만나면 예외를 던진다. 세션은 같은 uid로 `/work`에 권한 000 파일을 만들 수 있다. 그러면 세트가 멈추고 앞선 결과가 저장되지 않는다. `rmSync`도 권한 000 폴더 때문에 실패할 수 있다.
@@ -20,3 +25,8 @@
 ## 모르는 것
 
 - 없음. 바꿀 함수는 `evals/baseline/session.ts`의 `filesWithSecret`와 `run.ts`의 폴더 삭제다.
+
+## 참고
+
+- work/tsk_01M9V8M05CW2GENFGSB38D1ZFW/analysis.md, design.md, review-round4-claude.json
+- evals/baseline/session.ts, evals/baseline/run.ts
