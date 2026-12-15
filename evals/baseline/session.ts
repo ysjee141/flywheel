@@ -1,6 +1,7 @@
 // Session and check boxes for the baseline runs (W0-15 design "상자"). No dependencies, so the tests run anywhere.
-import { readdirSync, readFileSync, realpathSync } from "node:fs";
+import { chmodSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import path from "node:path";
+import { inflateSync } from "node:zlib";
 
 export interface Tokens { input: number; output: number; cache_creation: number; cache_read: number }
 export interface Usage { fiveHour?: number; sevenDay?: number; tokens: Tokens; model?: string; turns: number; error: boolean }
@@ -82,9 +83,43 @@ export const shouldStop = (u: Pick<Usage, "fiveHour" | "sevenDay">) => (u.fiveHo
 
 export const hasSecret = (text: string, secret: string) => secret.length >= 8 && text.includes(secret);
 
-/** Files under dir (links not followed) that contain the secret: the session can write its environment anywhere it may. */
+/** Paths under dir that hold the secret, plain or zlib-compressed (git loose objects), or that cannot be read: the
+ *  session can write its environment anywhere it may, and an unreadable path could hide it. Links are not followed.
+ *  shortcut: base64, split strings and git pack files are not searched; the real fix is no token in the session (DS-12). */
 export function filesWithSecret(dir: string, secret: string): string[] {
   if (secret.length < 8) return [];
-  return readdirSync(dir, { recursive: true, withFileTypes: true }).filter((d) => d.isFile())
-    .map((d) => path.join(d.parentPath, d.name)).filter((f) => readFileSync(f).includes(secret));
+  const found: string[] = [];
+  const walk = (d: string) => {
+    let entries;
+    try { entries = readdirSync(d, { withFileTypes: true }); } catch { found.push(d); return; }
+    for (const e of entries) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (e.isFile()) {
+        let b: Buffer;
+        try { b = readFileSync(p); } catch { found.push(p); continue; }
+        if (b.includes(secret) || (b[0] === 0x78 && inflated(b).includes(secret))) found.push(p);
+      }
+    }
+  };
+  walk(dir);
+  return found;
+}
+
+function inflated(b: Buffer): Buffer {
+  try { return inflateSync(b); } catch { return Buffer.alloc(0); }
+}
+
+/** Deletes a run folder, giving folders back their permissions first; returns what is still there. */
+export function removeRun(dir: string): string[] {
+  const open = (d: string) => {
+    try { chmodSync(d, 0o700); } catch { return; }
+    let entries;
+    try { entries = readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) if (e.isDirectory()) open(path.join(d, e.name));
+  };
+  open(dir);
+  try { rmSync(dir, { recursive: true, force: true }); } catch { /* reported below */ }
+  try { lstatSync(dir); } catch { return []; }
+  return [dir];
 }

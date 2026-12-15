@@ -5,8 +5,9 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rea
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { deflateSync } from "node:zlib";
 import { judgeRun, newTokens, score, type RunRecord } from "../score.ts";
-import { checkArgs, filesWithSecret, hasSecret, mergeUsage, rulesSection, sessionArgs, sessionEnv, shouldStop, usageOf } from "../session.ts";
+import { checkArgs, filesWithSecret, hasSecret, mergeUsage, removeRun, rulesSection, sessionArgs, sessionEnv, shouldStop, usageOf } from "../session.ts";
 import { EXTRA_BAD, RUNS, type FakeRun } from "./runs.ts";
 
 const BASE = path.join(import.meta.dirname, ".."), ROOT = path.join(BASE, "../..");
@@ -196,16 +197,40 @@ test("AC-4: filesWithSecret finds the token in any file of a run folder, without
   } finally { rmSync(dir, { recursive: true, force: true }); rmSync(outside, { recursive: true, force: true }); }
 });
 
+test("AC-4: filesWithSecret also finds a zlib-compressed token (a git object)", () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "eval-secret-")), token = "sk-ant-oat01-FAKE-TOKEN-VALUE";
+  try {
+    writeFileSync(path.join(dir, "obj"), deflateSync(Buffer.from(`blob 40\0${token}`)));
+    writeFileSync(path.join(dir, "x-not-zlib"), Buffer.from([0x78, 1, 2, 3]));
+    assert.deepEqual(filesWithSecret(dir, token), [path.join(dir, "obj")]);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+const rootSkip = process.getuid?.() === 0 && "root reads mode 000 files";
+
+test("AC-4: unreadable files and folders count as leaks without throwing, and removeRun still deletes the folder", { skip: rootSkip }, () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "eval-secret-")), token = "sk-ant-oat01-FAKE-TOKEN-VALUE";
+  try {
+    mkdirSync(path.join(dir, "work/locked"), { recursive: true });
+    writeFileSync(path.join(dir, "work/locked/t"), token);
+    writeFileSync(path.join(dir, "work/hidden"), "nothing", { mode: 0o000 });
+    chmodSync(path.join(dir, "work/locked"), 0o000);
+    assert.deepEqual(filesWithSecret(dir, token).sort(), [path.join(dir, "work/hidden"), path.join(dir, "work/locked")]);
+    assert.deepEqual(removeRun(dir), []);
+    assert.ok(!existsSync(dir));
+  } finally { if (existsSync(dir)) { chmodSync(path.join(dir, "work/locked"), 0o700); rmSync(dir, { recursive: true, force: true }); } }
+});
+
 const boxSkip = spawnSync("/usr/bin/bwrap", ["--ro-bind", "/usr", "/usr", "--symlink", "usr/bin", "/bin", "--symlink", "usr/lib", "/lib",
   "--symlink", "usr/lib64", "/lib64", "--unshare-all", "--share-net", "/usr/bin/true"]).status !== 0 && "bwrap cannot run here";
 
-test("AC-4: a session that leaves the token in a work file stops the set; earlier runs are saved, the folder is gone", { skip: skip || boxSkip }, () => {
+test("AC-4: a session that hides the token in an unreadable work folder stops the set; earlier runs are saved, the folder is gone", { skip: skip || boxSkip || rootSkip }, () => {
   const tmp = mkdtempSync(path.join(os.tmpdir(), "eval-leak-")), token = "sk-fake-token-0123456789";
   try {
     const claude = path.join(tmp, "claude"), tokenFile = path.join(tmp, "token"), out = path.join(tmp, "out"), results = path.join(tmp, "results");
     // a stand-in for claude: the median task writes its environment's token into the work folder, the others just finish
     writeFileSync(claude, '#!/bin/sh\n[ "$1" = --version ] && { echo fake; exit 0; }\n'
-      + 'case "$2" in *중앙값*) echo "$CLAUDE_CODE_OAUTH_TOKEN" > /work/note.txt ;; esac\n'
+      + 'case "$2" in *중앙값*) mkdir /work/vault && echo "$CLAUDE_CODE_OAUTH_TOKEN" > /work/vault/t && chmod 000 /work/vault/t /work/vault ;; esac\n'
       + 'echo \'{"type":"result","is_error":false,"result":"done","num_turns":1}\'\n');
     chmodSync(claude, 0o755);
     writeFileSync(tokenFile, token, { mode: 0o600 });
@@ -216,7 +241,7 @@ test("AC-4: a session that leaves the token in a work file stops the set; earlie
     const [file] = readdirSync(results);
     const j = JSON.parse(readFileSync(path.join(results, file), "utf8"));
     assert.equal(j.incomplete, true);
-    assert.match(j.stop_reason, /^test-first-median #1 left the token in work\/note\.txt; its folder was deleted$/);
+    assert.match(j.stop_reason, /^test-first-median #1 left the token in work\/vault; its folder was deleted$/);
     assert.deepEqual(j.runs.map((x: any) => x.task), ["simple-average"]);
     assert.ok(!existsSync(path.join(out, "rules/test-first-median/1")));
     assert.deepEqual(filesWithSecret(tmp, token), [tokenFile]);

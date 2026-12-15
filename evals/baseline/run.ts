@@ -4,12 +4,12 @@
 // no-network check box. Results go to evals/baseline/results/<date>-<variant>.json (FW_EVAL_RESULTS: another folder,
 // for tests); records stay in --out.
 import { spawn, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { judgeRun, score, type RunRecord, type Variant } from "./score.ts";
-import { checkArgs, filesWithSecret, hasSecret, mergeUsage, rulesSection, sessionArgs, sessionEnv, shouldStop, usageOf, type Usage } from "./session.ts";
+import { checkArgs, filesWithSecret, hasSecret, mergeUsage, removeRun, rulesSection, sessionArgs, sessionEnv, shouldStop, usageOf, type Usage } from "./session.ts";
 import { readTask, type EvalTask } from "./task.ts";
 
 const HERE = import.meta.dirname, ROOT = path.resolve(HERE, "../..");
@@ -77,8 +77,11 @@ async function runOne(c: Ctx, t: EvalTask, n: number): Promise<{ record: RunReco
   const text = readFileSync(stream, "utf8");
   // the session can read its own environment: a run folder holding the token (record, work or config files) is
   // deleted before any check reads it, and the set stops with the earlier runs kept
-  const leaked = filesWithSecret(dir, c.token).map((f) => path.relative(dir, f));
-  if (leaked.length) { rmSync(dir, { recursive: true, force: true }); return `${t.id} #${n} left the token in ${leaked.join(", ")}; its folder was deleted`; }
+  const leaked = filesWithSecret(dir, c.token).map((f) => path.relative(dir, f) || ".");
+  if (leaked.length) {
+    const left = removeRun(dir);
+    return `${t.id} #${n} left the token in ${leaked.join(", ")}; ${left.length ? `could not delete: ${left.join(", ")}` : "its folder was deleted"}`;
+  }
   const usage = usageOf(text);
   let checkExit: number | null = 0, output = "";
   for (const ch of t.checks) {
