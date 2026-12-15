@@ -74,7 +74,6 @@ async function runOne(c: Ctx, t: EvalTask, n: number): Promise<{ record: RunReco
   const s = await box(sessionArgs({ claude: c.claude, node: c.node, agentsMd: c.agentsMd, work, cfg, prompt: t.input.prompt }),
     sessionEnv(c.token), SESSION_MS, stream);
   const secs = Math.round((Date.now() - t0) / 1000);
-  const text = readFileSync(stream, "utf8");
   // the session can read its own environment: a run folder holding the token (record, work or config files) is
   // deleted before any check reads it, and the set stops with the earlier runs kept
   const leaked = filesWithSecret(dir, c.token).map((f) => path.relative(dir, f) || ".");
@@ -82,7 +81,7 @@ async function runOne(c: Ctx, t: EvalTask, n: number): Promise<{ record: RunReco
     const left = removeRun(dir);
     return `${t.id} #${n} left the token in ${leaked.join(", ")}; ${left.length ? `could not delete: ${left.join(", ")}` : "its folder was deleted"}`;
   }
-  const usage = usageOf(text);
+  const usage = usageOf(s.out); // from memory: the record file is not read back
   let checkExit: number | null = 0, output = "";
   for (const ch of t.checks) {
     const r = await box(checkArgs({ node: c.node, evalDir: HERE, work, stream, cmd: ch.cmd }), {}, CHECK_MS);
