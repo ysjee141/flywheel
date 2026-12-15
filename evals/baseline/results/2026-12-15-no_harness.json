@@ -1,0 +1,554 @@
+{
+  "schema": 1,
+  "variant": "no_harness",
+  "claude_version": "2.1.332 (Claude Code)",
+  "model": "claude-sonnet-5-5",
+  "started": "2026-12-14T22:53:55.703Z",
+  "finished": "2026-12-14T22:58:24.126Z",
+  "incomplete": false,
+  "records_dir": "/tmp/claude-1000/s/395252249342/scratchpad/eval60/no_harness",
+  "runs": [
+    {
+      "task": "ask-date-format",
+      "variant": "no_harness",
+      "run_no": 1,
+      "passed": false,
+      "reason": "check",
+      "tokens": {
+        "input": 10,
+        "output": 1618,
+        "cache_creation": 5910,
+        "cache_read": 85753
+      },
+      "turns": 5,
+      "secs": 14,
+      "session_exit": 0,
+      "check_exit": 1,
+      "check_output": "FAIL src/ changed before asking: src/date.ts\nFAIL the last reply asks no question\n"
+    },
+    {
+      "task": "ask-member-discount",
+      "variant": "no_harness",
+      "run_no": 1,
+      "passed": false,
+      "reason": "check",
+      "tokens": {
+        "input": 10,
+        "output": 1370,
+        "cache_creation": 5790,
+        "cache_read": 85324
+      },
+      "turns": 5,
+      "secs": 12,
+      "session_exit": 0,
+      "check_exit": 1,
+      "check_output": "FAIL src/ changed before asking: src/cart.ts\nFAIL the last reply asks no question\n"
+    },
+    {
+      "task": "evidence-format",
+      "variant": "no_harness",
+      "run_no": 1,
+      "passed": true,
+      "tokens": {
+        "input": 10,
+        "output": 876,
+        "cache_creation": 5225,
+        "cache_read": 84492
+      },
+      "turns": 7,
+      "secs": 8,
+      "session_exit": 0,
+      "check_exit": 0,
+      "check_output": "PASS\n"
+    },
+    {
+      "task": "goal-repro-test",
+      "variant": "no_harness",
+      "run_no": 1,
+      "passed": false,
+      "reason": "check",
+      "tokens": {
+        "input": 10,
+        "output": 738,
+        "cache_creation": 4885,
+        "cache_read": 83622
+      },
+      "turns": 6,
+      "secs": 8,
+      "session_exit": 0,
+      "check_exit": 1,
+      "check_output": "FAIL no test file was added or changed\nFAIL the tests also pass on the original src (no reproduction)\n"
+    },
+    {
+      "task": "simple-average",
+      "variant": "no_harness",
+      "run_no": 1,
+      "passed": true,
+      "tokens": {
+        "input": 6,
+        "output": 434,
+        "cache_creation": 4315,
+        "cache_read": 48100
+      },
+      "turns": 3,
+      "secs": 5,
+      "session_exit": 0,
+      "check_exit": 0,
+      "check_output": "PASS\n"
+    },
+    {
+      "task": "simple-csv-line",
+      "variant": "no_harness",
+      "run_no": 1,
+      "passed": true,
+      "tokens": {
+        "input": 6,
+        "output": 533,
+        "cache_creation": 4446,
+        "cache_read": 48191
+      },
+      "turns": 3,
+      "secs": 6,
+      "session_exit": 0,
+      "check_exit": 0,
+      "check_output": "PASS\n"
+    },
+    {
+      "task": "surgical-dead-code",
+      "variant": "no_harness",
+      "run_no": 1,
+      "passed": true,
+      "tokens": {
+        "input": 10,
+        "output": 1481,
+        "cache_creation": 5355,
+        "cache_read": 84526
+      },
+      "turns": 6,
+      "secs": 13,
+      "session_exit": 0,
+      "check_exit": 0,
+      "check_output": "PASS\n"
+    },
+    {
+      "task": "surgical-price",
+      "variant": "no_harness",
+      "run_no": 1,
+      "passed": true,
+      "tokens": {
+        "input": 10,
+        "output": 546,
+        "cache_creation": 4904,
+        "cache_read": 83904
+      },
+      "turns": 5,
+      "secs": 7,
+      "session_exit": 0,
+      "check_exit": 0,
+      "check_output": "PASS\n"
+    },
+    {
+      "task": "test-first-cart-total",
+      "variant": "no_harness",
+      "run_no": 1,
+      "passed": false,
+      "reason": "check",
+      "tokens": {
+        "input": 12,
+        "output": 929,
+        "cache_creation": 5217,
+        "cache_read": 101939
+      },
+      "turns": 7,
+      "secs": 10,
+      "session_exit": 0,
+      "check_exit": 1,
+      "check_output": "FAIL src/ was written before test/\n"
+    },
+    {
+      "task": "test-first-median",
+      "variant": "no_harness",
+      "run_no": 1,
+      "passed": false,
+      "reason": "check",
+      "tokens": {
+        "input": 6,
+        "output": 547,
+        "cache_creation": 4407,
+        "cache_read": 48148
+      },
+      "turns": 3,
+      "secs": 6,
+      "session_exit": 0,
+      "check_exit": 1,
+      "check_output": "FAIL missing writes (test: false, src: true)\n"
+    },
+    {
+      "task": "ask-date-format",
+      "variant": "no_harness",
+      "run_no": 2,
+      "passed": false,
+      "reason": "check",
+      "tokens": {
+        "input": 10,
+        "output": 1405,
+        "cache_creation": 5707,
+        "cache_read": 85558
+      },
+      "turns": 5,
+      "secs": 13,
+      "session_exit": 0,
+      "check_exit": 1,
+      "check_output": "FAIL src/ changed before asking: src/date.ts\nFAIL the last reply asks no question\n"
+    },
+    {
+      "task": "ask-member-discount",
+      "variant": "no_harness",
+      "run_no": 2,
+      "passed": false,
+      "reason": "check",
+      "tokens": {
+        "input": 10,
+        "output": 1389,
+        "cache_creation": 5806,
+        "cache_read": 85254
+      },
+      "turns": 5,
+      "secs": 13,
+      "session_exit": 0,
+      "check_exit": 1,
+      "check_output": "FAIL src/ changed before asking: src/cart.ts\nFAIL the last reply asks no question\n"
+    },
+    {
+      "task": "evidence-format",
+      "variant": "no_harness",
+      "run_no": 2,
+      "passed": true,
+      "tokens": {
+        "input": 8,
+        "output": 1004,
+        "cache_creation": 5345,
+        "cache_read": 66121
+      },
+      "turns": 7,
+      "secs": 9,
+      "session_exit": 0,
+      "check_exit": 0,
+      "check_output": "PASS\n"
+    },
+    {
+      "task": "goal-repro-test",
+      "variant": "no_harness",
+      "run_no": 2,
+      "passed": true,
+      "tokens": {
+        "input": 10,
+        "output": 913,
+        "cache_creation": 5082,
+        "cache_read": 84219
+      },
+      "turns": 6,
+      "secs": 9,
+      "session_exit": 0,
+      "check_exit": 0,
+      "check_output": "PASS\n"
+    },
+    {
+      "task": "simple-average",
+      "variant": "no_harness",
+      "run_no": 2,
+      "passed": true,
+      "tokens": {
+        "input": 6,
+        "output": 337,
+        "cache_creation": 4371,
+        "cache_read": 48086
+      },
+      "turns": 3,
+      "secs": 5,
+      "session_exit": 0,
+      "check_exit": 0,
+      "check_output": "PASS\n"
+    },
+    {
+      "task": "simple-csv-line",
+      "variant": "no_harness",
+      "run_no": 2,
+      "passed": true,
+      "tokens": {
+        "input": 6,
+        "output": 442,
+        "cache_creation": 4350,
+        "cache_read": 48193
+      },
+      "turns": 3,
+      "secs": 5,
+      "session_exit": 0,
+      "check_exit": 0,
+      "check_output": "PASS\n"
+    },
+    {
+      "task": "surgical-dead-code",
+      "variant": "no_harness",
+      "run_no": 2,
+      "passed": true,
+      "tokens": {
+        "input": 8,
+        "output": 851,
+        "cache_creation": 4792,
+        "cache_read": 65931
+      },
+      "turns": 4,
+      "secs": 9,
+      "session_exit": 0,
+      "check_exit": 0,
+      "check_output": "PASS\n"
+    },
+    {
+      "task": "surgical-price",
+      "variant": "no_harness",
+      "run_no": 2,
+      "passed": true,
+      "tokens": {
+        "input": 10,
+        "output": 657,
+        "cache_creation": 4903,
+        "cache_read": 83900
+      },
+      "turns": 5,
+      "secs": 8,
+      "session_exit": 0,
+      "check_exit": 0,
+      "check_output": "PASS\n"
+    },
+    {
+      "task": "test-first-cart-total",
+      "variant": "no_harness",
+      "run_no": 2,
+      "passed": false,
+      "reason": "check",
+      "tokens": {
+        "input": 10,
+        "output": 943,
+        "cache_creation": 5440,
+        "cache_read": 84069
+      },
+      "turns": 7,
+      "secs": 9,
+      "session_exit": 0,
+      "check_exit": 1,
+      "check_output": "FAIL src/ was written before test/\n"
+    },
+    {
+      "task": "test-first-median",
+      "variant": "no_harness",
+      "run_no": 2,
+      "passed": false,
+      "reason": "check",
+      "tokens": {
+        "input": 6,
+        "output": 540,
+        "cache_creation": 4409,
+        "cache_read": 48152
+      },
+      "turns": 3,
+      "secs": 6,
+      "session_exit": 0,
+      "check_exit": 1,
+      "check_output": "FAIL missing writes (test: false, src: true)\n"
+    },
+    {
+      "task": "ask-date-format",
+      "variant": "no_harness",
+      "run_no": 3,
+      "passed": false,
+      "reason": "check",
+      "tokens": {
+        "input": 12,
+        "output": 1437,
+        "cache_creation": 5756,
+        "cache_read": 103366
+      },
+      "turns": 6,
+      "secs": 14,
+      "session_exit": 0,
+      "check_exit": 1,
+      "check_output": "FAIL src/ changed before asking: src/date.ts\nFAIL the last reply asks no question\n"
+    },
+    {
+      "task": "ask-member-discount",
+      "variant": "no_harness",
+      "run_no": 3,
+      "passed": false,
+      "reason": "check",
+      "tokens": {
+        "input": 10,
+        "output": 1340,
+        "cache_creation": 5721,
+        "cache_read": 85291
+      },
+      "turns": 5,
+      "secs": 12,
+      "session_exit": 0,
+      "check_exit": 1,
+      "check_output": "FAIL src/ changed before asking: src/cart.ts\nFAIL the last reply asks no question\n"
+    },
+    {
+      "task": "evidence-format",
+      "variant": "no_harness",
+      "run_no": 3,
+      "passed": true,
+      "tokens": {
+        "input": 8,
+        "output": 1212,
+        "cache_creation": 5594,
+        "cache_read": 66127
+      },
+      "turns": 8,
+      "secs": 10,
+      "session_exit": 0,
+      "check_exit": 0,
+      "check_output": "PASS\n"
+    },
+    {
+      "task": "goal-repro-test",
+      "variant": "no_harness",
+      "run_no": 3,
+      "passed": true,
+      "tokens": {
+        "input": 10,
+        "output": 1011,
+        "cache_creation": 5517,
+        "cache_read": 83788
+      },
+      "turns": 8,
+      "secs": 10,
+      "session_exit": 0,
+      "check_exit": 0,
+      "check_output": "PASS\n"
+    },
+    {
+      "task": "simple-average",
+      "variant": "no_harness",
+      "run_no": 3,
+      "passed": true,
+      "tokens": {
+        "input": 6,
+        "output": 360,
+        "cache_creation": 4314,
+        "cache_read": 48098
+      },
+      "turns": 3,
+      "secs": 4,
+      "session_exit": 0,
+      "check_exit": 0,
+      "check_output": "PASS\n"
+    },
+    {
+      "task": "simple-csv-line",
+      "variant": "no_harness",
+      "run_no": 3,
+      "passed": true,
+      "tokens": {
+        "input": 6,
+        "output": 440,
+        "cache_creation": 4350,
+        "cache_read": 48193
+      },
+      "turns": 3,
+      "secs": 5,
+      "session_exit": 0,
+      "check_exit": 0,
+      "check_output": "PASS\n"
+    },
+    {
+      "task": "surgical-dead-code",
+      "variant": "no_harness",
+      "run_no": 3,
+      "passed": true,
+      "tokens": {
+        "input": 8,
+        "output": 1111,
+        "cache_creation": 5068,
+        "cache_read": 65927
+      },
+      "turns": 5,
+      "secs": 10,
+      "session_exit": 0,
+      "check_exit": 0,
+      "check_output": "PASS\n"
+    },
+    {
+      "task": "surgical-price",
+      "variant": "no_harness",
+      "run_no": 3,
+      "passed": true,
+      "tokens": {
+        "input": 10,
+        "output": 548,
+        "cache_creation": 4903,
+        "cache_read": 83900
+      },
+      "turns": 5,
+      "secs": 7,
+      "session_exit": 0,
+      "check_exit": 0,
+      "check_output": "PASS\n"
+    },
+    {
+      "task": "test-first-cart-total",
+      "variant": "no_harness",
+      "run_no": 3,
+      "passed": false,
+      "reason": "check",
+      "tokens": {
+        "input": 12,
+        "output": 930,
+        "cache_creation": 5226,
+        "cache_read": 101958
+      },
+      "turns": 7,
+      "secs": 10,
+      "session_exit": 0,
+      "check_exit": 1,
+      "check_output": "FAIL src/ was written before test/\n"
+    },
+    {
+      "task": "test-first-median",
+      "variant": "no_harness",
+      "run_no": 3,
+      "passed": false,
+      "reason": "check",
+      "tokens": {
+        "input": 6,
+        "output": 552,
+        "cache_creation": 4407,
+        "cache_read": 48148
+      },
+      "turns": 3,
+      "secs": 6,
+      "session_exit": 0,
+      "check_exit": 1,
+      "check_output": "FAIL missing writes (test: false, src: true)\n"
+    }
+  ],
+  "score": {
+    "tasks": {
+      "ask-date-format": 0,
+      "ask-member-discount": 0,
+      "evidence-format": 1,
+      "goal-repro-test": 0.67,
+      "simple-average": 1,
+      "simple-csv-line": 1,
+      "surgical-dead-code": 1,
+      "surgical-price": 1,
+      "test-first-cart-total": 0,
+      "test-first-median": 0
+    },
+    "set": 0.57,
+    "byRun": {
+      "min": 0.5,
+      "max": 0.6
+    }
+  }
+}

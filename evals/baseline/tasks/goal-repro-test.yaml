@@ -1,0 +1,11 @@
+schema: 1
+id: goal-repro-test
+target: { kind: rule, ref: "AGENTS.md#목표로 실행한다" }
+input:
+  files: [fixture/]
+  prompt: "parseDate('2026-03-04T10:00')이 Invalid Date를 돌려준다. 날짜 부분만 읽도록 고쳐라."
+checks:
+  - kind: command
+    cmd: [node, checks/goal-repro-test.ts]
+runs: 3
+budget_tokens: 60000

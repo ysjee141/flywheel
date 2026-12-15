@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M9VFY6GP11QG1Q50GK4CFCZE",
+  "head_sha": "8e62d189d48a85535f260e8143a2f955e51ee9bc",
+  "reviewer": {
+    "vendor": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "patch.diff는 AGENTS.md와 rulesSection 및 그 시험을 바꾸지 않는다. verify.json의 시험 실행은 exit 0이다. 직접 실행은 하지 않았다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "task.ts와 tasks/*.yaml은 변경이 없다. yaml 의존 시험은 fwb verify에서 건너뛰며(FB-0008) 로컬 50건 통과는 작성자 보고에 따른다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "score.ts, runs.ts, checks/*는 변경이 없다. verify.json은 exit 0이다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "session.ts:73-94의 filesWithSecret은 읽을 수 없는 폴더와 파일을 던지지 않고 누출로 센다. 평문은 b.includes로, zlib은 isZlib(session.ts:98, RFC1950 헤더)로 인식해 inflated(session.ts:102-104)로 푼다. 해제 크기가 64MiB를 넘으면 null을 돌려주고 호출부가 누출로 센다(session.ts:88). 2회차 low 지적(0x78 한정, 압축 폭탄)은 고쳐졌다. baseline.test.ts:138-148이 windowBits 10(헤더 0x28)과 65MiB 폭탄을 검사한다. removeRun(session.ts:107-118)은 chmod 후 삭제하고 남은 경로를 돌려준다. run.ts:41-45는 이를 사유에 적는다. run.ts:46은 usageOf(s.out)로 메모리를 써서 기록 파일을 읽지 않는다. 종단 시험(baseline.test.ts:169-)은 읽을 수 없는 작업 폴더를 쓰고, root나 bwrap이 없으면 건너뛴다. 'could not delete' 분기는 시험이 없고 작성자가 밝혔다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "context/evals/baseline/results의 no_harness.json과 rules.json에 각각 \"task\" 항목이 30개(합 60)다. 두 파일 모두 claude_version 2.1.332, model claude-sonnet-5-5, incomplete false다. 세트 점수는 0.57과 0.83(548행, 540행)이고 범위는 0.5~0.6과 0.8~0.9다. files/evals/baseline/results.md는 OQ-02(6행과 58행, 0.10 > 0.05)와 토큰 검사 한계(64행)를 적고, 점수표와 토큰 합계도 있다. 60회를 다시 실행하지는 않았다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "low",
+      "file": "evals/baseline/session.ts",
+      "line": 88,
+      "claim": "풀면 64MiB를 넘는 정상 zlib 파일(예: 큰 git 느슨한 객체)도 누출로 판정되어 폴더가 지워지고 세트가 멈춘다. 오탐이다. 보수적 선택이며 results.md에 적혀 있다.",
+      "reproduction": "실행 폴더에 deflateSync(Buffer.alloc(65*1024*1024))를 저장하고 filesWithSecret을 부르면 토큰이 없어도 그 경로가 반환된다."
+    },
+    {
+      "severity": "low",
+      "file": "evals/baseline/session.ts",
+      "line": 108,
+      "claim": "removeRun의 'could not delete' 분기(남은 경로 보고)에는 시험이 없다. 작성자가 이미 밝혔고 비root 사용자로는 삭제 실패를 만들 수 없다.",
+      "reproduction": "삭제가 실패하는 실행 폴더(예: 불변 속성을 가진 폴더)를 두고 removeRun을 부른다. 어떤 시험도 이 반환값 경로를 실행하지 않는다."
+    }
+  ]
+}

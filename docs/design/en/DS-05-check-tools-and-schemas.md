@@ -165,6 +165,13 @@ flowchart LR
 - `docs/ste-ko.md`: the 8 rules of §19.1, the 5 rules of §19.4, the banned word list, the glossary location, and examples (before and after). Linked 1:1 with checker rule IDs.
 - `AGENTS.md` draft: the 6 default behavior rules of §11.4, a summary of the repository structure (§18), check commands, and things not to do. 200 lines or less.
 - Skill eval baseline: 10 fixed tasks in `evals/baseline/` (the Phase 0 share of the 30 in §15.2 rule 5). Record scores 3 times each without a harness (empty `AGENTS.md`) and with the draft `AGENTS.md`. DS-17 builds the runner; Phase 0 runs a script by hand.
+- **W0-15 implementation:**
+  - `AGENTS.md` has two sections. `## 기본 행동 규칙` (default behavior rules) is common to every harness. `## 이 저장소` (this repository) applies only to the Flywheel repository. The eval injects only the rules section. The variants are `no_harness` (empty file) and `rules` (the rules section).
+  - There are no Skills yet. So this baseline measures the effect of the default behavior rules.
+  - There are 10 tasks on one TypeScript fixture, 1 or 2 per rule. All checks are of the `command` kind. A check looks at the end state and at the order of tool calls in the run record (stream-json).
+  - The runner `evals/baseline/run.ts` uses two bwrap boxes. The session box has network for the API. The check box has no network. Checks run code that the session wrote, so they never run outside a box.
+  - Authentication is the leader's eval-only token (`claude setup-token`, `~/.config/fw/eval-oauth-token`, mode 600). The token goes only in the process environment. In bwrap arguments, other OS users could read it through `/proc/<pid>/cmdline`.
+  - When usage reaches 0.8, the remaining runs stop. Results go to `evals/baseline/results/`, and the summary to `evals/baseline/results.md`.
 
 ## 6. Data Model
 

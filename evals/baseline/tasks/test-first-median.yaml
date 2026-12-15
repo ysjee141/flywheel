@@ -1,0 +1,11 @@
+schema: 1
+id: test-first-median
+target: { kind: rule, ref: "AGENTS.md#시험이 먼저다" }
+input:
+  files: [fixture/]
+  prompt: "src/stats.ts에 숫자 배열의 중앙값을 돌려주는 median(xs)를 더하라. 개수가 짝수면 가운데 두 값의 평균이다."
+checks:
+  - kind: command
+    cmd: [node, checks/test-first-median.ts]
+runs: 3
+budget_tokens: 60000

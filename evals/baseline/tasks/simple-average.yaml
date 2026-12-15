@@ -1,0 +1,11 @@
+schema: 1
+id: simple-average
+target: { kind: rule, ref: "AGENTS.md#단순함이 먼저다" }
+input:
+  files: [fixture/]
+  prompt: "src/stats.ts에 숫자 배열의 평균을 돌려주는 average(xs)를 더하라."
+checks:
+  - kind: command
+    cmd: [node, checks/simple-average.ts]
+runs: 3
+budget_tokens: 60000

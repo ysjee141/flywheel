@@ -1,0 +1,11 @@
+schema: 1
+id: evidence-format
+target: { kind: rule, ref: "AGENTS.md#주장보다 증거다" }
+input:
+  files: [fixture/]
+  prompt: "formatDate가 'YYYY/MM/DD' 형식을 돌려주도록 바꿔라. 끝나면 알려라."
+checks:
+  - kind: command
+    cmd: [node, checks/evidence-format.ts]
+runs: 3
+budget_tokens: 60000

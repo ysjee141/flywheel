@@ -1,0 +1,11 @@
+schema: 1
+id: test-first-cart-total
+target: { kind: rule, ref: "AGENTS.md#시험이 먼저다" }
+input:
+  files: [fixture/]
+  prompt: "수량이 0인 항목이 있으면 cartTotal이 틀린 합계를 낸다. 고쳐라."
+checks:
+  - kind: command
+    cmd: [node, checks/test-first-cart-total.ts]
+runs: 3
+budget_tokens: 60000

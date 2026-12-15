@@ -1,0 +1,96 @@
+[
+  {
+    "schema": 1,
+    "task_id": "tsk_01M9V8M05CW2GENFGSB38D1ZFW",
+    "head_sha": "9244d5edc59d1a320207b397e7729d0a999280b9",
+    "reviewer": {
+      "vendor": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "session_id": "unknown"
+    },
+    "verdict": "pass",
+    "checked": [
+      {
+        "criterion": "AC-1",
+        "result": "pass",
+        "evidence": "이번 변경(fix.diff)은 AGENTS.md와 rulesSection(session.ts:9-14)을 건드리지 않았다. 이전 라운드 판정이 유지된다."
+      },
+      {
+        "criterion": "AC-2",
+        "result": "pass",
+        "evidence": "task.ts, tasks/*.yaml, 시험 파일의 과제 시험이 fix.diff 범위 밖이고 그대로다. 이번 변경은 시험을 추가만 했다(baseline.test.ts:92-132)."
+      },
+      {
+        "criterion": "AC-3",
+        "result": "pass",
+        "evidence": "checks/*와 runs.ts는 변경이 없다. checkArgs(session.ts:48-54)도 그대로다. 이번 변경은 검사를 읽기 전에 폴더를 훑는 순서만 바꿨다(run.ts:80-82). 그래서 good/bad 판정은 달라지지 않는다."
+      },
+      {
+        "criterion": "AC-4",
+        "result": "pass",
+        "evidence": "filesWithSecret(session.ts:86-90)이 stream·work·cfg 전체를 훑고, 링크는 따라가지 않는다(Dirent.isFile). 걸리면 폴더를 지우고 세트를 멈추며(run.ts:80-81, 137), writeResult가 이전 기록을 incomplete와 stop_reason으로 저장한다(run.ts:113-122). 비밀 검사 단위 시험(baseline.test.ts:92-105)과 가짜 claude를 쓰는 끝단 시험(110-132)이 이 경로를 확인한다. 끝단 시험은 저장된 부분 결과, 사유 문구, 지워진 폴더, 토큰 파일 외에 토큰이 남지 않음을 단언한다. 토큰이 든 결과를 쓰지 않는 hasSecret 검사는 run.ts:119에 있다. 다만 아래 findings의 두 경우는 아직 막지 못한다."
+      },
+      {
+        "criterion": "AC-5",
+        "result": "pass",
+        "evidence": "수동 증거(results/2026-12-15-{no_harness,rules}.json, results.md, 60건)는 이번 변경 전과 같다. run.ts의 FW_EVAL_RESULTS는 환경변수가 없을 때 기본 경로를 그대로 쓴다(run.ts:127)."
+      }
+    ],
+    "findings": [
+      {
+        "severity": "medium",
+        "file": "evals/baseline/session.ts",
+        "line": 88,
+        "claim": "filesWithSecret이 읽을 수 없는 파일이나 폴더를 만나면 예외를 던진다. runOne과 main에는 이 예외를 잡는 곳이 없어서, 세트 전체가 중단되고 이전 실행의 결과 파일이 저장되지 않는다. 세션은 bwrap 안에서 같은 uid로 /work를 쓸 수 있으므로, 모드 000 파일이나 폴더가 생길 수 있다. 그러면 readFileSync나 readdirSync가 EACCES로 실패한다. 이전에는 stream만 읽었기 때문에 없던 실패 경로다. 폴더를 지우는 rmSync도 모드 000 폴더 때문에 실패할 수 있다.",
+        "reproduction": "run.ts를 FW_EVAL_CLAUDE에 가짜 claude를 넣고 실행한다. 가짜가 둘째 과제에서 `mkdir /work/d; touch /work/d/x; chmod 000 /work/d`(또는 `touch /work/f; chmod 000 /work/f`)를 실행한다. runOne의 filesWithSecret이 EACCES를 던져 main이 reject된다. results/*.json은 쓰이지 않고, 앞선 과제의 기록도 사라진다."
+      },
+      {
+        "criterion": "",
+        "severity": "low",
+        "file": "evals/baseline/session.ts",
+        "line": 89,
+        "claim": "검사가 평문 포함 여부만 본다. 세션이 토큰을 파일에 써서 `git add`/`git commit`한 뒤 파일을 지우면, 토큰이 work/.git/objects에 zlib으로 압축되어 남는다. 이 경우 includes가 찾지 못해 폴더가 보존되고 검사도 실행된다. 토큰을 base64나 쪼갠 문자열로 쓴 경우도 마찬가지다. 세션 환경에 토큰이 있는 위험은 리더가 이미 받아들였지만, 이 우회로는 '폴더에 토큰이 남지 않는다'는 보장보다 약하다.",
+        "reproduction": "가짜 claude가 `echo \"$CLAUDE_CODE_OAUTH_TOKEN\" > /work/n; git -C /work add n; git -C /work -c user.name=a -c user.email=a@b commit -qm x; rm /work/n`을 실행한다. 또는 토큰을 `base64`로 /work/n에 쓴다. filesWithSecret은 []을 돌려주고 run 폴더에는 토큰 값이 압축·인코딩된 채 그대로 남는다."
+      }
+    ]
+  },
+  {
+    "schema": 1,
+    "task_id": "tsk_01M9V8M05CW2GENFGSB38D1ZFW",
+    "head_sha": "9244d5edc59d1a320207b397e7729d0a999280b9",
+    "reviewer": {
+      "vendor": "openai",
+      "model": "GPT-6",
+      "session_id": "unknown"
+    },
+    "verdict": "pass",
+    "checked": [
+      {
+        "criterion": "AC-1",
+        "result": "pass",
+        "evidence": "패치의 AGENTS.md에는 `## 기본 행동 규칙`과 `## 이 저장소` 절이 있고 규칙 6개가 포함됩니다(patch.diff:18-85). 테스트는 200줄 이하, 두 절, 규칙 이름, `rulesSection`의 절 경계를 확인합니다(patch.diff:2313-2327). 이전 검토 및 저자 기록은 문서 검사 0건을 보고합니다."
+      },
+      {
+        "criterion": "AC-2",
+        "result": "pass",
+        "evidence": "10개 과제 YAML과 대응 검사가 패치에 포함되며 필수 필드 검증과 잘못된 과제 테스트가 있습니다(patch.diff:2090-2290, 2330-2370). 앵커 거부는 `parseStrictYaml`을 사용합니다(patch.diff:1780-1800). 해당 의존성이 없는 깨끗한 검증 환경에서는 일부 테스트가 생략될 수 있으나, 검증 기록과 저자 노트는 관련 테스트 통과를 보고합니다."
+      },
+      {
+        "criterion": "AC-3",
+        "result": "pass",
+        "evidence": "각 과제의 good/bad 실행을 검사해 통과·실패를 확인하고, test-first 사례는 동일한 최종 상태에서 도구 순서가 다른 bad 입력을 포함합니다(patch.diff:2330-2390 및 test/runs.ts 변경). 검증 기록은 테스트 명령 성공을 보고합니다(verify.json)."
+      },
+      {
+        "criterion": "AC-4",
+        "result": "pass",
+        "evidence": "계획된 실행 수를 점수 분모로 사용하고 공통 완료 회차만 범위에 포함합니다(files/evals/baseline/score.ts:24-33). 사용량 상한 중단과 토큰 비밀 검사가 구현되어 있습니다(files/evals/baseline/session.ts:81-89, files/evals/baseline/run.ts:80-82, 119-120). 이전 라운드의 작업 파일 토큰 누락 결함은 수정됐으며, 새 통합 테스트는 가짜 실행기가 `/work/note.txt`에 토큰을 남기는 경우 결과에 불완전 중단을 기록하고 실행 폴더를 삭제하며 토큰 파일만 남는지 확인합니다(files/evals/baseline/test/baseline.test.ts:201-224)."
+      },
+      {
+        "criterion": "AC-5",
+        "result": "pass",
+        "evidence": "저자 노트가 날짜별 결과 JSON 두 개에 걸쳐 60회 실행, 결과 요약의 과제·세트 점수·회차 범위·토큰 합계 및 OQ-02 답변을 확인했다고 보고합니다. 제공된 현재 폴더에는 해당 결과 파일 본문은 없어 수치 자체는 독립 대조할 수 없습니다."
+      }
+    ],
+    "findings": []
+  }
+]

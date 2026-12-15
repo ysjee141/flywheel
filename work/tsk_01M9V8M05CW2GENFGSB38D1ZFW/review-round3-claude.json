@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M9V8M05CW2GENFGSB38D1ZFW",
+  "head_sha": "3a64a0857b5a9a94152e861c3645fc7cf4703fd6",
+  "reviewer": {
+    "vendor": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "fix.diff는 AGENTS.md를 건드리지 않았다. session.ts:8-13의 rulesSection은 '## 기본 행동 규칙' 절만 돌려주고 절이 없으면 throw한다. 이전 회차 판단이 유지된다. 문서 검사 0건은 저자 보고에 의존하며 직접 실행하지 못했다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "과제와 task.ts는 이번 fix.diff에서 바뀌지 않았다. readTask 시험이 과제 10개, id 중복 없음, 규칙 6개 덮임, 검사 파일 존재, 잘못된 과제 거부를 본다. fwb verify에서 두 시험이 skip되는 것은 알려진 한계 FB-0008이다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "checks/와 test/runs.ts는 바뀌지 않았다. good/bad 가짜 실행 시험이 그대로이고 test-first bad는 끝 상태가 같고 도구 순서만 다르다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "score.ts:81-92는 계획 실행 수로 나누고 끝나지 않은 회차를 범위에서 뺀다. 끝난 회차가 없으면 byRun이 null이다(2회차 low 해결). baseline.test.ts:123,133이 이를 확인한다. run.ts:78은 stream에 토큰이 있으면 폴더를 지우고 문자열을 돌려주며, run.ts:134와 141이 앞선 실행을 incomplete와 stop_reason으로 저장한다(2회차 medium 해결). run.ts:116은 결과에 토큰이 있으면 쓰지 않는다. sessionArgs에는 토큰이 없다(session.ts:29-36)."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "results/2026-12-15-{no_harness,rules}.json은 각각 60건 중 30건씩, 세트 0.57과 0.83이다. results.md:6,58에 OQ-02 답(범위 0.10)이 있고 results.md:46-52에 토큰 합계가 있다. 오판정은 기록만 되었다(리더 결정 7)."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "low",
+      "file": "evals/baseline/run.ts",
+      "line": 133,
+      "claim": "토큰 누출 중단 경로(runOne이 문자열을 돌려주고 main이 중단 후 부분 결과를 저장)를 확인하는 커밋된 시험이 없다. 저자의 수동 확인만 있어서 이 경로가 깨져도 시험이 통과한다.",
+      "reproduction": "run.ts:134의 `if (typeof r === \"string\") { stop = r; break; }`를 지우고 npm test를 실행한다. 시험은 모두 통과한다. 이때 문자열이 구조분해되어 records에 undefined가 들어가 TypeError가 난다."
+    },
+    {
+      "severity": "low",
+      "file": "evals/baseline/run.ts",
+      "line": 116,
+      "claim": "토큰 검사는 stream 전체와 최종 결과 JSON에만 걸려 있다. 세션이 토큰을 work 파일에 쓰고 검사 출력(check_output)에 그 내용이 나오면 stream에는 토큰이 없어 폴더가 남는다. 이어서 writeResult가 die()로 끝나 앞선 모든 실행의 결과가 저장되지 않는다. 중단 방식이 stream 경로와 다르다.",
+      "reproduction": "세션이 `printenv > /work/x.txt` 같은 출력을 파일로만 남긴다. 검사가 그 파일을 출력하는 과제에서는 check_output에 토큰이 들어간다. run.ts:116에서 'the result contains the token'으로 exit 2가 되고 results/*.json이 생기지 않는다."
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M9V8M05CW2GENFGSB38D1ZFW",
+  "head_sha": "c36d7c5a387f46250fa59099c10e90608aac880f",
+  "reviewer": {
+    "vendor": "openai",
+    "model": "GPT-6",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "`AGENTS.md`는 200줄 이하이고 `## 기본 행동 규칙`, `## 이 저장소` 절이 있으며 규칙 절에 여섯 규칙 이름이 있습니다. `rulesSection`은 다음 최상위 절 전까지만 반환합니다(`files/evals/baseline/session.ts:8`). 문서 검사 0건은 저자 노트에 보고됐습니다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "저자 노트는 10개 과제와 전체 관련 테스트 통과를 보고합니다. `readTask`는 필수 필드와 명령 검사 형식을 검증합니다(패치의 `evals/baseline/task.ts:15`). 앵커 거부는 `parseStrictYaml`에 위임하며, 해당 의존성이 없는 환경에서는 AC-2 테스트가 skip됐습니다(저자 노트, `verify.json`)."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "AC-3 테스트는 각 과제의 good 실행이 통과하고 bad 실행이 실패하는지 확인합니다(패치의 `evals/baseline/test/baseline.test.ts:90`). 테스트 우선 과제의 bad 사례는 최종 파일 상태는 같고 도구 순서만 다릅니다(패치의 `evals/baseline/test/runs.ts:91`). 저자 노트는 관련 테스트 통과를 보고합니다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "이전 리뷰의 부분 실행 점수 오류는 수정됐습니다. `score`가 계획된 실행 수를 분모로 쓰고 미완료 실행을 실패로 셉니다(`files/evals/baseline/score.ts:21`). 중단된 회차는 모든 해당 과제에 기록이 있을 때만 범위에 포함합니다(`files/evals/baseline/score.ts:25`). 사용량 병합, 중단 기준, 비밀 검사 및 토큰 인자 배제 로직도 확인했습니다(`files/evals/baseline/session.ts:75`, `files/evals/baseline/run.ts:76`, `files/evals/baseline/run.ts:128`)."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "저자 노트는 날짜별 JSON 두 개에 총 60회 기록이 있고, `results.md`에 점수와 회차 범위, 토큰 합계, OQ-02 답이 있다고 보고합니다. 제공된 파일에는 결과 문서와 검증 기록이 포함되어 있지 않아 해당 내용은 직접 대조하지 못했습니다."
+    }
+  ],
+  "findings": []
+}

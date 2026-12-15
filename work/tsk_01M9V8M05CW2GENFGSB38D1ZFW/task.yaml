@@ -1,0 +1,69 @@
+id: tsk_01M9V8M05CW2GENFGSB38D1ZFW
+title: "W0-15: 에이전트 기본 행동 규칙(AGENTS.md 초안)과 Skill 평가 기준선"
+project: flywheel
+goal: >-
+  루트 AGENTS.md 초안(§11.4 기본 행동 규칙 6개와 이 저장소 안내, 200줄 이하)을 쓰고,
+  evals/baseline에 고정 과제 10개와 bwrap 상자 실행기·채점 스크립트를 둔다.
+  빈 AGENTS.md와 규칙 절을 각각 Sonnet으로 3회 실행한 점수를 기록하고 DS-17 OQ-02에 답한다
+  (분석 결정 1~7 리더 승인 2026-12-15).
+risk: R2
+kind: feature
+workflow: fwb/build
+acceptance:
+  - id: AC-1
+    given: 저장소의 AGENTS.md
+    when: 시험이 읽는다
+    then: "200줄 이하이고 '기본 행동 규칙'과 '이 저장소' 절이 있다. 규칙 절에 §11.4 규칙 이름 6개가 모두 있고, rulesSection은 그 절만 돌려준다. 문서 검사 0건"
+    verify: &t
+      kind: test
+      ref: evals/baseline/test/baseline.test.ts
+  - id: AC-2
+    given: "evals/baseline/tasks/*.yaml 전체, 필수 필드가 빠진 과제, 앵커가 든 과제"
+    when: readTask로 읽는다
+    then: "10개 모두 읽히고 ID가 겹치지 않으며 규칙 6개가 모두 과제를 가진다. 검사 파일이 있다. 잘못된 과제는 거부한다"
+    verify: *t
+  - id: AC-3
+    given: "과제마다 가짜 실행 good과 bad(patch와 stream-json). test-first 과제의 bad는 끝 상태가 같고 도구 순서만 다르다"
+    when: 과제의 검사 명령을 실행한다
+    then: good은 통과하고 bad는 실패한다
+    verify: *t
+  - id: AC-4
+    given: "실행 기록 목록, stream-json, 토큰 값"
+    when: "score, usageOf, sessionArgs, 비밀 검사를 부른다"
+    then: "과제 점수는 통과÷3, 세트 점수는 평균, 회차별 범위를 낸다. 새 토큰이 상한을 넘으면 budget 실패, 사용률 0.8 이상이면 중단한다. bwrap 인자에 토큰이 없고, 토큰이 든 결과는 쓰지 않는다"
+    verify: *t
+  - id: AC-5
+    given: "과제 10개 × no_harness·rules × 3회, Claude Code 2.1.332, Sonnet"
+    when: 리더 승인 아래 evals/baseline/run.ts로 실행한다
+    then: "results/<날짜>.json에 60건 또는 중단 사유가 있고, results.md에 과제별 점수, 세트 점수, 회차별 범위, 토큰 합계, OQ-02 답이 있다"
+    verify:
+      kind: manual
+      ref: evals/baseline/results.md와 results/*.json(리뷰 note에 요약)
+verify:
+  - - node
+    - --test
+    - evals/baseline/test/
+    - packages/schemas/test/
+    - tools/checks/test/
+    - tools/fwb/test/
+change_scope:
+  modify:
+    - .github/workflows/checks.yml
+    - docs/design/DS-05-check-tools-and-schemas.md
+    - docs/design/en/DS-05-check-tools-and-schemas.md
+    - docs/design/DS-17-registry-config-audit-eval.md
+    - docs/design/en/DS-17-registry-config-audit-eval.md
+  create:
+    - { path: AGENTS.md, role: "하네스 지시 정본 초안, 두 절, 200줄 이하" }
+    - { path: evals/baseline/run.ts, role: "실행기", interface: "readTask(text), rulesSection(md), sessionArgs(o), usageOf(stream)" }
+    - { path: evals/baseline/score.ts, role: "점수", interface: "score(runs)" }
+    - { path: evals/baseline/checks/lib.ts, role: "검사 공통 함수" }
+    - { path: evals/baseline/test/baseline.test.ts, role: 시험 }
+    - { path: evals/baseline/results.md, role: "60회 결과와 OQ-02 답" }
+  allowed_dirs:
+    - evals/baseline/
+non_goals:
+  - "DS-17 eval 관리자(packages/core-services/eval), fw eval 명령, eval.schema.json(W1-19)"
+  - "과제 30개 전체(§15.2 규칙 5, Phase 1)"
+  - "차용 Skill 평가(Phase 1)"
+  - "결과에 맞춘 규칙·과제 수정(리더 결정 7)"
