@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M9VFY6GP11QG1Q50GK4CFCZE",
+  "head_sha": "020483db2edd3a2678c412ff95ab4810cbdce7d3",
+  "reviewer": {
+    "vendor": "openai",
+    "model": "GPT-6",
+    "session_id": "unknown"
+  },
+  "verdict": "fail",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "verify.json에 evals/baseline/test를 포함한 전체 테스트 명령이 종료 코드 0으로 기록되어 있습니다. patch.diff는 이 기준 관련 파일을 변경하지 않았습니다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "verify.json의 전체 테스트 명령이 종료 코드 0입니다. patch.diff상 과제 로더나 과제 파일 변경은 없습니다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "verify.json의 전체 테스트 명령이 종료 코드 0입니다. patch.diff상 검사기와 과제별 검사 기준 변경은 없습니다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "fail",
+      "evidence": "session.ts:89-105는 읽기 실패를 누출로 처리하고 압축 내용도 검색하며, run.ts:80-83은 누출 시 삭제 후 중단 사유를 만듭니다. 그러나 run.ts:77에서 stream.jsonl을 먼저 읽기 때문에 그 파일을 읽을 수 없으면 누출 검사와 부분 결과 저장 경로에 도달하지 못합니다. 테스트는 토큰 파일/폴더의 권한만 낮추며 stream.jsonl 권한 실패는 다루지 않습니다(baseline.test.ts:227-247)."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "not_checked",
+      "evidence": "제공된 results.md 발췌에는 검사 한계 문단이 있지만 60개 결과 JSON과 점수표, OQ-02 답의 내용을 확인할 수 없습니다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "high",
+      "file": "evals/baseline/run.ts",
+      "line": 77,
+      "claim": "세션이 stream.jsonl을 읽을 수 없게 만들면 runOne이 예외로 중단되어 토큰 검사, 실행 폴더 삭제, 앞선 실행 결과 저장을 수행하지 않습니다.",
+      "reproduction": "비-root 실행에서 가짜 claude가 토큰을 stream.jsonl에 기록한 뒤 chmod 000 /work/stream.jsonl을 실행하게 합니다. 해당 실행은 runOne의 readFileSync(stream, \"utf8\")에서 EACCES로 실패하고 filesWithSecret(dir, token) 및 removeRun(dir)에 도달하지 않습니다. 이 경우 토큰이 든 실행 폴더가 남고, runOne이 반환할 중단 사유도 만들어지지 않습니다."
+    }
+  ]
+}
