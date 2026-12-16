@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01M9YTY5MM8XRQB0Q1SF1B4CZM",
+  "head_sha": "20a668c8a98238b90e307b8f1260b106784466bc",
+  "reviewer": {
+    "vendor": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "session_id": "unknown"
+  },
+  "verdict": "fail",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "1회차 TypeError는 고쳐졌다. experiment.ts:27 noComments가 닫지 않은 주석까지 지운다. requireArtifact(experiment.ts:42,48)와 requirePassCondition(experiment.ts:31-32)이 같은 주석 없는 글에서 제목을 찾는다. 따라서 제목이 주석 안에만 있으면 FWB-ARTIFACT가 난다. stages.ts:74-79의 clean 인자 기본값은 항등이라 일반 작업은 그대로다. 시험은 experiment.test.ts에서 주석 속 제목, 닫지 않은 주석, result.md 주석 경우를 더했다(fix.diff 67-91). 시험을 직접 실행하지는 못했고, 코드와 작성자가 알린 207건 통과 보고를 근거로 했다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "experiment.ts:51-52는 판정 없는 advance를 FWB-CONFIRM-NEEDED로 거부한다. confirm.ts:64-65는 checkEnv와 pass===fail 검사를 먼저 하고, 기록은 ask 뒤인 confirm.ts:72-75에서 쓴다. 잘못된 confirm은 기록을 남기지 않는다. retro.ts:51-52는 판정 없이는 FWB-STAGE로 거부한다. 시험은 experiment.test.ts:91-121에 있다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "checkFrozenRecord(experiment.ts:18-24)는 task.yaml, hypothesis.md, result.md, confirm-verdict.json의 해시를 검사한다. advance(experiment.ts:46), confirm verdict(confirm.ts:68), retro(retro.ts:51)가 이 검사를 부른다. 시험은 experiment.test.ts:144-146에 있다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "experimentRecordProblem(experiment.ts:56-73)이 base에 이미 있는 기록, 목록에 없는 파일, 사슬 훼손, 실험이 아닌 작업, 판정 없음이나 done 아님, 기록과 다른 파일을 각각 거부한다. 시험은 experiment.test.ts:190-247에 있다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "fail",
+      "evidence": "results.md:57-60에 1회차(기준 미달)와 2회차(통과) 행, run 번호, Lint 실패 단계(results.md:80), LOC-51 로그(results.md:89), PR 32가 CLOSED draft인 출력(results.md:93-96)이 있다. 시험 단계 통과도 results.md:79에 있다. 그러나 '브랜치는 지워진다'를 보이는 기록이 저장소에 없다. git ls-remote 결과는 작성자의 말뿐이고 results.md에 없다. gh pr view 출력에도 headRefName이나 삭제 여부가 없다. loc-ci.sh:14의 삭제 코드와 stderr 경고만 있다. 1회차 PR 31이 닫혔다는 기록도 없다."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "pass",
+      "evidence": "phase0-exit.md:15-25는 조건마다 증거 경로, 잰 날, 그 뒤의 변경, 판정을 적었다. HC 필수 범위는 :31, HC-10 미판정은 :32와 :39, D-11 재검토는 :44-48, work/ 크기는 :52-53에 있다. en/phase0-exit.md도 같은 내용이다(:9, :23, :25, :31-32, :42, :52). 계획서 plan-draft.md:2606, 2695, 3223과 DS-02:436, DS-05:264가 이 결과와 맞는다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "medium",
+      "file": "tools/verify/github/results.md",
+      "line": 93,
+      "claim": "AC-5가 요구하는 '브랜치는 지워진다'를 보이는 기록이 저장소에 없다. results.md는 PR 32가 CLOSED라는 출력까지만 있고, 원격에 loc-ci-probe-2899626375 브랜치가 없다는 증거는 없다. 작성자가 git ls-remote로 확인했다고 알렸지만 파일에는 남기지 않았다. 1회차 PR 31이 닫혔는지와 그 브랜치가 지워졌는지도 기록이 없다. 수동 기준은 저장소의 기록으로 판정하므로 기준을 충족하지 못한다.",
+      "reproduction": "files/tools/verify/github/results.md에서 'ls-remote', 'delete', '지워' 등을 검색한다. LOC 절(53-97행)에는 해당 출력이 없다. 고치려면 `git ls-remote --heads origin 'loc-ci-probe-*'`의 빈 출력과 PR 31의 `gh pr view 31 --json state` 출력을 results.md에 붙인다."
+    }
+  ]
+}

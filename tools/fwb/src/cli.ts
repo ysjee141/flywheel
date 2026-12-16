@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // fwb: the build harness for Flywheel itself, Phase 0-1 (DS-02). Exit codes follow §10.12 rule 1.
 import { parseArgs } from "node:util";
-import { confirmDesign, confirmMerge, finalizeMerge } from "./confirm.ts";
+import { confirmDesign, confirmMerge, confirmVerdict, finalizeMerge } from "./confirm.ts";
 import { FwbError, RepoView } from "./repo.ts";
 import { advance, back, cancel, doctor, listTasks, newTask, open, record, specCheck, verify } from "./stages.ts";
 import { listOpen, readLedger, setStatus } from "./feedback.ts";
@@ -11,13 +11,14 @@ import { review } from "./review/review.ts";
 import { loadTask, workDir } from "./task.ts";
 
 const USAGE = `usage:
-  fwb new --risk R0|R1|R2 --title <title> [--supersedes <id>] [--depends-on <id>]...
+  fwb new --risk R0|R1|R2 --title <title> [--experiment] [--supersedes <id>] [--depends-on <id>]...
   fwb spec check [id]        fwb advance [id]        fwb verify [id]
   fwb review [id] [--context <path>]... [--note <text>] [--codex-over-limit]
   fwb back --to design|build --reason <text> [id]
   fwb cancel --reason <text> [id]
   fwb confirm design [id]    fwb confirm merge [id]  fwb confirm merge --finalize <id>
-  fwb retro <id>             (after merge, on a later task's branch; then fwb advance <id>)
+  fwb confirm verdict --pass|--fail [id]             (experiments: hypothesis -> test -> verdict -> retro)
+  fwb retro <id>             (after merge or verdict, on a later task's branch; then fwb advance <id>)
   fwb feedback               fwb feedback set <FB-n> --status open|working|checking|closed|dropped [--signal <text>] [--check-date YYYY-MM-DD] [--outcome <text>]
   fwb status [id]            fwb log <id>            fwb doctor <id>`;
 
@@ -27,14 +28,13 @@ async function main(argv: string[]): Promise<number> {
     "depends-on": { type: "string", multiple: true }, to: { type: "string" }, reason: { type: "string" },
     finalize: { type: "boolean" }, context: { type: "string", multiple: true }, note: { type: "string" },
     "codex-over-limit": { type: "boolean" }, status: { type: "string" }, signal: { type: "string" },
-    "check-date": { type: "string" }, outcome: { type: "string" }, experiment: { type: "boolean" }, help: { type: "boolean", short: "h" } } });
+    "check-date": { type: "string" }, outcome: { type: "string" }, experiment: { type: "boolean" }, pass: { type: "boolean" }, fail: { type: "boolean" }, help: { type: "boolean", short: "h" } } });
   const repo = new RepoView(process.cwd());
   const [cmd, sub] = pos;
   const idAt = (i: number) => pos[i];
   switch (cmd) {
     case "new": {
-      if (o.experiment) throw new FwbError("FWB-UNSUPPORTED", "experiment mode is not built yet; it comes with the first experiment task (DS-02 OQ-06)", 2);
-      console.log(newTask(repo, { risk: o.risk ?? "", title: o.title ?? "", supersedes: o.supersedes, dependsOn: o["depends-on"] }));
+      console.log(newTask(repo, { risk: o.risk ?? "", title: o.title ?? "", supersedes: o.supersedes, dependsOn: o["depends-on"], experiment: o.experiment }));
       return 0;
     }
     case "spec": if (sub !== "check") break; specCheck(open(repo, idAt(2))); console.log("spec ok"); return 0;
@@ -60,6 +60,7 @@ async function main(argv: string[]): Promise<number> {
     case "confirm":
       if (sub === "design") { confirmDesign(open(repo, idAt(2))); return 0; }
       if (sub === "merge") { const c = open(repo, idAt(2)); (o.finalize ? finalizeMerge : confirmMerge)(c); return 0; }
+      if (sub === "verdict") { confirmVerdict(open(repo, idAt(2)), !!o.pass, !!o.fail); return 0; }
       break;
     case "status": {
       for (const id of idAt(1) ? [idAt(1)] : listTasks(repo)) {
@@ -69,7 +70,7 @@ async function main(argv: string[]): Promise<number> {
       return 0;
     }
     case "retro": {
-      if (!idAt(1)) throw new FwbError("FWB-ID", "fwb retro needs the merged task's ID", 2);
+      if (!idAt(1)) throw new FwbError("FWB-ID", "fwb retro needs the ID of a merged task or a judged experiment", 2);
       const c = open(repo, idAt(1));
       startRetro(c, record);
       console.log(`work/${c.id}/retro.md written. Fill it in, then fwb advance ${c.id}`);

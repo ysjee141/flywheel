@@ -3,6 +3,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { FwbError } from "./repo.ts";
+import { checkFrozenRecord, isJudged } from "./experiment.ts";
 import { CATEGORIES, nextId, readLedger, type FeedbackEntry } from "./feedback.ts";
 import type { Ctx } from "./stages.ts";
 
@@ -12,17 +13,27 @@ export type Candidate = { kind: "new"; category: string; impact: number; summary
 
 const kst = (ms: number) => new Date(ms + 9 * 3600_000).toISOString().slice(0, 16).replace("T", " ") + " KST";
 
-export function retroTemplate(c: Ctx): string {
-  const first = c.chain[0], merged = c.chain.findLast((e) => e.action === "confirm-merge")!;
+function timeLines(c: Ctx): string {
+  const first = c.chain[0];
+  const span = (at: number) => `${kst(at)}: 벽시계 ${((at - first.at) / 3600_000).toFixed(1)}시간(쉰 시간 포함)`;
+  if (isJudged(c.chain)) {
+    const { verdict } = JSON.parse(readFileSync(path.join(c.dir, "confirm-verdict.json"), "utf8"));
+    return `- 시작 ${kst(first.at)}, 리더 판정 ${verdict} ${span(c.chain.at(-1)!.at)}`;
+  }
+  const merged = c.chain.findLast((e) => e.action === "confirm-merge")!;
   const backs = c.chain.filter((e) => e.action === "back");
   const rounds = backs.filter((e) => e.from === "review" && e.stage === "build").length;
   const reviews = c.chain.filter((e) => e.action === "review").length;
+  return `- 시작 ${kst(first.at)}, 병합 확인 ${span(merged.at)}
+- 위험 ${merged.risk}, 리뷰 실행 ${reviews}회, 리뷰 뒤 되돌림 ${rounds}회, 그 밖의 되돌림 ${backs.length - rounds}회`;
+}
+
+export function retroTemplate(c: Ctx): string {
   return `# 회고: ${c.id}
 
 ## 실제 시간
 
-- 시작 ${kst(first.at)}, 병합 확인 ${kst(merged.at)}: 벽시계 ${((merged.at - first.at) / 3600_000).toFixed(1)}시간(쉰 시간 포함)
-- 위험 ${merged.risk}, 리뷰 실행 ${reviews}회, 리뷰 뒤 되돌림 ${rounds}회, 그 밖의 되돌림 ${backs.length - rounds}회
+${timeLines(c)}
 - 계획 추정과 비교:
 
 ## 잘못된 점
@@ -34,10 +45,12 @@ export function retroTemplate(c: Ctx): string {
 `;
 }
 
-/** Starts the retro of a merged task: its last entry is confirm-merge and origin/main has its confirm-merge.json. */
+/** Starts the retro of a merged task (its last entry is confirm-merge and origin/main has its confirm-merge.json) or of
+ *  an experiment with the leader's verdict (BH-11). */
 export function startRetro(c: Ctx, record: (c: Ctx, e: { actor: "agent"; stage: "retro"; action: string; files: Record<string, string>; content_hash: null }) => unknown) {
-  if (c.chain.at(-1)?.action !== "confirm-merge") throw new FwbError("FWB-STAGE", `task is in ${c.stage}; retro starts after fwb confirm merge`, 4);
-  try { c.repo.gitIsolated(["cat-file", "-e", `origin/main:work/${c.id}/confirm-merge.json`], { stdio: "ignore" }); }
+  if (isJudged(c.chain)) checkFrozenRecord(c);
+  else if (c.chain.at(-1)?.action !== "confirm-merge") throw new FwbError("FWB-STAGE", `task is in ${c.stage}; retro starts after fwb confirm merge, or fwb confirm verdict for an experiment`, 4);
+  else try { c.repo.gitIsolated(["cat-file", "-e", `origin/main:work/${c.id}/confirm-merge.json`], { stdio: "ignore" }); }
   catch { throw new FwbError("FWB-STAGE", `origin/main has no work/${c.id}/confirm-merge.json: not merged yet (git fetch first?)`, 4); }
   const f = path.join(c.dir, "retro.md");
   if (existsSync(f)) throw new FwbError("FWB-STAGE", `work/${c.id}/retro.md already exists`, 4);

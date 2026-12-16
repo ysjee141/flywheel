@@ -12,13 +12,14 @@ export interface Task {
   change_scope?: { modify?: string[]; create?: { path: string; role?: string; interface?: string }[]; allowed_dirs?: string[] };
   paths?: string[]; depends_on?: string[]; non_goals?: string[]; supersedes?: string;
   retired_ids?: string[]; budget_micro_usd?: number; token_budget?: number; model_tier?: string; plan_id?: string;
+  mode?: "task" | "experiment";
 }
 
 export const ID_RE = /^tsk_[0-9A-HJKMNP-TV-Z]{26}$/;
 const CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const KINDS = ["feature", "bugfix", "docs", "research", "prd", "design", "plan", "decision"];
 const FIELDS = ["id", "title", "project", "goal", "risk", "kind", "workflow", "acceptance", "verify", "change_scope",
-  "paths", "depends_on", "non_goals", "supersedes", "retired_ids", "budget_micro_usd", "token_budget", "model_tier", "plan_id"];
+  "paths", "depends_on", "non_goals", "supersedes", "retired_ids", "budget_micro_usd", "token_budget", "model_tier", "plan_id", "mode"];
 
 /** ULID-shaped: 10 time chars + 16 random chars. */
 export function newId(now = Date.now()): string {
@@ -55,7 +56,11 @@ export function checkTask(task: Task, root: string): string[] {
   if (task.risk === ("R3" as string)) p.push("R3 tasks are not run with fwb (§11.6 rule 1)");
   else if (!["R0", "R1", "R2"].includes(task.risk)) p.push(`risk must be R0, R1 or R2: ${task.risk}`);
   if (!KINDS.includes(task.kind)) p.push(`kind must be one of ${KINDS.join(", ")}`);
-  if (!Array.isArray(task.acceptance) || !task.acceptance.length) p.push("acceptance needs at least one item");
+  if (task.mode !== undefined && !["task", "experiment"].includes(task.mode)) p.push(`mode must be task or experiment: ${task.mode}`);
+  // an experiment's pass condition is in hypothesis.md and its code is not merged, so these three are optional there
+  const exp = task.mode === "experiment";
+  if (exp && task.acceptance === undefined) { /* optional */ }
+  else if (!Array.isArray(task.acceptance) || !task.acceptance.length) p.push("acceptance needs at least one item");
   else {
     const seen = new Set<string>();
     for (const a of task.acceptance) {
@@ -67,12 +72,13 @@ export function checkTask(task: Task, root: string): string[] {
       if (!["test", "command", "manual"].includes(a.verify?.kind) || !str(a.verify?.ref)) p.push(`${a.id}.verify needs kind (test|command|manual) and ref`);
     }
   }
-  if (!Array.isArray(task.verify) || !task.verify.length || !task.verify.every(strArr)) p.push("verify must be a list of commands, each a list of strings");
+  if (exp && task.verify === undefined) { /* optional */ }
+  else if (!Array.isArray(task.verify) || !task.verify.length || !task.verify.every(strArr)) p.push("verify must be a list of commands, each a list of strings");
   else for (const c of task.verify) if (c.some((a) => a.includes("work/"))) p.push(`verify command must not read work/: ${c.join(" ")} (BH-15)`);
   for (const k of ["paths", "depends_on", "non_goals", "retired_ids"] as const)
     if (task[k] !== undefined && !strArr(task[k])) p.push(`${k} must be a list of strings`);
   for (const x of [...(task.paths ?? []), ...scopePaths(task)]) if (badRel(x)) p.push(`path must be relative without "..": ${x}`);
-  if (task.risk !== "R0" && !task.change_scope) p.push("change_scope is required for R1 and above");
+  if (!exp && task.risk !== "R0" && !task.change_scope) p.push("change_scope is required for R1 and above");
   for (const d of [...(task.depends_on ?? []), ...(task.supersedes ? [task.supersedes] : [])]) {
     if (!ID_RE.test(d)) p.push(`bad task id: ${d}`);
     else if (!existsSync(workDir(root, d))) p.push(`unknown task: ${d}`);
@@ -96,6 +102,8 @@ export function allowedPatterns(task: Task): string[] {
 }
 
 export function draftTask(id: string, title: string, risk: string, extra: Partial<Task>): string {
+  if (extra.mode === "experiment") return YAML.stringify({ id, title, project: "flywheel",
+    goal: "TODO: what this experiment decides (10-1000 chars)", risk, kind: "research", workflow: "fwb/experiment", ...extra });
   return YAML.stringify({
     id, title, project: "flywheel", goal: "TODO: what this task achieves (10-1000 chars)", risk,
     kind: "feature", workflow: "fwb/build",

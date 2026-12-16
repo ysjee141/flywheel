@@ -49,3 +49,62 @@
   4. `gh`: `You are not logged into any GitHub hosts`, rc 1
   5. `git.exe`: `not found`, rc 127. 호스트(리더 쪽)에는 있으므로(GH-01.5h) `/mnt/c`가 세션에서 보이지 않는 것이다
   6. `~/.ssh`, `~/.config/gh`, `~/.git-credentials`: 셋 다 없음. 3번이 DNS에서 멈춰도 SSH 키가 없다는 것을 직접 보인다
+
+## LOC 차단 (W0-16)
+
+`tools/verify/github/loc-ci.sh` (2026-12-16). 50줄을 넘는 함수 하나를 더한 draft PR을 열었다가 닫았다. 2회차 행은 스크립트 출력이다.
+
+| ID | 조건 | 결과 | 근거 |
+|---|---|---|---|
+| LOC-CI 1회차 | 50줄 넘는 함수를 더한 PR | 기준 미달 | checks failure, PR 31, run 49745632805. 실패한 단계는 `Lint`가 아니라 시험 단계다. 지적은 `LOC-51 tools/verify/github/loc-ci-probe.ts:1 probe has 61 lines` |
+| LOC-CI 2회차 | 50줄 넘는 함수를 더하고 자기 기준선에 등록한 PR | 통과 | checks failure, 실패한 단계 Lint, LOC-51 tools/verify/github/loc-ci-probe.ts:1 probe has 61 lines (51 or more is not allowed), PR 32, run 49747399401 |
+
+- 1회차에서 PR은 막혔다. 저장소 전체를 검사하는 시험(`tools/checks/test/run.test.ts`의 AC-5)이 같은 LOC 지적으로 먼저 실패했고, `Lint` 단계는 건너뛰었다. 그래서 기준 커밋의 검사기로 막는 `Lint` 단계 자체는 확인하지 못했다.
+- 2회차의 PR은 위반을 자기 `tools/checks/baseline/loc.json`에 등록했다. 시험 단계는 통과했고 `Lint`만 실패했다. `Lint`는 기준 커밋의 검사기와 기준선을 쓰므로, PR이 자기 기준선을 고쳐도 막는다.
+
+2회차 실행을 `gh`로 따로 조회한 출력이다(PR 32, run 49747399401).
+
+```text
+$ gh run view 49747399401 --json event,headBranch,conclusion,url,jobs -q '"\(.event) \(.headBranch) \(.conclusion) \(.url)", (.jobs[].steps[] | "\(.conclusion) \(.name[0:60])")'
+pull_request loc-ci-probe-2899626375 failure https://github.com/ysjee141/flywheel/actions/runs/49747399401
+success Set up job
+success Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b
+success Run pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d7621
+success Run actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c
+success Run pnpm install --frozen-lockfile --ignore-scripts --dir to
+success Run pnpm install --frozen-lockfile --ignore-scripts --dir to
+success Run pnpm install --frozen-lockfile --ignore-scripts --dir pa
+success Run sudo apt-get install -y --no-install-recommends bubblewr
+success Run git config --global user.name ci && git config --global 
+success Run node --test tools/fwb/test/ tools/launch/test/ tools/ver
+failure Lint
+skipped Post Run actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e
+success Post Run pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370
+success Post Run actions/checkout@3d3c42e5aac5ba805825da76410c181273
+success Complete job
+```
+
+```text
+$ gh run view 49747399401 --log | grep -E 'LOC-51|baseline/loc.json' | cut -f2- | cut -c1-200
+Lint	2026-12-16T07:51:42.7484990Z LOC-51 tools/verify/github/loc-ci-probe.ts:1 probe has 61 lines (51 or more is not allowed)
+```
+
+```text
+$ gh pr view 32 --json state,mergedAt,isDraft,files -q '"\(.state) merged=\(.mergedAt) draft=\(.isDraft)", (.files[] | "\(.path) +\(.additions) -\(.deletions)")'
+CLOSED merged=null draft=true
+tools/checks/baseline/loc.json +1 -0
+tools/verify/github/loc-ci-probe.ts +61 -0
+```
+
+두 PR은 병합 없이 닫혔다. 원격에 남은 시험 브랜치는 0개다.
+
+```text
+$ for n in 31 32; do gh pr view $n --json number,state,mergedAt,headRefName -q '"PR \(.number) \(.state) merged=\(.mergedAt) \(.headRefName)"'; done
+PR 31 CLOSED merged=null loc-ci-probe-9442830
+PR 32 CLOSED merged=null loc-ci-probe-2899626375
+```
+
+```text
+$ git ls-remote --heads origin 'loc-ci-probe-*' | wc -l
+0
+```

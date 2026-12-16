@@ -3,7 +3,8 @@ import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { FwbError, sha256 } from "./repo.ts";
 
-export type Stage = "analysis" | "design" | "build" | "verify" | "review" | "merge" | "retro" | "cancelled" | "done";
+export type Stage = "analysis" | "design" | "build" | "verify" | "review" | "merge" | "retro" | "cancelled" | "done"
+  | "hypothesis" | "test" | "verdict"; // experiments only (DS-02 5.9)
 
 export interface ChainEntry {
   seq: number; at: number; actor: "agent" | "leader"; stage: Stage; action: string;

@@ -1,0 +1,81 @@
+id: tsk_01M9YTY5MM8XRQB0Q1SF1B4CZM
+title: "W0-16: Phase 0 종료 점검(종료 조건 증거 표, 실험 모드 BH-11, LOC CI 차단 실증)"
+project: flywheel
+goal: >-
+  계획서 §20의 Phase 0 종료 조건마다 증거를 한 표에 모으고 남은 빈틈 두 개를 닫는다.
+  빈틈은 실험 모드(BH-11)와, LOC 위반 PR이 실제 CI에서 막히는지의 실증이다.
+  리더는 이 작업의 병합 확인으로 Phase 0 종료를 판정한다(리더 결정 2026-12-16).
+risk: R2
+kind: feature
+workflow: fwb/build
+acceptance:
+  - id: AC-1
+    given: "fwb new --experiment로 만든 작업. hypothesis.md가 없거나, 절이 빠졌거나, 통과 조건이 빈 경우와 모두 채운 경우"
+    when: fwb advance를 실행한다
+    then: "모두 채운 경우만 hypothesis에서 test로 간다. 나머지는 FWB-ARTIFACT다. result.md가 없으면 test에서 verdict로 가지 못한다"
+    verify: &t
+      kind: test
+      ref: tools/fwb/test/experiment.test.ts
+  - id: AC-2
+    given: "verdict 단계의 실험"
+    when: "판정 없이 advance와 retro를 실행한다. 파이프 입력이나 AI 세션에서, 또는 --pass·--fail 없이나 둘 다 주고 confirm verdict를 실행한다. 리더 터미널에서 판정한다"
+    then: "판정 없는 advance와 retro는 거부된다(BH-11). 잘못된 confirm도 거부되고 기록이 남지 않는다. 리더 판정 뒤에는 pass와 fail 모두 retro를 거쳐 done이 된다"
+    verify: *t
+  - id: AC-3
+    given: "test 단계 이후의 실험"
+    when: "hypothesis.md나 task.yaml을 바꾸고 advance나 confirm verdict를 실행한다. 판정 뒤 result.md를 바꾸고 retro를 실행한다"
+    then: 모두 거부된다
+    verify: *t
+  - id: AC-4
+    given: "다른 작업의 브랜치에 실은 실험 기록 폴더"
+    when: 그 작업이 build에서 verify로 간다
+    then: "리더 판정이 있고 done으로 끝난 온전한 기록만 통과한다. 판정 없음, done 아님, 사슬 훼손, 기록과 다른 파일, 목록에 없는 파일, base에 이미 있는 기록의 변경, 실험이 아닌 작업의 기록은 FWB-PATH다"
+    verify: *t
+  - id: AC-5
+    given: "50줄을 넘는 함수 하나를 더하고, 그 위반을 PR 자신의 LOC 기준선에 등록한 draft PR"
+    when: tools/verify/github/loc-ci.sh를 리더의 gh로 실행한다
+    then: "checks가 실패하고, 시험 단계는 통과하고, 실패한 단계는 Lint뿐이며 로그에 시험 파일의 LOC 지적이 있다. PR은 닫히고 브랜치는 지워진다. 결과 행이 tools/verify/github/results.md에 있다"
+    verify:
+      kind: manual
+      ref: tools/verify/github/results.md의 LOC-CI 행(1회차와 2회차, run 번호 포함)
+  - id: AC-6
+    given: "계획서 §20의 Phase 0 종료 조건"
+    when: docs/evaluations/phase0-exit.md와 영어판을 읽는다
+    then: "조건마다 증거 경로와 판정이 있다. HC 필수 항목의 범위, 미판정 항목, D-11 재검토 결과, work/ 크기가 있다. 계획서와 DS-02, DS-05가 이 결과와 맞다"
+    verify:
+      kind: manual
+      ref: docs/evaluations/phase0-exit.md, docs/evaluations/en/phase0-exit.md
+verify:
+  - - node
+    - --test
+    - tools/fwb/test/
+    - tools/checks/test/
+    - packages/schemas/test/
+change_scope:
+  modify:
+    - tools/fwb/src/chain.ts
+    - tools/fwb/src/cli.ts
+    - tools/fwb/src/confirm.ts
+    - tools/fwb/src/retro.ts
+    - tools/fwb/src/stages.ts
+    - tools/fwb/src/task.ts
+    - tools/verify/github/results.md
+    - docs/runbooks/fwb.md
+    - docs/design/DS-02-build-harness-fwb.md
+    - docs/design/en/DS-02-build-harness-fwb.md
+    - docs/design/DS-05-check-tools-and-schemas.md
+    - docs/design/en/DS-05-check-tools-and-schemas.md
+    - plan-draft.md
+    - plan-draft.en.md
+  create:
+    - { path: tools/fwb/src/experiment.ts, role: "실험 모드의 단계, 판정, 기록 반입 검사" }
+    - { path: tools/fwb/test/experiment.test.ts, role: "AC-1~4(BH-11)" }
+    - { path: tools/verify/github/loc-ci.sh, role: "LOC 위반 draft PR 시험" }
+    - { path: docs/evaluations/phase0-exit.md, role: "Phase 0 종료 표" }
+    - { path: docs/evaluations/en/phase0-exit.md, role: "영어판" }
+non_goals:
+  - 피드백 대장의 fwb 항목(W0-17)
+  - fwb verify를 packages/sandbox로 바꾸기(W0-17 후보)
+  - V·U·GH·HC 시험의 재실행(기록된 결과와 그 뒤의 변경 여부만 확인)
+  - 취소된 작업이나 앞선 작업이 같은 브랜치에 남긴 코드의 검사(기존 한계, W0-17 후보)
+  - 같은 OS 사용자의 기록 위조 방지(계획서 §11.6 한계 1)

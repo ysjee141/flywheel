@@ -26,6 +26,17 @@ alias fwb="node $PWD/src/cli.ts"                  # Node 24 이상. 빌드 없�
 - 상태: `fwb status`, `fwb log <ID>`, `fwb doctor <ID>`.
 - 취소: `fwb cancel --reason "..."`. 대신하는 작업은 `fwb new --supersedes <ID>`.
 
+## 실험 (W0-16)
+
+답을 모르는 질문을 코드로 확인할 때 쓴다. 실험의 코드는 병합하지 않는다.
+
+1. AI가 `fwb new --experiment --risk R1 --title "..."`로 만든다. `task.yaml`의 `goal`과 `hypothesis.md`(가설, 통과 조건, 방법)를 쓰고 `fwb advance`를 실행한다. 그 뒤에는 둘 다 고칠 수 없다.
+2. AI가 시험하고 `result.md`(결과, 근거)를 쓴 뒤 `fwb advance`를 실행한다.
+3. 리더가 자기 터미널에서 `fwb confirm verdict --pass` 또는 `--fail`을 실행한다(`yes` 입력).
+4. AI가 기록을 커밋하고, `origin/main`에서 만든 다음 작업의 브랜치로 폴더만 가져온다: `git checkout <실험 브랜치> -- work/<ID>`. 거기서 `fwb retro <ID>`, `retro.md` 작성, `fwb advance <ID>`로 끝낸다.
+
+- 다음 작업의 브랜치를 실험 브랜치에서 만들지 않는다. `fwb new` 전에 있던 코드는 변경 범위 검사를 받지 않는다.
+
 ## 리더 확인 때 지킬 것
 
 1. `fwb confirm`은 리더 자신의 터미널에서 실행한다. Claude Code 세션 안이나 파이프 입력이면 거부된다.
