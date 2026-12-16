@@ -93,7 +93,8 @@ After W0-2, results come in as a git bundle (section 5.6). The Leader user never
 | `fwb verify` | Verify | Section 5.5. Creates `verify.json` |
 | `fwb review [--context <path>…] [--note <text>] [--codex-over-limit]` | Review | Section 5.7. Creates per-round verdict files and `review.json` |
 | `fwb confirm merge` | Merge | Leader only. Section 5.8 |
-| `fwb retro <id>` | After merge | Creates a `retro.md` template (times and counts from the chain). `fwb advance <id>` moves improvement candidates to the feedback ledger and marks the task done (W0-8) |
+| `fwb confirm verdict --pass\|--fail` | Experiment verdict | Leader only. Section 5.9 |
+| `fwb retro <id>` | After merge; for an experiment, after the verdict | Creates a `retro.md` template (times and counts from the chain). `fwb advance <id>` moves improvement candidates to the feedback ledger and marks the task done (W0-8) |
 | `fwb feedback [set <FB> --status …]` | Any | Ledger list (by impact × repeat), status change (W0-8) |
 | `fwb cancel --reason <reason>` | Any stage | Cancel. Records are kept |
 | `fwb status [<ID>]`, `fwb log <ID>` | - | Queries |
@@ -230,6 +231,14 @@ In Phase 1, the patch import (DS-12, §5.5.3) replaces this procedure.
 - The Leader verdict is `fwb confirm verdict --pass|--fail`. Without a verdict, the task cannot move to retro (BH-11).
 - Experiment code is not merged. To apply the result, create a normal task.
 
+**W0-16 implementation (`tools/fwb/src/experiment.ts`):**
+
+- The stages are `hypothesis` → `test` → `verdict` → `retro` → `done`. The first chain entry, not `task.yaml`, decides whether a task is an experiment.
+- `hypothesis.md` has the sections "가설" (hypothesis), "통과 조건" (pass condition), and "방법" (method). `result.md` has "결과" (result) and "근거" (evidence). With an empty pass condition, the task cannot enter the test stage.
+- A change to `task.yaml`, `hypothesis.md`, `result.md`, or `confirm-verdict.json` after the chain recorded it gives `FWB-SPEC-FROZEN`. Experiments have no rollback. If the hypothesis is wrong, cancel and start a new one.
+- There is one verdict. It is given in the Leader's terminal with the `fwb` from `main`. A `fail` verdict also goes on to retro.
+- **Carrying the record:** after the verdict, bring only `work/<ID>/` to the branch of the next task, made from `origin/main`, and finish the retro there. That task's PR may add this folder. Base must not have the record. The chain must be intact, hold the Leader's verdict, and end in `done`. The files must match the hashes in the chain. Anything outside the six known files is rejected (`FWB-PATH`).
+
 ### 5.10 Feedback Ledger (Phases 0–1, W0-8)
 
 One line per item in `work/feedback.jsonl`. Fields are the same as §9.7.2. In Phase 1, W1-13 moves them to `state.db`.
@@ -272,7 +281,7 @@ One line per item in `work/feedback.jsonl`. Fields are the same as §9.7.2. In P
 | Field | Format | Required |
 |---|---|---|
 | `id` | `tsk_` + 26 characters | Yes |
-| `kind` | Same as appendix D.1. The experiment flag is a separate field `mode` (`task` or `experiment`, default `task`) (OQ-06, built with experiment mode) | Yes |
+| `kind` | Same as appendix D.1. The experiment flag is a separate field `mode` (`task` or `experiment`, default `task`) (OQ-06). An experiment may omit `acceptance`, `verify`, and `change_scope` | Yes |
 | `verify` | Array of commands; each command is a string array | Yes (at least 1 even for R0) |
 | `supersedes` | Task ID | No |
 | `retired_ids` | Array of dropped acceptance criterion IDs | No |
@@ -287,6 +296,7 @@ One line per item in `work/feedback.jsonl`. Fields are the same as §9.7.2. In P
 |---|---|
 | `confirm-design.json` | `design_sha256`, `task_sha256`, `confirmed_by`, `at`, `tty: true` |
 | `confirm-merge.json` | `content_hash`, `reverify_sha256`, `typed_prefix`, `confirmed_by`, `at`, `fwb_blob`, `pr`, `merge_sha` |
+| `confirm-verdict.json` | `verdict` (`pass` or `fail`), `hypothesis_sha256`, `result_sha256`, `confirmed_by`, `at`, `tty: true`, `fwb_blob` |
 
 ## 7. Interface Signatures
 
@@ -398,7 +408,7 @@ Appendix E.5 of the plan defines BH as four groups (BH-01–04, 05–08, 09–12
 | 5. `confirm design`, `confirm merge`, PR squash merge and tree check | → verify: BH-06 (source), BH-07, BH-17, Extra-2 pass. This completes W0-6 (BH-01–12). **W0-6 result:** steps 1–5 plus BH-08 and the review verdict check (BH-05, BH-06 two vendors) pass with 13 cases in `tools/fwb/test/fwb.test.ts`. BH-09 and 11 remain in step 8 |
 | 6. Review input and Claude review | → verify: BH-05, BH-13 pass. **W0-7 result:** `tools/fwb/test/review.test.ts` |
 | 7. Codex wrapper and auth value scan | → verify: BH-14, BH-06 (two vendors) pass. **W0-7 result:** a fake Codex tested what the box shows (`/home` holds only the login, `/tmp` is empty, the repository is not visible), the usage block, and discarding on a leaked piece. BH-16 and build→design rollback are in `fwb.test.ts`. Real Claude and Codex runs are checked by W0-7's own review |
-| 8. Experiment mode, cancel, feedback ledger | → verify: BH-11, BH-16, BH-17 pass. This completes W0-7 and W0-8. **W0-8 result:** retro, ledger and the scope exception are in `tools/fwb/test/retro.test.ts`. The retros of the 8 merged tasks were written on the W0-8 branch, making ledger items FB-0001–0013. Experiment mode (BH-11) comes with the first experiment task |
+| 8. Experiment mode, cancel, feedback ledger | → verify: BH-11, BH-16, BH-17 pass. This completes W0-7 and W0-8. **W0-8 result:** retro, ledger and the scope exception are in `tools/fwb/test/retro.test.ts`. The retros of the 8 merged tasks were written on the W0-8 branch, making ledger items FB-0001–0013. **W0-16 result:** experiment mode (BH-11) is in `tools/fwb/test/experiment.test.ts` |
 | 9. Switch to `packages/sandbox` after W0-9 | → verify: BH-12 passes again with the same result |
 
 ## 13. Do Not
@@ -423,9 +433,9 @@ Appendix E.5 of the plan defines BH as four groups (BH-01–04, 05–08, 09–12
 | OQ-01 | Which identifying variables does Claude Code put in the Bash tool environment? | Check `env` in the pinned version. **Result (W0-10, 2.1.332):** `CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `CLAUDE_CODE_SESSION_ID`, `AI_AGENT`, and others | W0-6, resolved |
 | OQ-02 | Which `git` option combination reliably turns off filter and diff drivers for Leader-side clones and diffs? | **Resolved (W0-7):** cut off the global and system config (`GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`), add `--no-textconv --no-ext-diff`, and read files with `cat-file blob`. Section 9 item 2 | W0-7 |
 | OQ-03 | How to pre-fill a verification dependency cache from the lock file (network-less verification) | Check pnpm `fetch` and offline install. Deferred because W0-6 verify commands need no dependencies | W1-1 |
-| OQ-04 | Does committing `work/` to the repository make records too large? | Measure size at the end of Phase 0. If large, keep only `retro.md` and the chain, and archive the rest compressed. **W0-8 measurement:** 728 KB for 9 tasks (about 80 KB each, mostly review verdicts). Leave as is and measure again at the end of Phase 0 | W0-8 |
+| OQ-04 | Does committing `work/` to the repository make records too large? | Measure size at the end of Phase 0. If large, keep only `retro.md` and the chain, and archive the rest compressed. **W0-8 measurement:** 728 KB for 9 tasks (about 80 KB each, mostly review verdicts). **W0-16 measurement:** 1.9 MB for 22 tasks (about 1.2 MB by file size, about 40% of it review verdicts). Leave as is; OQ-07 decides how to archive | W0-8 |
 | OQ-05 | Where are the post-merge stages (retro, merge SHA) recorded? Nothing can be written to `main` directly, so W0-6 puts records up to `confirm-merge` in the PR | **Resolved (W0-8):** write the retro on a later task's branch with `fwb retro <id>` and bundle it into that PR. See section 5.10, as built in W0-8 | W0-8 |
-| OQ-06 | Experiment mode flag: `kind` (task, experiment) in section 6.1 clashes with `kind` (feature, ...) in appendix D.1 | **Decided (W0-8):** field name `mode` (`task`, `experiment`). Built with the first experiment task | W0-8 |
+| OQ-06 | Experiment mode flag: `kind` (task, experiment) in section 6.1 clashes with `kind` (feature, ...) in appendix D.1 | **Decided (W0-8):** field name `mode` (`task`, `experiment`). Built in W0-16 | W0-8, resolved |
 | OQ-07 | After `state.db` takes over task records in Phase 1, what happens to the Phase 0 `work/` already committed? The repository is public, so it cannot be removed from git history | Candidates: keep the folder as an archive, or delete it in a final commit and keep only the history. Decide with the OQ-04 measurement | Before the Phase 1 gate |
 | OQ-08 | After Phase 1, do per-task `analysis.md`, `design.md` and review verdicts live only in `state.db`, or do some stay in the repository? The ledger must not be exported (DS-22 section 9 item 3), but task documents are undecided. This trades the benefit in section 5.2 ("task history stays with the code") against what is made public | Decide which documents may be public and which may not | Before the Phase 1 gate |
 | OQ-09 | What replaces the parts of `fwb` that rely on git (excluding `work/` from the content hash, retro on the next branch and its scope exception, checking `confirm-merge.json` on `origin/main`) when they move to the core? | Design with DS-10 after OQ-07 and OQ-08 are decided | W1-13 |

@@ -261,7 +261,7 @@ export function validateSemantic(kind: SchemaKind, value: unknown, ctx: Semantic
 |---|---|
 | 1. Shared runner, baselines, waivers | → verify: Extra-3 and 4 pass |
 | 2. LOC counter and TS and Python range finding | → verify: KPI-06, Extra-1 and 2 pass |
-| 3. CI connection | → verify: violating PRs actually fail (Phase 0 exit condition) |
+| 3. CI connection | → verify: violating PRs actually fail (Phase 0 exit condition). **W0-16 result:** a test PR that listed its violation in its own baseline also failed at `Lint` (LOC-CI in `tools/verify/github/results.md`) |
 | 4. Mermaid checker | → verify: the plan's 18 pass; Extra-6 fails |
 | 5. Document checker | → verify: list false positives on the plan and design documents and waive or tune rules; Extra-5 and PL-03 pass |
 | 6. Schema bundle and semantic checks | → verify: all valid and invalid examples behave as expected; PL-10 (schema), Extra-7 |

@@ -261,7 +261,7 @@ export function validateSemantic(kind: SchemaKind, value: unknown, ctx: Semantic
 |---|---|
 | 1. 공통 실행기, 기준선, 면제 | → 검증: 추가-3·4 통과 |
 | 2. LOC 계산기와 TS·Python 범위 찾기 | → 검증: KPI-06, 추가-1·2 통과 |
-| 3. CI 연결 | → 검증: 위반 PR이 실제로 실패한다(Phase 0 종료 조건) |
+| 3. CI 연결 | → 검증: 위반 PR이 실제로 실패한다(Phase 0 종료 조건). **W0-16 결과:** 자기 기준선에 위반을 등록한 시험 PR도 `Lint`에서 실패했다(`tools/verify/github/results.md`의 LOC-CI) |
 | 4. Mermaid 검사기 | → 검증: 계획서 18개 통과, 추가-6 실패 |
 | 5. 문서 검사기 | → 검증: 계획서와 설계 문서에서 오탐 목록을 만들고 면제 또는 규칙 조정, 추가-5·PL-03 통과 |
 | 6. 스키마 묶음과 의미 검사 | → 검증: 유효·무효 예제 전부 기대대로, PL-10(스키마), 추가-7 |
