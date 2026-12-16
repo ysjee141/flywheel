@@ -32,12 +32,12 @@ acceptance:
     then: "리더 판정이 있고 done으로 끝난 온전한 기록만 통과한다. 판정 없음, done 아님, 사슬 훼손, 기록과 다른 파일, 목록에 없는 파일, base에 이미 있는 기록의 변경, 실험이 아닌 작업의 기록은 FWB-PATH다"
     verify: *t
   - id: AC-5
-    given: "50줄을 넘는 함수 하나를 더한 draft PR"
-    when: tools/verify/github/loc-ci.sh를 리더의 gh로 한 번 실행한다
-    then: "checks가 실패하고, 실패한 단계는 Lint뿐이며 로그에 시험 파일의 LOC 지적이 있다. PR은 닫히고 브랜치는 지워진다. 결과 행이 tools/verify/github/results.md에 있다"
+    given: "50줄을 넘는 함수 하나를 더하고, 그 위반을 PR 자신의 LOC 기준선에 등록한 draft PR"
+    when: tools/verify/github/loc-ci.sh를 리더의 gh로 실행한다
+    then: "checks가 실패하고, 시험 단계는 통과하고, 실패한 단계는 Lint뿐이며 로그에 시험 파일의 LOC 지적이 있다. PR은 닫히고 브랜치는 지워진다. 결과 행이 tools/verify/github/results.md에 있다"
     verify:
       kind: manual
-      ref: tools/verify/github/results.md의 LOC-CI 행(run 번호 포함)
+      ref: tools/verify/github/results.md의 LOC-CI 행(1회차와 2회차, run 번호 포함)
   - id: AC-6
     given: "계획서 §20의 Phase 0 종료 조건"
     when: docs/evaluations/phase0-exit.md와 영어판을 읽는다

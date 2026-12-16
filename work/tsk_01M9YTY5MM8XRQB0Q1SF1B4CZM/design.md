@@ -2,7 +2,7 @@
 
 ADR: docs/design/DS-02-build-harness-fwb.md (5.9 실험 모드, 6.1, 10 BH-11, 15 OQ-04·OQ-06).
 
-리더 결정(2026-12-16): 분석의 제안 1~6을 모두 승인했다. LOC 시험 PR을 공개 저장소에 한 번 여는 것도 승인했다.
+리더 결정(2026-12-16): 분석의 제안 1~6을 모두 승인했다. LOC 시험 PR을 공개 저장소에 한 번 여는 것도 승인했다. 1회차가 기준에 미달해, 시험 방식을 강화해 한 번 더 여는 것을 승인했다.
 
 ## 제안 방식과 대안
 
@@ -35,7 +35,9 @@ ADR: docs/design/DS-02-build-harness-fwb.md (5.9 실험 모드, 6.1, 10 BH-11, 1
 
 ### LOC 차단 실증
 
-- `gh-05.sh`와 같은 방식이다. 임시 worktree를 `origin/main`에서 만들고 함수 하나(60줄)를 든 파일을 더한다. draft PR을 열고 `checks`가 끝나기를 기다린다.
+- `gh-05.sh`와 같은 방식이다. 임시 worktree를 `origin/main`에서 만들고 함수 하나(60줄 이상)를 든 파일을 더한다. 그 위반을 PR 자신의 `tools/checks/baseline/loc.json`에 등록한다. draft PR을 열고 `checks`가 끝나기를 기다린다.
+- **기준선에 등록하는 이유(1회차 결과, PR 31):** `tools/checks/test/run.test.ts`의 AC-5가 저장소 전체를 검사한다. 등록하지 않으면 이 시험이 먼저 실패하고 `Lint`는 건너뛰어진다. 등록하면 시험은 PR의 기준선을 읽어 통과한다. `Lint`는 기준 커밋의 검사기와 기준선을 쓰므로 막아야 한다. 즉 PR이 자기 기준선을 고쳐도 막히는지를 함께 본다.
+- 로컬에서 같은 변경으로 확인했다. 저장소 전체 시험은 통과했고 기준 커밋의 기준선을 쓴 검사는 실패했다.
 - 통과 조건은 세 가지다. 결론이 `failure`다. 실패한 단계가 `Lint` 하나다. 로그에 시험 파일 이름이 든 LOC 지적이 있다.
 - 스크립트는 끝날 때 성공과 실패에 관계없이 PR을 닫고 브랜치를 지운다.
 
@@ -89,7 +91,7 @@ export function experimentRecord(c: Ctx, base: string, id: string): string | nul
 | AC-2 | `--pass`, `--fail` 각각 | `retro`를 거쳐 `done` |
 | AC-3 | `test` 뒤 `hypothesis.md`·`task.yaml` 변경, `verdict`에서 `result.md` 변경, 판정 뒤 `result.md` 변경 | `FWB-SPEC-FROZEN` |
 | AC-4 | 정상 반입과 명세에 적은 실패 사례 7개. 실험 코드를 함께 실은 경우 | 정상만 통과, 나머지 `FWB-PATH` |
-| AC-5 | 실제 draft PR 1회 | 위 통과 조건 세 가지 |
+| AC-5 | 기준선까지 바꾼 실제 draft PR(2회차) | 위 통과 조건 세 가지 |
 
 - 시험을 먼저 쓰고 실패를 확인한 뒤 구현한다.
 - 구현 뒤 반입 검사의 조건을 하나씩 지워, 시험이 실패하는지 확인한다.
@@ -99,7 +101,7 @@ export function experimentRecord(c: Ctx, base: string, id: string): string | nul
 1. `experiment.test.ts`를 쓰고 실패를 확인한다.
 2. 실험 모드를 구현한다. AC-1~3이 통과한다.
 3. 반입 검사를 구현한다. AC-4와 기존 `fwb` 시험 전체가 통과한다.
-4. `loc-ci.sh`를 한 번 실행하고 결과 행을 적는다(AC-5).
+4. `loc-ci.sh`를 고쳐 2회차를 실행하고 결과 행을 적는다(AC-5).
 5. 종료 표, DS-02, DS-05, 계획서, 런북을 고친다. `docs`와 `loc` 검사가 새 지적 없이 끝난다.
 6. `fwb verify` 안에서는 의존성이 없어 `fwb` 시험이 건너뛰어진다. 그래서 로컬 결과를 리뷰 note에 넣는다.
 
@@ -132,5 +134,5 @@ export function experimentRecord(c: Ctx, base: string, id: string): string | nul
 
 - 실험에 되돌리기나 가설 수정 길을 만들지 않는다.
 - 반입 예외를 취소된 작업이나 일반 작업으로 넓히지 않는다.
-- LOC 시험 PR을 병합하거나, 승인받은 한 번을 넘겨 열지 않는다. 다시 열어야 하면 리더에게 먼저 묻는다.
+- LOC 시험 PR을 병합하거나, 승인받은 두 번(1회차 PR 31, 2회차)을 넘겨 열지 않는다. 다시 열어야 하면 리더에게 먼저 묻는다.
 - 실행하지 않은 시험을 종료 표에 "통과"라고 적지 않는다.
