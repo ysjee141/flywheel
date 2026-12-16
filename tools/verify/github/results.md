@@ -49,3 +49,13 @@
   4. `gh`: `You are not logged into any GitHub hosts`, rc 1
   5. `git.exe`: `not found`, rc 127. 호스트(리더 쪽)에는 있으므로(GH-01.5h) `/mnt/c`가 세션에서 보이지 않는 것이다
   6. `~/.ssh`, `~/.config/gh`, `~/.git-credentials`: 셋 다 없음. 3번이 DNS에서 멈춰도 SSH 키가 없다는 것을 직접 보인다
+
+## LOC 차단 (W0-16)
+
+`tools/verify/github/loc-ci.sh` (2026-12-16). 50줄을 넘는 함수 하나를 더한 draft PR을 열었다가 닫았다.
+
+| ID | 조건 | 결과 | 근거 |
+|---|---|---|---|
+| LOC-CI 1회차 | 50줄 넘는 함수를 더한 PR | 기준 미달 | checks failure, PR 31, run 49745632805. 실패한 단계는 `Lint`가 아니라 시험 단계다. 지적은 `LOC-51 tools/verify/github/loc-ci-probe.ts:1 probe has 61 lines` |
+
+- 1회차에서 PR은 막혔다. 저장소 전체를 검사하는 시험(`tools/checks/test/run.test.ts`의 AC-5)이 같은 LOC 지적으로 먼저 실패했고, `Lint` 단계는 건너뛰었다. 그래서 기준 커밋의 검사기로 막는 `Lint` 단계 자체는 확인하지 못했다.
