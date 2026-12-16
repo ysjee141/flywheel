@@ -23,9 +23,13 @@ export function checkFrozenRecord(c: Ctx) {
   }
 }
 
+/** Text inside HTML comments, closed or not, does not count as written. */
+const noComments = (text: string) => text.replace(/<!--[\s\S]*?(-->|$)/g, "");
+
+/** After requireArtifact on the same comment-free text, so the heading exists. */
 function requirePassCondition(c: Ctx) {
-  const text = readFileSync(path.join(c.dir, "hypothesis.md"), "utf8").replace(/<!--[\s\S]*?-->/g, "");
-  const lines = text.split("\n"), start = lines.findIndex((l) => /^#+\s*통과 조건/.test(l));
+  const lines = noComments(readFileSync(path.join(c.dir, "hypothesis.md"), "utf8")).split("\n");
+  const start = lines.findIndex((l) => /^#{1,6}\s+통과 조건/.test(l));
   const level = /^#+/.exec(lines[start])![0].length;
   const rest = lines.slice(start + 1), end = rest.findIndex((l) => (/^(#+)\s/.exec(l)?.[1].length ?? 99) <= level);
   if (!(end < 0 ? rest : rest.slice(0, end)).some((l) => l.trim() && !/^#+\s/.test(l))) throw new FwbError("FWB-ARTIFACT", "hypothesis.md has no pass condition. Write it before the test");
@@ -35,13 +39,13 @@ export function advanceExperiment(c: Ctx): Stage {
   const step = (stage: Stage, files: string[]) => record(c, { actor: "agent", stage, action: "advance", content_hash: null,
     files: Object.fromEntries(files.map((f) => [f, fileHash(c.dir, f)])) }).stage;
   if (c.stage === "hypothesis") {
-    requireArtifact(c.dir, "hypothesis.md");
+    requireArtifact(c.dir, "hypothesis.md", noComments);
     requirePassCondition(c);
     return step("test", ["hypothesis.md", "task.yaml"]);
   }
   checkFrozenRecord(c);
   if (c.stage === "test") {
-    requireArtifact(c.dir, "result.md");
+    requireArtifact(c.dir, "result.md", noComments);
     return step("verdict", ["result.md"]);
   }
   if (isJudged(c.chain)) throw new FwbError("FWB-STAGE", `the verdict is recorded. Next: fwb retro ${c.id}`, 4);

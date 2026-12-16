@@ -71,10 +71,10 @@ export function newTask(repo: RepoView, o: { risk: string; title: string; supers
   return id;
 }
 
-export function requireArtifact(dir: string, f: string) {
+export function requireArtifact(dir: string, f: string, clean = (text: string) => text) {
   const p = path.join(dir, f);
   if (!existsSync(p)) throw new FwbError("FWB-ARTIFACT", `${f} is missing. Write it in work/${path.basename(dir)}/`);
-  const heads = readFileSync(p, "utf8").split("\n").filter((l) => /^#{1,6}\s/.test(l)).map((l) => l.replace(/^#+\s*/, ""));
+  const heads = clean(readFileSync(p, "utf8")).split("\n").filter((l) => /^#{1,6}\s/.test(l)).map((l) => l.replace(/^#+\s*/, ""));
   const missing = (SECTIONS[f] ?? []).filter((s) => !heads.some((h) => h.startsWith(s)));
   if (missing.length) throw new FwbError("FWB-ARTIFACT", `${f} lacks sections: ${missing.join(", ")} (D-25)`);
 }

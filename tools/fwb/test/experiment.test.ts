@@ -49,6 +49,9 @@ test("AC-1: hypothesis.md needs every section and a pass condition; result.md en
     HYPOTHESIS.replace("## 방법", "## 다른 절"),
     HYPOTHESIS.replace("- p95 300ms 이하", ""),
     HYPOTHESIS.replace("- p95 300ms 이하", "<!-- 여기에\n쓴다 -->"),
+    HYPOTHESIS.replace("## 통과 조건\n\n- p95 300ms 이하", "<!--\n## 통과 조건\n\n- p95 300ms 이하\n-->"),
+    HYPOTHESIS.replace("## 가설", "<!-- ## 가설 -->\n<!--\n## 가설\n-->"),
+    HYPOTHESIS.replace("## 방법", "<!-- 닫지 않은 주석\n## 방법"),
   ]) {
     s.write(`work/${id}/hypothesis.md`, bad);
     fails(s.fwb(["advance"]), "FWB-ARTIFACT");
@@ -59,8 +62,10 @@ test("AC-1: hypothesis.md needs every section and a pass condition; result.md en
   s.write(`work/${id}/hypothesis.md`, HYPOTHESIS.replace("- p95", "### 지연\n\n- p95"));
   ok(s.fwb(["advance"])); assert.equal(stage(s, id), "test");
   fails(s.fwb(["advance"]), "FWB-ARTIFACT");
-  s.write(`work/${id}/result.md`, "## 결과\n");
-  fails(s.fwb(["advance"]), "FWB-ARTIFACT");
+  for (const bad of ["## 결과\n", "## 결과\n\n<!--\n## 근거\n-->\n"]) {
+    s.write(`work/${id}/result.md`, bad);
+    fails(s.fwb(["advance"]), "FWB-ARTIFACT");
+  }
   fails(s.fwb(["back", "--to", "design", "--reason", "x"]), "FWB-STAGE");
   s.write(`work/${id}/result.md`, RESULT);
   ok(s.fwb(["advance"])); assert.equal(stage(s, id), "verdict");
