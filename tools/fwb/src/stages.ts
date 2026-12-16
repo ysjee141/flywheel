@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import path from "node:path";
 import { judgeWrite, matchGlob, normalizePath } from "../../../packages/policy/src/paths.ts";
 import { appendChain, readChain, verifyChain, verifyEntries, type ChainEntry, type ChainInput, type Stage } from "./chain.ts";
+import { advanceExperiment, experimentRecordProblem, isExperiment } from "./experiment.ts";
 import { writeLedger } from "./feedback.ts";
 import { applyRetro } from "./retro.ts";
 import { FwbError, RepoView, sha256 } from "./repo.ts";
@@ -17,6 +18,8 @@ const HARNESS = ["**/AGENTS.md", "**/CLAUDE.md", "tools/fwb/**", "tools/checks/*
 const SECTIONS: Record<string, string[]> = {
   "analysis.md": ["소개", "기존 방식", "모르는 것", "참고"],
   "design.md": ["제안 방식", "구조", "시험 계획", "작업", "되돌리기", "하지 말 것"],
+  "hypothesis.md": ["가설", "통과 조건", "방법"],
+  "result.md": ["결과", "근거"],
 };
 
 export interface Ctx { repo: RepoView; id: string; dir: string; chain: ChainEntry[]; stage: Stage }
@@ -31,10 +34,10 @@ export function listTasks(repo: RepoView): string[] {
 /** Opens a task; every command goes through here so a broken chain stops everything. */
 export function open(repo: RepoView, id?: string): Ctx {
   if (!id) {
-    // Merged tasks wait for a retro, and a retro rides on another task's branch: both need an explicit ID.
+    // Merged tasks and judged experiments wait for a retro, and a retro rides on another task's branch: both need an explicit ID.
     const active = listTasks(repo).filter((t) => {
       const last = readChain(workDir(repo.root, t)).at(-1);
-      return last && !["done", "cancelled", "retro"].includes(last.stage) && last.action !== "confirm-merge";
+      return last && !["done", "cancelled", "retro"].includes(last.stage) && !["confirm-merge", "confirm-verdict"].includes(last.action);
     });
     if (!active.length) throw new FwbError("FWB-ID", "no active task. Start one with fwb new --risk R1 --title <title>, or see fwb status", 5);
     if (active.length > 1) throw new FwbError("FWB-ID", `${active.length} active tasks (${active.join(", ")}). Give a task ID`, 2);
@@ -54,7 +57,7 @@ function record(c: Ctx, input: Omit<ChainInput, "risk" | "commit"> & { risk?: st
   return e;
 }
 
-export function newTask(repo: RepoView, o: { risk: string; title: string; supersedes?: string; dependsOn?: string[] }): string {
+export function newTask(repo: RepoView, o: { risk: string; title: string; supersedes?: string; dependsOn?: string[]; experiment?: boolean }): string {
   if (o.risk === "R3") throw new FwbError("FWB-RISK", "R3 tasks are not run with fwb (§11.6 rule 1)");
   if (!RISK_ORDER.includes(o.risk)) throw new FwbError("FWB-SPEC", `risk must be R0, R1 or R2: ${o.risk}`, 2);
   if (!o.title) throw new FwbError("FWB-SPEC", "--title is required", 2);
@@ -62,13 +65,13 @@ export function newTask(repo: RepoView, o: { risk: string; title: string; supers
   const dir = workDir(repo.root, id);
   mkdirSync(dir, { recursive: true });
   writeFileSync(path.join(dir, "task.yaml"), draftTask(id, o.title, o.risk, {
-    ...(o.supersedes ? { supersedes: o.supersedes } : {}), ...(o.dependsOn?.length ? { depends_on: o.dependsOn } : {}) }));
-  appendChain(dir, { actor: "agent", stage: "analysis", action: "new", files: { "task.yaml": fileHash(dir, "task.yaml") },
+    ...(o.experiment ? { mode: "experiment" as const } : {}), ...(o.supersedes ? { supersedes: o.supersedes } : {}), ...(o.dependsOn?.length ? { depends_on: o.dependsOn } : {}) }));
+  appendChain(dir, { actor: "agent", stage: o.experiment ? "hypothesis" : "analysis", action: "new", files: { "task.yaml": fileHash(dir, "task.yaml") },
     content_hash: null, commit: repo.rev("HEAD"), risk: o.risk });
   return id;
 }
 
-function requireArtifact(dir: string, f: string) {
+export function requireArtifact(dir: string, f: string) {
   const p = path.join(dir, f);
   if (!existsSync(p)) throw new FwbError("FWB-ARTIFACT", `${f} is missing. Write it in work/${path.basename(dir)}/`);
   const heads = readFileSync(p, "utf8").split("\n").filter((l) => /^#{1,6}\s/.test(l)).map((l) => l.replace(/^#+\s*/, ""));
@@ -79,6 +82,7 @@ function requireArtifact(dir: string, f: string) {
 function specProblems(c: Ctx, task: Task) {
   const p = checkTask(task, c.repo.root);
   if (task.id !== c.id) p.push(`id ${task.id} does not match folder ${c.id}`);
+  if ((task.mode === "experiment") !== isExperiment(c.chain)) p.push("mode cannot change after fwb new");
   const maxRisk = Math.max(...c.chain.map((e) => RISK_ORDER.indexOf(e.risk)));
   if (RISK_ORDER.indexOf(task.risk) < maxRisk) p.push(`risk cannot be lowered below ${RISK_ORDER[maxRisk]} (§11.6 rule 7)`);
   return p;
@@ -144,7 +148,9 @@ export function buildChecks(c: Ctx, task: Task) {
     if (ch.mode === "120000") throw new FwbError("FWB-SYMLINK", `${ch.path} is a symbolic link. Symlinks are not allowed`);
     if (ch.path.startsWith("work/") && !ch.path.startsWith(`work/${c.id}/`)) {
       if (retroChange(c, base, ch.path)) continue;
-      throw new FwbError("FWB-PATH", `${ch.path} belongs to another task record`);
+      const why = experimentRecordProblem(c, base, ch.path);
+      if (why === null) continue;
+      throw new FwbError("FWB-PATH", `${ch.path} belongs to another task record (${why})`);
     }
     const n = normalizePath(ch.path, root);
     if (!n.ok) throw new FwbError("FWB-PATH", `${ch.path}: ${n.reason}`);
@@ -241,6 +247,7 @@ export function advance(c: Ctx): Stage {
   const { task } = loadTask(c.dir);
   const p = specProblems(c, task);
   if (p.length) throw new FwbError("FWB-SPEC", p.join("\n"), 2);
+  if (isExperiment(c.chain)) return advanceExperiment(c);
   checkFrozen(c);
   const agent = { actor: "agent" as const };
   switch (c.stage) {
@@ -323,7 +330,7 @@ export function doctor(repo: RepoView, id: string): string[] {
   // analysis.md, design.md and task.yaml may change before build; the frozen check covers them after.
   const latest: Record<string, string> = {};
   for (const e of readChain(dir)) Object.assign(latest, e.files);
-  for (const f of ["verify.json", "review.json", "confirm-design.json", "confirm-merge.json", "retro.md"]) {
+  for (const f of ["verify.json", "review.json", "confirm-design.json", "confirm-merge.json", "hypothesis.md", "result.md", "confirm-verdict.json", "retro.md"]) {
     if (!latest[f]) continue;
     if (!existsSync(path.join(dir, f))) problems.push(`${f} is recorded in the chain but missing`);
     else if (fileHash(dir, f) !== latest[f]) problems.push(`${f} changed outside the chain`);

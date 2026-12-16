@@ -5,6 +5,7 @@ import { closeSync, existsSync, openSync, readFileSync, readSync, writeFileSync 
 import os from "node:os";
 import path from "node:path";
 import { checkClean, fileHash, readVerify, record, type Ctx } from "./stages.ts";
+import { checkFrozenRecord, isJudged } from "./experiment.ts";
 import { FwbError, sha256 } from "./repo.ts";
 import { loadTask } from "./task.ts";
 import { prBody, type ChangedFile, type Verdict } from "./prbody.ts";
@@ -56,6 +57,23 @@ export function confirmDesign(c: Ctx) {
     confirmed_by: os.userInfo().username, at: Date.now(), tty: true };
   writeFileSync(path.join(c.dir, "confirm-design.json"), JSON.stringify(rec, null, 2) + "\n");
   record(c, { actor: "leader", stage: "design", action: "confirm-design", files: { "confirm-design.json": fileHash(c.dir, "confirm-design.json") }, content_hash: null });
+}
+
+/** The leader's verdict on an experiment; without it there is no retro (BH-11). */
+export function confirmVerdict(c: Ctx, pass: boolean, fail: boolean) {
+  checkEnv();
+  if (pass === fail) throw new FwbError("FWB-SPEC", "give exactly one of --pass and --fail", 2);
+  const fwbBlob = checkSource(c);
+  if (c.stage !== "verdict" || isJudged(c.chain)) throw new FwbError("FWB-STAGE", `task is in ${c.stage}${isJudged(c.chain) ? " and already has a verdict" : ", not verdict"}`, 4);
+  checkFrozenRecord(c);
+  const verdict = pass ? "pass" : "fail";
+  console.log(`${loadTask(c.dir).task.title}\n\n${readFileSync(path.join(c.dir, "hypothesis.md"), "utf8")}\n${readFileSync(path.join(c.dir, "result.md"), "utf8")}`);
+  if (ask(`Record the verdict "${verdict}"? Type yes: `) !== "yes") throw new FwbError("FWB-CONFIRM-INPUT", "no verdict recorded");
+  const rec = { verdict, hypothesis_sha256: fileHash(c.dir, "hypothesis.md"), result_sha256: fileHash(c.dir, "result.md"),
+    confirmed_by: os.userInfo().username, at: Date.now(), tty: true, fwb_blob: fwbBlob };
+  writeFileSync(path.join(c.dir, "confirm-verdict.json"), JSON.stringify(rec, null, 2) + "\n");
+  record(c, { actor: "leader", stage: "verdict", action: "confirm-verdict", files: { "confirm-verdict.json": fileHash(c.dir, "confirm-verdict.json") }, content_hash: null });
+  console.log(`verdict ${verdict} recorded. Next: fwb retro ${c.id}`);
 }
 
 const gh = (args: string[], cwd: string, input?: string) => execFileSync("gh", args, { cwd, encoding: "utf8", input }).trim();
