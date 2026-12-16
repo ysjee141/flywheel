@@ -95,3 +95,16 @@ CLOSED merged=null draft=true
 tools/checks/baseline/loc.json +1 -0
 tools/verify/github/loc-ci-probe.ts +61 -0
 ```
+
+두 PR은 병합 없이 닫혔다. 원격에 남은 시험 브랜치는 0개다.
+
+```text
+$ for n in 31 32; do gh pr view $n --json number,state,mergedAt,headRefName -q '"PR \(.number) \(.state) merged=\(.mergedAt) \(.headRefName)"'; done
+PR 31 CLOSED merged=null loc-ci-probe-9442830
+PR 32 CLOSED merged=null loc-ci-probe-2899626375
+```
+
+```text
+$ git ls-remote --heads origin 'loc-ci-probe-*' | wc -l
+0
+```
