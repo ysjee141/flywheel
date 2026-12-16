@@ -245,8 +245,7 @@ export function advance(c: Ctx): Stage {
       files: { "retro.md": fileHash(c.dir, "retro.md"), "feedback.jsonl": fileHash(path.join(c.repo.root, "work"), "feedback.jsonl") } }).stage;
   }
   const { task } = loadTask(c.dir);
-  const p = specProblems(c, task);
-  if (p.length) throw new FwbError("FWB-SPEC", p.join("\n"), 2);
+  specCheck(c);
   if (isExperiment(c.chain)) return advanceExperiment(c);
   checkFrozen(c);
   const agent = { actor: "agent" as const };

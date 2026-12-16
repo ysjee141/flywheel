@@ -217,11 +217,16 @@ function forge(s: Sandbox, id: string, o: { first?: Stage; judge?: "leader" | "a
   add("agent", o.first ?? "hypothesis", "new"); add(o.judge ?? "leader", "verdict", "confirm-verdict"); add("agent", o.last ?? "done", "advance");
 }
 
+const FORGED = "tsk_01M9YTY5MM8XRQB0Q1SF1B4CZM";
+function inBuild(s: Sandbox): string {
+  const id = s.task("R1"); s.analysis(id); s.design(id); s.commit("spec");
+  ok(s.fwb(["advance", id])); ok(s.fwb(["advance", id])); s.commit("to build");
+  return id;
+}
+
 test("AC-4: each record condition holds on its own", { skip }, () => {
-  const s = new Sandbox();
-  const next = s.task("R1"); s.analysis(next); s.design(next); s.commit("spec");
-  ok(s.fwb(["advance", next])); ok(s.fwb(["advance", next])); s.commit("to build");
-  const at = s.git("rev-parse", "HEAD"), id = "tsk_01M9YTY5MM8XRQB0Q1SF1B4CZM", chain = `work/${id}/chain.jsonl`;
+  const s = new Sandbox(); const next = inBuild(s);
+  const at = s.git("rev-parse", "HEAD"), id = FORGED, chain = `work/${id}/chain.jsonl`;
   const refused = (msg: RegExp, make: () => void) => {
     make(); s.commit("record");
     const r = s.fwb(["advance", next]); fails(r, "FWB-PATH"); assert.match(r.out, msg);
@@ -233,12 +238,12 @@ test("AC-4: each record condition holds on its own", { skip }, () => {
   refused(/chain is broken/, () => { forge(s, id); s.write(chain, s.read(chain).replace('"risk":"R1"', '"risk":"R0"')); });
   forge(s, id); s.commit("record");
   ok(s.fwb(["advance", next]));                                       // the control: nothing broken
+});
 
-  // the same valid record, already at base, then extended with a consistent new result
-  s.git("checkout", "-q", "-b", "later");
-  s.fwb(["cancel", "--reason", "x", next]); s.commit("cancel");
-  const later = s.task("R1"); s.analysis(later); s.design(later); s.commit("spec");
-  ok(s.fwb(["advance", later])); ok(s.fwb(["advance", later]));
+test("AC-4: a record at base stays closed even when extended consistently", { skip }, () => {
+  const s = new Sandbox(), id = FORGED;
+  forge(s, id); s.commit("record");
+  const later = inBuild(s);
   s.write(`work/${id}/result.md`, "rewritten\n");
   appendChain(path.join(s.root, `work/${id}`), { actor: "agent", stage: "done", action: "advance", content_hash: null, risk: "R1",
     files: { "result.md": createHash("sha256").update("rewritten\n").digest("hex") }, commit: s.git("rev-parse", "HEAD") });
