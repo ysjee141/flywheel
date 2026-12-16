@@ -40,7 +40,7 @@ function toVerdict(s: Sandbox): string {
 }
 const judge = (s: Sandbox, id: string, flag = "--pass") => s.fwb(["confirm", "verdict", flag, id], { tty: true, input: "yes\n" });
 
-test("AC-1: hypothesis.md needs every section and a pass condition; result.md ends the test stage", { skip }, () => {
+test("AC-1: hypothesis.md needs every section and a pass condition", { skip }, () => {
   const s = new Sandbox(); const id = experiment(s);
   assert.equal(stage(s, id), "hypothesis");
   assert.match(s.read(`work/${id}/task.yaml`), /^mode: experiment$/m);
@@ -61,6 +61,11 @@ test("AC-1: hypothesis.md needs every section and a pass condition; result.md en
   fails(s.fwb(["advance"]), "FWB-ARTIFACT");
   s.write(`work/${id}/hypothesis.md`, HYPOTHESIS.replace("- p95", "### 지연\n\n- p95"));
   ok(s.fwb(["advance"])); assert.equal(stage(s, id), "test");
+});
+
+test("AC-1: result.md ends the test stage", { skip }, () => {
+  const s = new Sandbox(); const id = experiment(s);
+  s.write(`work/${id}/hypothesis.md`, HYPOTHESIS); ok(s.fwb(["advance"]));
   fails(s.fwb(["advance"]), "FWB-ARTIFACT");
   for (const bad of ["## 결과\n", "## 결과\n\n<!--\n## 근거\n-->\n"]) {
     s.write(`work/${id}/result.md`, bad);
