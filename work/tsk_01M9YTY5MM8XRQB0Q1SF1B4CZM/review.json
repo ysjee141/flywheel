@@ -2,7 +2,7 @@
   {
     "schema": 1,
     "task_id": "tsk_01M9YTY5MM8XRQB0Q1SF1B4CZM",
-    "head_sha": "039564efb65ac7837ea2e3579969c101e3b035c5",
+    "head_sha": "20a668c8a98238b90e307b8f1260b106784466bc",
     "reviewer": {
       "vendor": "anthropic",
       "model": "claude-sonnet-5-5",
@@ -12,85 +12,85 @@
     "checked": [
       {
         "criterion": "AC-1",
-        "result": "fail",
-        "evidence": "experiment.ts:26-32 requirePassCondition은 HTML 주석을 지운 뒤 '통과 조건' 제목을 찾는다. 그런데 stages.ts:74-79 requireArtifact는 주석을 지우지 않은 원문에서 제목을 찾는다. 제목이 주석 안에만 있으면 requireArtifact는 통과하고 requirePassCondition에서 lines[-1]이 undefined가 된다. 그 결과 FWB-ARTIFACT가 아니라 TypeError가 나고 cli.ts:108이 종료 코드 70으로 처리한다. 이는 AC-1의 '나머지는 FWB-ARTIFACT'와 어긋난다. 시험은 experiment.test.ts:51의 주석 본문 경우만 다루고, 제목이 주석 안에 있는 경우는 다루지 않는다."
+        "result": "pass",
+        "evidence": "1회차 TypeError는 고쳐졌다. experiment.ts:27 noComments가 닫지 않은 주석까지 지운다. requireArtifact(experiment.ts:42,48)와 requirePassCondition(experiment.ts:31-32)이 같은 주석 없는 글에서 제목을 찾는다. 따라서 제목이 주석 안에만 있으면 FWB-ARTIFACT가 난다. stages.ts:74-79의 clean 인자 기본값은 항등이라 일반 작업은 그대로다. 시험은 experiment.test.ts에서 주석 속 제목, 닫지 않은 주석, result.md 주석 경우를 더했다(fix.diff 67-91). 시험을 직접 실행하지는 못했고, 코드와 작성자가 알린 207건 통과 보고를 근거로 했다."
       },
       {
         "criterion": "AC-2",
         "result": "pass",
-        "evidence": "experiment.ts:47-48은 판정 없는 advance를 FWB-CONFIRM-NEEDED로 거부한다. confirm.ts:63-67은 checkEnv와 pass===fail 검사를 하고, 기록은 ask 뒤에 쓴다(confirm.ts:71-75). 따라서 잘못된 confirm은 기록을 남기지 않는다. 시험 실행 결과는 직접 확인하지 못했고 코드만 읽었다."
+        "evidence": "experiment.ts:51-52는 판정 없는 advance를 FWB-CONFIRM-NEEDED로 거부한다. confirm.ts:64-65는 checkEnv와 pass===fail 검사를 먼저 하고, 기록은 ask 뒤인 confirm.ts:72-75에서 쓴다. 잘못된 confirm은 기록을 남기지 않는다. retro.ts:51-52는 판정 없이는 FWB-STAGE로 거부한다. 시험은 experiment.test.ts:91-121에 있다."
       },
       {
         "criterion": "AC-3",
         "result": "pass",
-        "evidence": "experiment.ts:18-24 checkFrozenRecord가 task.yaml, hypothesis.md, result.md, confirm-verdict.json의 해시를 검사한다. 이 검사는 advance(experiment.ts:42)와 confirm verdict(confirm.ts:68)에서 호출된다. retro 쪽 호출은 retro.ts를 읽지 않아 확인하지 못했다."
+        "evidence": "checkFrozenRecord(experiment.ts:18-24)는 task.yaml, hypothesis.md, result.md, confirm-verdict.json의 해시를 검사한다. advance(experiment.ts:46), confirm verdict(confirm.ts:68), retro(retro.ts:51)가 이 검사를 부른다. 시험은 experiment.test.ts:144-146에 있다."
       },
       {
         "criterion": "AC-4",
         "result": "pass",
-        "evidence": "experiment.ts:52-68 experimentRecordProblem이 base에 이미 있는 기록, 목록에 없는 파일, 사슬 훼손, 실험이 아닌 작업, 판정 없음이나 done 아님, 기록과 다른 파일을 모두 거부한다. 호출부(stages.ts의 verify 전환)는 직접 확인하지 못했다."
+        "evidence": "experimentRecordProblem(experiment.ts:56-73)이 base에 이미 있는 기록, 목록에 없는 파일, 사슬 훼손, 실험이 아닌 작업, 판정 없음이나 done 아님, 기록과 다른 파일을 각각 거부한다. 시험은 experiment.test.ts:190-247에 있다."
       },
       {
         "criterion": "AC-5",
-        "result": "not_checked",
-        "evidence": "수동 근거(results.md, gh run)는 이 폴더만으로 재확인할 수 없어 검토하지 않았다."
+        "result": "fail",
+        "evidence": "results.md:57-60에 1회차(기준 미달)와 2회차(통과) 행, run 번호, Lint 실패 단계(results.md:80), LOC-51 로그(results.md:89), PR 32가 CLOSED draft인 출력(results.md:93-96)이 있다. 시험 단계 통과도 results.md:79에 있다. 그러나 '브랜치는 지워진다'를 보이는 기록이 저장소에 없다. git ls-remote 결과는 작성자의 말뿐이고 results.md에 없다. gh pr view 출력에도 headRefName이나 삭제 여부가 없다. loc-ci.sh:14의 삭제 코드와 stderr 경고만 있다. 1회차 PR 31이 닫혔다는 기록도 없다."
       },
       {
         "criterion": "AC-6",
-        "result": "not_checked",
-        "evidence": "phase0-exit.md의 증거 경로와 판정, 계획서와의 일치는 이번 검토에서 읽지 않았다."
+        "result": "pass",
+        "evidence": "phase0-exit.md:15-25는 조건마다 증거 경로, 잰 날, 그 뒤의 변경, 판정을 적었다. HC 필수 범위는 :31, HC-10 미판정은 :32와 :39, D-11 재검토는 :44-48, work/ 크기는 :52-53에 있다. en/phase0-exit.md도 같은 내용이다(:9, :23, :25, :31-32, :42, :52). 계획서 plan-draft.md:2606, 2695, 3223과 DS-02:436, DS-05:264가 이 결과와 맞는다."
       }
     ],
     "findings": [
       {
         "severity": "medium",
-        "file": "tools/fwb/src/experiment.ts",
-        "line": 28,
-        "claim": "'통과 조건' 제목이 HTML 주석 안에만 있으면 requireArtifact(stages.ts:77)는 통과한다. 그다음 requirePassCondition이 주석을 지우면 start=-1이 되고, 29행의 lines[start]가 undefined라서 TypeError가 난다. AC-1이 요구하는 FWB-ARTIFACT 대신 스택 트레이스와 종료 코드 70이 나온다. 전진은 막히지만 오류 규칙과 안내가 틀리다.",
-        "reproduction": "fwb new --experiment로 작업을 만든 뒤 hypothesis.md를 '## 가설\\n\\nx\\n\\n<!--\\n## 통과 조건\\n- p95 300ms\\n-->\\n\\n## 방법\\n\\ny\\n'로 쓰고 fwb advance를 실행한다. 기대는 FWB-ARTIFACT와 종료 코드 1이다. 실제는 'TypeError: Cannot read properties of undefined'와 종료 코드 70이다. 고치려면 requireArtifact와 같은 방식으로 start<0일 때 FWB-ARTIFACT를 던지거나, 주석을 지운 텍스트에서 절을 검사한다."
+        "file": "tools/verify/github/results.md",
+        "line": 93,
+        "claim": "AC-5가 요구하는 '브랜치는 지워진다'를 보이는 기록이 저장소에 없다. results.md는 PR 32가 CLOSED라는 출력까지만 있고, 원격에 loc-ci-probe-2899626375 브랜치가 없다는 증거는 없다. 작성자가 git ls-remote로 확인했다고 알렸지만 파일에는 남기지 않았다. 1회차 PR 31이 닫혔는지와 그 브랜치가 지워졌는지도 기록이 없다. 수동 기준은 저장소의 기록으로 판정하므로 기준을 충족하지 못한다.",
+        "reproduction": "files/tools/verify/github/results.md에서 'ls-remote', 'delete', '지워' 등을 검색한다. LOC 절(53-97행)에는 해당 출력이 없다. 고치려면 `git ls-remote --heads origin 'loc-ci-probe-*'`의 빈 출력과 PR 31의 `gh pr view 31 --json state` 출력을 results.md에 붙인다."
       }
     ]
   },
   {
     "schema": 1,
     "task_id": "tsk_01M9YTY5MM8XRQB0Q1SF1B4CZM",
-    "head_sha": "039564efb65ac7837ea2e3579969c101e3b035c5",
+    "head_sha": "20a668c8a98238b90e307b8f1260b106784466bc",
     "reviewer": {
       "vendor": "openai",
       "model": "GPT-6",
       "session_id": "unknown"
     },
-    "verdict": "inconclusive",
+    "verdict": "pass",
     "checked": [
       {
         "criterion": "AC-1",
         "result": "pass",
-        "evidence": "`files/tools/fwb/src/experiment.ts:26-45`는 hypothesis의 필수 파일·통과 조건과 test의 result 파일을 검사해 각각 FWB-ARTIFACT를 낸다. `files/tools/fwb/test/experiment.test.ts`의 AC-1 사례는 조건 누락·주석만·result 누락을 다룬다."
+        "evidence": "`files/tools/fwb/src/experiment.ts:26-49`는 HTML 주석을 제거한 뒤 hypothesis의 필수 절과 통과 조건 본문을 검사하고, test 단계에서 result의 필수 절을 확인한다. `files/tools/fwb/test/experiment.test.ts:43-76`에는 누락·빈 값·주석 안의 절·닫히지 않은 주석 사례와 정상 진행 사례가 있다."
       },
       {
         "criterion": "AC-2",
         "result": "pass",
-        "evidence": "`files/tools/fwb/src/experiment.ts:47-48`, `files/tools/fwb/src/confirm.ts`의 `confirmVerdict`, `files/tools/fwb/src/retro.ts`의 `startRetro`가 판정 전 진행, 잘못된 판정, 판정 후 회고 흐름을 제한한다. 테스트에 파이프/AI/옵션 오류와 pass·fail 종단 사례가 있다."
+        "evidence": "`files/tools/fwb/src/experiment.ts:51-52`는 판정 전 advance를 거부하고, `files/tools/fwb/src/retro.ts:50-58`은 판정 없는 실험의 회고를 거부한다. `files/tools/fwb/src/confirm.ts:63-75`는 터미널 환경, 정확히 하나의 판정 옵션, verdict 단계, 동결 기록을 확인한 뒤 기록한다. `files/tools/fwb/test/experiment.test.ts:91-125`는 잘못된 입력의 무기록과 pass/fail 각각의 retro→done을 확인한다."
       },
       {
         "criterion": "AC-3",
         "result": "pass",
-        "evidence": "`files/tools/fwb/src/experiment.ts:12-23`의 `checkFrozenRecord`가 사슬에 기록된 파일 해시 변경 및 삭제를 FWB-SPEC-FROZEN으로 거부한다. test에는 hypothesis/task/result/verdict 변경 및 result 삭제 사례가 있다."
+        "evidence": "`files/tools/fwb/src/experiment.ts:12-23`의 `checkFrozenRecord`가 사슬에 기록된 task, hypothesis, result, 판정 파일이 바뀌거나 사라지면 거부한다. `files/tools/fwb/test/experiment.test.ts:127-147`에서 각 변경을 advance·confirm·retro로 시도하고 거부를 확인한다."
       },
       {
         "criterion": "AC-4",
         "result": "pass",
-        "evidence": "`files/tools/fwb/src/experiment.ts:51-68`은 사슬 무결성, 실험 시작, 리더 판정, done, 필수 기록 파일 해시를 확인한다. `files/tools/fwb/src/stages.ts:146-156`에서 다른 작업 기록 경로를 검사하고, 시험은 미완료·훼손·추가 파일·기준에 이미 있는 기록·실험 코드 반입을 거부한다."
+        "evidence": "`files/tools/fwb/src/experiment.ts:55-72`는 base에 이미 있는 기록, 비실험·미완료·판정자 없는 기록, 사슬 불일치, 기록 파일 누락·해시 불일치를 반입 거부 사유로 반환한다. `files/tools/fwb/test/experiment.test.ts:166-215,237-262`는 정상 기록과 코드·미완료·훼손·추가 파일·기준에 있는 기록·일반 작업 기록 사례를 다룬다. `files/tools/fwb/src/stages.ts:238-250`에서 실험 기록 검사는 일반 build 흐름에 합류하기 전에 실행된다."
       },
       {
         "criterion": "AC-5",
-        "result": "not_checked",
-        "evidence": "`files/tools/verify/github/results.md:53-63`에는 2회차 PR 32/run 49747399401과 Lint 단독 실패가 기록돼 있다. 다만 제공된 `context/`에 이 LOC-CI 결과 원본은 없고, 사용자가 제공한 저자 메모만으로 실제 GitHub run의 근거를 독립 검증할 수 없다."
+        "result": "pass",
+        "evidence": "`files/tools/verify/github/results.md:53-63`에는 1회차와 2회차 결과 및 실패 단계 차이가 기록되어 있고, `:65-96`에는 2회차 `gh run view`/로그/PR 조회 출력이 있다. 출력은 시험 단계 성공, Lint 단독 실패와 LOC-51 로그, PR 닫힘·미병합 및 변경 파일을 뒷받침한다."
       },
       {
         "criterion": "AC-6",
         "result": "pass",
-        "evidence": "`files/docs/evaluations/phase0-exit.md:13-53`에 종료 조건별 증거·판정, HC-01~09 필수 범위와 HC-10 미판정, D-11 결정과 `work/` 크기가 있다. 한국어·영어 종료 표가 모두 제공됐다."
+        "evidence": "`files/docs/evaluations/phase0-exit.md:13-53` 및 영어판 `files/docs/evaluations/en/phase0-exit.md:13-53`에 종료 조건별 증거와 판정, HC-01~09 범위 및 HC-10 미판정, D-11 결과, `work/` 크기가 있다. 계획서와 DS-02·DS-05 대응 변경은 `patch.diff`에 포함되어 있다."
       }
     ],
     "findings": []
