@@ -1,0 +1,21 @@
+id: tsk_01MA1GYB6Z4PCVV5JN6XATTFSJ
+title: "W1-2: 스키마 생성 타입(PR 02), DB 이행과 단일 쓰기 잠금(PR 03)"
+project: flywheel
+goal: "TODO: what this task achieves (10-1000 chars)"
+risk: R2
+kind: feature
+workflow: fwb/build
+acceptance:
+  - id: AC-1
+    given: TODO
+    when: TODO
+    then: TODO
+    verify:
+      kind: test
+      ref: TODO
+verify:
+  - - TODO
+change_scope:
+  modify: []
+  create: []
+  allowed_dirs: []
