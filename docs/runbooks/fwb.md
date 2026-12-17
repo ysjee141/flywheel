@@ -23,6 +23,7 @@ alias fwb="node $PWD/tools/fwb/src/cli.ts"        # Node 24 이상. 빌드 없�
 | 회고 | AI | 다음 작업 브랜치에서 `fwb retro <병합된 ID>` → `retro.md` 작성 → `fwb advance <병합된 ID>`(개선 후보가 대장으로). 다음 작업의 PR에 함께 들어간다 |
 
 - 되돌리기: `fwb back --to build|design --reason "..."`. 구현 단계에서는 `--to design`만 된다(범위·기준을 고칠 때). R2는 설계 확인을 다시 받는다. 리뷰 뒤 수정과 그 밖의 되돌리기는 각각 3회까지다. 그래서 설계로 되돌리지 않으면 리뷰는 4회까지다.
+- 검증 상자: `fwb verify`와 `fwb confirm merge`는 잠금 파일의 의존성을 매번 새로 받아 상자 안에 설치한다. 그래서 네트워크가 필요하다. 타입 검사는 검증 명령에 `[node_modules/.bin/tsc, -p, tsconfig.json]`으로 적는다. `pnpm typecheck`는 상자 안에서 다시 설치하려고 하며 멈추므로 쓰지 않는다.
 - 상태: `fwb status`, `fwb log <ID>`, `fwb doctor <ID>`.
 - 취소: `fwb cancel --reason "..."`. 대신하는 작업은 `fwb new --supersedes <ID>`.
 
@@ -97,6 +98,6 @@ fwb review [--context docs/design/DS-xx.md]... [--note "받아들인 위험 등 
    - 그 시험이 고치기 전 코드에서 실제로 실패한다(코드 파일만 되돌려 확인).
    - 바꾼 옵션과 입력 경계(경로, 빈 값, 삭제된 파일 등)에 시험이 있다.
    - 수용 기준이 기대는 파일 중 바뀌지 않은 것은 `--context`로 넣는다.
-   - 깨끗한 복제본에서 건너뛴 시험은 로컬에서 실행한 결과를 `--note`에 적는다.
+   - 검증 상자에서 건너뛴 시험(systemd가 필요한 샌드박스 시험)은 로컬에서 실행한 결과를 `--note`에 적는다.
    - 수동 기준의 원본 기록은 `--context`로 넣는다. `work/`의 기록은 넣을 수 없으므로 `--note`에 적는다.
    - 리뷰 라운드는 Claude와 Codex 사용량을 함께 쓴다. 한 라운드로 끝내는 것을 목표로 한다.

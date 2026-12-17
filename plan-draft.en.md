@@ -3200,6 +3200,7 @@ Below is the initial estimate for Phases 0–3. Scope has changed, so re-estimat
 7. v0.5 adds missing scope: W1-14–19 (36 hours) to Phase 1 and W2-10–14 (44 hours) to Phase 2. v0.6 adds W0-11 (2 hours) to Phase 0. v0.7 adds W0-12–15 (11 hours) to Phase 0 and raises W1-9 by 12 hours. So Phase 0 is 43 hours, Phase 1 176 hours, Phase 2 160 hours, Phase 3 100 hours, total 479 hours.
 8. After detailed design (DS-10–25), Phase 1 was re-estimated. Run stages and launcher modes, the approval consumption path, artifact tasks, document templates and borrowed Skills, USB backup, and Console decision screens grew, and W1-20–22 were added. Phase 1 goes from 176 to 223 hours (+27%). The re-review added 3 hours for per-step runs (W1-3), ledger reconciliation after restore (W1-10), and the KPI-07 approximation (W1-21), making 226 hours (+28%), inside the 40% of rule 4. The total is 529 hours.
 9. W0-16 (3 hours) and W0-17 (4 hours) were added at the end of Phase 0. Phase 0 goes from 43 to 50 hours, and the total is 536 hours.
+10. W1-1b (3 hours) was split out of W1-1. Phase 1 goes from 226 to 229 hours, and the total is 539 hours.
 
 ### F.2 Phase 0
 
@@ -3229,7 +3230,8 @@ If W0-2 fails, no autonomous runs. Phase 1 starts when every Phase 0 exit criter
 
 | ID | Task | Hours | Acceptance |
 |---|---|---:|---|
-| W1-1 | Monorepo, type checks, CI. Dependencies in the verification box are split out to W1-1b (hours are added at the F.1 rule 2 re-estimate) | 4 | Fresh clone passes |
+| W1-1 | Monorepo, type checks, CI | 4 | Fresh clone passes |
+| W1-1b | Dependency install in the `fwb verify` box | 3 | Tests and type checks pass in the box |
 | W1-2 | Schema-generated types (PR 02), DB, state machine, events | 17 | O-01, 02 |
 | W1-3 | Isolated verification, Claude adapter | 19 | S-03, S-08, V-01–04 |
 | W1-4 | Hook entry point, policy | 10 | P-01, 02, 06, 08, 09 |

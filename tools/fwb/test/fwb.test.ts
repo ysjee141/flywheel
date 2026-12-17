@@ -1,18 +1,20 @@
 // BH-01~04, 06(source), 07, 08, 10, 12, 15, 17 and extra-1, extra-2 (DS-02 10, 12 steps 1-5).
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { appendChain, readChain, type ChainEntry } from "../src/chain.ts";
 import { MAX_BODY, prBody, type PrBodyInput } from "../src/prbody.ts";
+import { RepoView } from "../src/repo.ts";
+import type { Task } from "../src/task.ts";
+import { runVerify } from "../src/verify.ts";
 import type { Sandbox as SandboxT } from "./helpers.ts";
 
-// fwb verify runs in a clean clone without node_modules, so these end-to-end tests skip there (like the
-// sandbox contract tests); run them on the host with `node --test tools/fwb/test/`. Only a missing
-// node_modules skips: any other load error fails.
-// shortcut: re-verification therefore does not run these; give the verify box locked node_modules in W0-8.
+// Without an install these end-to-end tests skip; fwb verify installs the locked dependencies in its box (W1-1b).
+// Only a missing node_modules skips: any other load error fails.
 const noDeps = !existsSync(path.join(import.meta.dirname, "../node_modules/yaml/package.json"));
 const skip = noDeps && "needs tools/fwb/node_modules (not in fwb verify's clean clone)";
 const Sandbox: typeof SandboxT = noDeps ? (undefined as unknown as typeof SandboxT) : (await import("./helpers.ts")).Sandbox;
@@ -130,17 +132,93 @@ test("BH-12 + BH-03: verify sees no home, env, network or hooks; a later change 
   const id = toBuild(s, { verify: [["node", "-e", "process.exit(process.env.FWB_TEST_CANARY ? 1 : 0)"]] });
   s.write("src/b.txt", "b\n"); s.commit();
   ok(s.fwb(["advance"]));
-  const r = s.fwb(["verify"]); ok(r);
+  // the box must hide a home that exists here; inside fwb verify the real one does not
+  const home = path.join(s.base, "home"); mkdirSync(home);
+  const r = s.fwb(["verify"], { env: { HOME: home } }); ok(r);
   const v = JSON.parse(s.read(`work/${id}/verify.json`));
   assert.equal(v.ok, true);
   assert.deepEqual(v.commands.map((c: { cmd: string[]; exit: number }) => [c.cmd[0], c.exit]), [["fwb-selfcheck", 0], ["node", 0]]);
   assert.equal(existsSync(marker), false, "hook ran");
-  assert.ok(existsSync(os.homedir()));
   s.commit("record");
   ok(s.fwb(["advance"]));                                     // verify -> review
   s.write("src/b.txt", "changed\n"); s.commit();
   fails(s.fwb(["advance"]), "FWB-STALE");
   assert.equal(readChain(path.join(s.root, `work/${id}`)).at(-1)!.stage, "verify");
+});
+
+const WORKSPACE_LOCK = `lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+
+  .: {}
+
+  packages/a:
+    dependencies:
+      b:
+        specifier: workspace:*
+        version: link:../b
+
+  packages/b: {}
+`;
+/** Commits a workspace whose package a needs package b, locked. No registry packages, so no network. */
+function workspace(s: Sandbox) {
+  s.write("pnpm-workspace.yaml", "packages: [packages/*]\n");
+  s.write("package.json", '{"name":"r","private":true,"type":"module"}\n');
+  s.write("packages/a/package.json", '{"name":"a","version":"1.0.0","dependencies":{"b":"workspace:*"}}\n');
+  s.write("packages/b/package.json", '{"name":"b","version":"1.0.0","main":"index.js"}\n');
+  s.write("packages/b/index.js", "module.exports = 42;\n");
+  s.write("pnpm-lock.yaml", WORKSPACE_LOCK);
+  s.commit("workspace");
+}
+const verified = (s: Sandbox, id: string) => JSON.parse(s.read(`work/${id}/verify.json`));
+
+test("OQ-03: verify installs the locked dependencies offline; the branch's pnpm files do not run outside the box", { skip }, () => {
+  const s = new Sandbox(), marker = path.join(s.base, "pnpmfile-ran");
+  const probe = `const fs = require("fs"), cp = require("child_process"), assert = require("assert");
+    assert.equal(require(process.cwd() + "/packages/a/node_modules/b"), 42);
+    assert.deepEqual(fs.readdirSync("/fwb"), ["selfcheck.mjs"]);
+    if (!fs.realpathSync("/etc/resolv.conf").startsWith("/etc/")) assert.equal(fs.readFileSync("/etc/resolv.conf", "utf8"), "");
+    const files = cp.execFileSync("git", ["ls-files"], { encoding: "utf8" });
+    assert.ok(files.includes("packages/a/package.json") && !files.includes("node_modules") && !/^work./m.test(files));`;
+  s.write(".pnpmfile.cjs", `try { require("fs").writeFileSync(${JSON.stringify(marker)}, ""); } catch {}\n`);
+  workspace(s);
+  const id = toBuild(s, { verify: [["node", "-e", probe]] });
+  ok(s.fwb(["advance"]));
+  ok(s.fwb(["verify"]));
+  assert.deepEqual(verified(s, id).commands.map((c: { cmd: string[]; exit: number }) => [c.cmd[0], c.exit]), [["fwb-selfcheck", 0], ["fwb-install", 0], ["node", 0]]);
+  assert.equal(existsSync(marker), false, "the branch's .pnpmfile.cjs ran outside the box");
+});
+
+test("OQ-03: a failed install fails verification; a lockfile that is a link is refused", { skip }, () => {
+  const s = new Sandbox(); workspace(s);
+  s.write("packages/a/package.json", '{"name":"a","version":"1.0.0"}\n');   // no longer what the lockfile says
+  s.commit("drift");
+  const id = toBuild(s); ok(s.fwb(["advance"]));
+  assert.notEqual(s.fwb(["verify"]).code, 0);
+  const v = verified(s, id);
+  assert.equal(v.ok, false);
+  assert.deepEqual(v.commands.map((c: { cmd: string[] }) => c.cmd[0]), ["fwb-selfcheck", "fwb-install"]);
+
+  const l = new Sandbox(); symlinkSync("/etc/passwd", path.join(l.root, "pnpm-lock.yaml"));
+  const link = toBuild(l);
+  fails(l.fwb(["advance"]), "FWB-SYMLINK");
+  // re-verification must not rely on that earlier stage check
+  assert.throws(() => runVerify(new RepoView(l.root), { id: link, verify: [["true"]] } as Task, l.git("rev-parse", "HEAD"), () => true), /not a regular file/);
+});
+
+test("OQ-03: the pnpm on PATH may be the script that pnpm self-update writes", { skip }, () => {
+  const s = new Sandbox();
+  const real = spawnSync("sh", ["-c", 'readlink -f "$(command -v pnpm)"'], { encoding: "utf8" }).stdout.trim();
+  const target = /^# cmd-shim-target=(.+)$/m.exec(readFileSync(real, "latin1"))?.[1] ?? real;
+  writeFileSync(path.join(s.bin, "pnpm"), `#!/bin/sh\nexec "${target}" "$@"\n# cmd-shim-target=${target}\n`, { mode: 0o755 });
+  workspace(s);
+  const id = toBuild(s); ok(s.fwb(["advance"]));
+  ok(s.fwb(["verify"]));
+  assert.equal(verified(s, id).commands[1].cmd[0], "fwb-install");
 });
 
 test("BH-17: design confirmation binds task.yaml; cancelled tasks do not advance", { skip }, () => {

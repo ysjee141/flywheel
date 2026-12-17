@@ -161,8 +161,8 @@ target: all files in the HEAD tree whose path does not start with "work/"
 ### 5.5 Verification Runs
 
 1. Create a temporary clone of the content-hash target commit with `git -c core.hooksPath=/dev/null -c core.fsmonitor=false clone --no-hardlinks`.
-2. Make a copy of the temporary clone without `.git` and `work/` (§11.6 rule 5).
-3. Run the copy inside bwrap: no network, no home, only `PATH`, `LANG`, `TZ` as environment variables. Mount a read-only cache of dependencies downloaded in advance from the lock file.
+2. Make a copy of the temporary clone without `.git` and `work/` (§11.6 rule 5). Then a new `git init` and `git add` rebuild only the file list, which the repository-wide checks use. There is no history and no original configuration.
+3. Run the copy inside bwrap: no network, no home, only `PATH`, `LANG`, `TZ` as environment variables. Dependencies are installed in the two steps below.
 4. Run the task's verification commands in order. Reject any command string containing `work/` (BH-15).
 5. Write each command's exit code, duration, and output hash to `verify.json`. If any fails, the stage fails.
 
@@ -173,6 +173,11 @@ target: all files in the HEAD tree whose path does not start with "work/"
 ```
 
 - Verification runs as the Leader user inside bwrap. Test code is untrusted code, so bwrap without network or home is the boundary for this stage. From Phase 1, DS-12 runs verification as the `fw-agent` user.
+- **Dependency install (W1-1b):** only when the commit has a `pnpm-lock.yaml`.
+  - Fetch (outside the box): run `pnpm fetch` in an empty folder that holds only the lock file, to fill a temporary store. It runs with the Leader's rights, so it gets none of the task branch's `.npmrc`, `.pnpmfile.cjs`, or `package.json`. The home is an empty folder too. A lock file that is a symbolic link is refused.
+  - Install (inside the box): run `pnpm install --offline` with no network and record it as `fwb-install`. If it fails, verification fails. Only this command sees the store and the pnpm executable.
+  - The store is downloaded anew for each verification and deleted at the end. So `fwb verify` and `fwb confirm merge` need the network.
+- If `/etc/resolv.conf` is a link to a file outside `/etc`, an empty file takes that place. There is still no network.
 - The initial version (W0-6) calls bwrap directly. After W0-9 it switches to DS-01's `packages/sandbox`. On macOS, the Docker backend is used until W0-9.
 - The first verification command is a self-check that home, environment canaries, and the network are not visible and that no git Hook runs (BH-12).
 
@@ -433,7 +438,7 @@ Appendix E.5 of the plan defines BH as four groups (BH-01–04, 05–08, 09–12
 |---|---|---|---|
 | OQ-01 | Which identifying variables does Claude Code put in the Bash tool environment? | Check `env` in the pinned version. **Result (W0-10, 2.1.332):** `CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `CLAUDE_CODE_SESSION_ID`, `AI_AGENT`, and others | W0-6, resolved |
 | OQ-02 | Which `git` option combination reliably turns off filter and diff drivers for Leader-side clones and diffs? | **Resolved (W0-7):** cut off the global and system config (`GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`), add `--no-textconv --no-ext-diff`, and read files with `cat-file blob`. Section 9 item 2 | W0-7 |
-| OQ-03 | How to pre-fill a verification dependency cache from the lock file (network-less verification) | Check pnpm `fetch` and offline install. Deferred because W0-6 verify commands need no dependencies. **Result (W1-1):** it works. A store filled with `pnpm fetch` installed in a box with no network. A fresh home needed `minimum-release-age=0`. Inside the box 12 of 210 tests failed (`/etc/resolv.conf` 9, `.git` 2, unknown cause 1). Built in W1-1b | W1-1b |
+| OQ-03 | How to pre-fill a verification dependency cache from the lock file (network-less verification) | Check pnpm `fetch` and offline install. Deferred because W0-6 verify commands need no dependencies. **Result (W1-1):** it works. A store filled with `pnpm fetch` installed in a box with no network. A fresh home needed `minimum-release-age=0`. Inside the box 12 of 210 tests failed (`/etc/resolv.conf` 9, `.git` 2, unknown cause 1). **Built (W1-1b):** no cache is kept; the store is downloaded each time (section 5.5). The causes of all 12 failures are fixed. The tests still skipped are the 14 sandbox tests that need systemd | W1-1b, done |
 | OQ-04 | Does committing `work/` to the repository make records too large? | Measure size at the end of Phase 0. If large, keep only `retro.md` and the chain, and archive the rest compressed. **W0-8 measurement:** 728 KB for 9 tasks (about 80 KB each, mostly review verdicts). **W0-16 measurement:** 1.9 MB for 22 tasks (about 1.2 MB by file size, about 40% of it review verdicts). Leave as is; OQ-07 decides how to archive | W0-8 |
 | OQ-05 | Where are the post-merge stages (retro, merge SHA) recorded? Nothing can be written to `main` directly, so W0-6 puts records up to `confirm-merge` in the PR | **Resolved (W0-8):** write the retro on a later task's branch with `fwb retro <id>` and bundle it into that PR. See section 5.10, as built in W0-8 | W0-8 |
 | OQ-06 | Experiment mode flag: `kind` (task, experiment) in section 6.1 clashes with `kind` (feature, ...) in appendix D.1 | **Decided (W0-8):** field name `mode` (`task`, `experiment`). Built in W0-16 | W0-8, resolved |

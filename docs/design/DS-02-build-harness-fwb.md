@@ -161,8 +161,8 @@ content_hash = SHA-256( 정렬된 각 줄 "<mode> <path> <blob-sha>\n" 의 연�
 ### 5.5 검증 실행
 
 1. 내용 해시 대상 커밋으로 임시 clone을 만든다. `git -c core.hooksPath=/dev/null -c core.fsmonitor=false clone --no-hardlinks`를 쓴다.
-2. 임시 clone에서 `.git`과 `work/`를 지운 사본을 만든다(§11.6 규칙 5).
-3. 사본을 bwrap 안에서 실행한다. 네트워크 없음, 홈 없음, 환경 변수는 `PATH`, `LANG`, `TZ`만. 의존성은 잠금 파일 기준으로 미리 받은 읽기 전용 캐시를 마운트한다.
+2. 임시 clone에서 `.git`과 `work/`를 지운 사본을 만든다(§11.6 규칙 5). 그 뒤 새 `git init`과 `git add`로 파일 목록만 다시 만든다. 저장소 전체 검사가 이 목록을 쓴다. 이력과 원래 설정은 없다.
+3. 사본을 bwrap 안에서 실행한다. 네트워크 없음, 홈 없음, 환경 변수는 `PATH`, `LANG`, `TZ`만. 의존성은 아래의 두 단계로 설치한다.
 4. `task.yaml`의 검증 명령을 순서대로 실행한다. 명령 문자열에 `work/`가 있으면 거부한다(BH-15).
 5. 각 명령의 종료 코드, 소요 시간, 출력 해시를 `verify.json`에 쓴다. 하나라도 실패하면 단계는 실패다.
 
@@ -173,6 +173,11 @@ content_hash = SHA-256( 정렬된 각 줄 "<mode> <path> <blob-sha>\n" 의 연�
 ```
 
 - 검증은 리더 사용자가 bwrap 안에서 실행한다. 시험 코드는 비신뢰 코드이므로 네트워크·홈이 없는 bwrap이 이 단계의 경계다. Phase 1부터는 DS-12가 `fw-agent` 사용자로 검증을 실행한다.
+- **의존성 설치(W1-1b):** 커밋에 `pnpm-lock.yaml`이 있을 때만 한다.
+  - 받기(상자 밖): 잠금 파일만 있는 빈 폴더에서 `pnpm fetch`를 실행해 임시 저장소를 채운다. 리더 권한으로 실행하므로 작업 브랜치의 `.npmrc`, `.pnpmfile.cjs`, `package.json`은 주지 않는다. 홈도 빈 폴더다. 잠금 파일이 심볼릭 링크면 거부한다.
+  - 설치(상자 안): 네트워크 없이 `pnpm install --offline`을 실행하고 `fwb-install`로 기록한다. 실패하면 검증이 실패다. 저장소와 pnpm 실행 파일은 이 명령에만 보인다.
+  - 저장소는 검증마다 새로 받고 끝나면 지운다. 그래서 `fwb verify`와 `fwb confirm merge`에는 네트워크가 필요하다.
+- `/etc/resolv.conf`가 `/etc` 밖을 가리키는 링크면 그 자리에 빈 파일을 둔다. 네트워크는 계속 없다.
 - 초기판(W0-6)은 bwrap을 직접 부른다. W0-9 뒤에는 DS-01의 `packages/sandbox`로 바꾼다. macOS에서는 W0-9 전까지 Docker 백엔드를 쓴다.
 - 검증 안에서 홈, 환경 변수 카나리, 네트워크가 보이지 않는지, git Hook이 실행되지 않는지 확인하는 자체 점검 명령을 첫 명령으로 넣는다(BH-12).
 
@@ -433,7 +438,7 @@ export function buildReviewInput(task: TaskRecord, contextPaths: string[]): Resu
 |---|---|---|---|
 | OQ-01 | Claude Code가 Bash 도구 환경에 넣는 식별 변수 이름은 무엇인가? | 고정 버전에서 `env` 확인. **결과(W0-10, 2.1.332):** `CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `CLAUDE_CODE_SESSION_ID`, `AI_AGENT` 등 | W0-6, 해결 |
 | OQ-02 | 리더 쪽 clone과 diff에서 필터·diff 드라이버를 확실히 끄는 `git` 옵션 조합은? | **해결(W0-7):** 전역·시스템 설정 끊기(`GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`)와 `--no-textconv --no-ext-diff`, 파일은 `cat-file blob`. 본문 9절 2번 | W0-7 |
-| OQ-03 | 검증용 의존성 캐시를 잠금 파일 기준으로 미리 채우는 방법(네트워크 없는 검증) | pnpm `fetch`와 오프라인 설치로 확인. W0-6의 검증 명령은 의존성이 필요 없어 미뤘다. **결과(W1-1):** 된다. `pnpm fetch`로 채운 저장소로 네트워크 없는 상자에서 설치했다. 새 홈에서는 `minimum-release-age=0`이 필요했다. 상자 안에서 시험 210개 중 12개가 실패했다(`/etc/resolv.conf` 9, `.git` 2, 원인 모름 1). 구현은 W1-1b | W1-1b |
+| OQ-03 | 검증용 의존성 캐시를 잠금 파일 기준으로 미리 채우는 방법(네트워크 없는 검증) | pnpm `fetch`와 오프라인 설치로 확인. W0-6의 검증 명령은 의존성이 필요 없어 미뤘다. **결과(W1-1):** 된다. `pnpm fetch`로 채운 저장소로 네트워크 없는 상자에서 설치했다. 새 홈에서는 `minimum-release-age=0`이 필요했다. 상자 안에서 시험 210개 중 12개가 실패했다(`/etc/resolv.conf` 9, `.git` 2, 원인 모름 1). **구현(W1-1b):** 캐시를 남기지 않고 매번 새로 받는다(본문 5.5절). 실패 12개의 원인을 모두 고쳤다. 건너뛰는 시험은 systemd가 필요한 샌드박스 시험 14개다 | W1-1b, 완료 |
 | OQ-04 | `work/`를 저장소에 커밋할 때 기록이 너무 커지지 않는가? | Phase 0 종료 때 크기 측정. 크면 `retro.md`와 사슬만 남기고 나머지는 압축 보관. **W0-8 측정:** 작업 9개에 728KB(작업당 약 80KB, 대부분 리뷰 판정). **W0-16 측정:** 작업 22개에 1.9MB(파일 크기 합 약 1.2MB, 그중 약 40%가 리뷰 판정). 그대로 두고 보관 방식은 OQ-07에서 정한다 | W0-8 |
 | OQ-05 | 병합 뒤 단계(회고, 병합 SHA 기록)를 어디에 남기는가? `main`에 직접 쓸 수 없어 W0-6은 `confirm-merge` 기록까지만 PR에 넣는다 | **해결(W0-8):** 다음 작업 브랜치에서 `fwb retro <id>`로 회고를 쓰고 그 PR에 묶는다. 5.10절 W0-8 실제 구현 | W0-8 |
 | OQ-06 | 실험 모드 표시: 본문 6.1의 `kind`(task·experiment)가 부록 D.1의 `kind`(feature 등)와 이름이 겹친다 | **결정(W0-8):** 필드 이름 `mode`(`task`·`experiment`). W0-16에서 구현했다 | W0-8, 해결 |
