@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01MA1GYB6Z4PCVV5JN6XATTFSJ",
+  "head_sha": "e4480783e9a5c0def27de89712d820f77f9b46cd",
+  "reviewer": {
+    "vendor": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "task.schema.json:7-9,65-70,74가 schema 필수, additionalProperties false, R1+ change_scope 필수, 절대·상위 경로 거부를 정의한다. 무효 예제 12개, 유효 예제 2개가 있고 schemas.test.ts:34-47,67-79가 규칙과 오류 경로를 확인한다. index.ts:29-34의 toIssue는 required와 additionalProperties 오류의 경로를 해당 필드로 맞춘다. 코드를 읽고 판단했으며 테스트를 직접 실행하지는 않았다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "generate.ts:8의 KINDS와 generate.test.ts가 커밋된 생성 파일을 다시 생성한 결과와 비교한다. 생성 목록에 없는 스키마는 실패하게 한다. verify.json에 tsc 종료 코드 0이 기록돼 있다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "connect.ts:5-20이 PRAGMA 4개를 설정하고 다시 읽어 비교하며, 값이 다르면 close 후 throw한다. db.test.ts:33-42가 파일 DB와 :memory:를 시험한다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "migrate.ts:10-12가 이름과 번호의 공백, 중복, 형식 오류를 거부한다. migrate.ts:37-42가 적용된 파일의 변경과 누락을 새 파일 적용 전에 거부한다. migrate.ts:19-29가 BEGIN IMMEDIATE, authorizer(COMMIT 거부), ROLLBACK을 처리한다. db.test.ts:44-83이 이를 시험한다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "lock.ts:10-20이 별도 SQLite 파일에서 BEGIN EXCLUSIVE를 잡고, SQLITE_BUSY면 null을, 그 외 오류는 throw한다. held Set이 GC로 잠금이 풀리는 것을 막는다. db.test.ts:86-115가 다른 프로세스, 같은 프로세스, SIGKILL, GC, 잠금이 아닌 오류를 시험한다."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "pass",
+      "evidence": "patch.diff:10의 checks.yml node --test 목록에 packages/db/test/가 추가됐다. PR의 checks 실행은 PR이 생긴 뒤에 돌므로 지금은 확인할 수 없다."
+    },
+    {
+      "criterion": "AC-7",
+      "result": "pass",
+      "evidence": "patch.diff의 한국어판과 영어판 문서 변경에서 확인했다. F.3에 W1-2 6시간, W1-2b 6시간, W1-2c 5시간, W1-2d 미정이 있고 합계는 229시간 그대로다. DS-10은 flock 대신 SQLite 파일 잠금을 적고 OQ-01을 W1-2d로 옮겼으며 OQ-02 결과를 적었다. DS-05에 타입 생성 방법이 있고 AGENTS.md packages 행에 db가 있다. 한국어판과 영어판의 내용이 대응한다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "low",
+      "file": "packages/db/src/migrate.ts",
+      "line": 10,
+      "claim": "readdirSync가 모든 항목을 이행 파일로 본다. 이행 폴더에 .DS_Store나 편집기 임시 파일이 있으면 migrate 전체가 거부된다. AC-4는 이름이 틀린 파일의 거부를 요구하므로 의도된 동작과 같지만, macOS 환경에서는 운영상 취약할 수 있다.",
+      "reproduction": "migrations/에 0001_a.sql과 .DS_Store를 두고 migrate(db, dir)를 실행하면 'expected 0002_<name>.sql' 오류가 난다."
+    },
+    {
+      "severity": "low",
+      "file": "packages/schemas/task.schema.json",
+      "line": 74,
+      "claim": "path 규칙은 선행 '/'와 '..' 구성요소만 거부한다. Windows 식 절대 경로(C:\\x)나 역슬래시 상위 경로(..\\x)는 통과한다.",
+      "reproduction": "paths: ['..\\\\secret']를 가진 task 명세를 validate('task', ...)에 넘기면 ok가 된다."
+    },
+    {
+      "severity": "low",
+      "file": "packages/db/src/lock.ts",
+      "line": 16,
+      "claim": "errcode가 정확히 5(SQLITE_BUSY)일 때만 null을 반환한다. 확장 코드(예: SQLITE_BUSY_RECOVERY 261)가 나오면 '이미 잡힘'이 아닌 오류로 던져진다. 이 경우 호출자가 중복 실행 거부 대신 크래시로 처리할 수 있다.",
+      "reproduction": "core.lock 파일이 WAL 모드이고 복구 중일 때 BEGIN EXCLUSIVE가 확장 코드를 반환하면 acquireLock이 null 대신 throw한다. 이 경로는 재현하지 못했고 코드를 읽고 판단했다."
+    }
+  ]
+}

@@ -26,11 +26,12 @@ function check(kind: Api.SchemaKind, file: string): Api.Issue[] {
   if (!parsed.ok) return parsed.issues;
   const shape = api.validate(kind, parsed.value);
   if (!shape.ok) return shape.issues;
+  if (kind === "task") return [];
   const sem = api.validateSemantic(kind, parsed.value, kind === "workflow" ? { module: context(), roleTiers: TIERS } : {});
   return sem.ok ? [] : sem.issues;
 }
 
-for (const kind of ["module", "workflow"] as const) {
+for (const kind of ["module", "workflow", "task"] as const) {
   test(`AC-1, AC-6: valid ${kind} examples pass`, { skip }, () => {
     assert.ok(files(`${kind}/valid`).length >= 2);
     for (const f of files(`${kind}/valid`)) assert.deepEqual(check(kind, ex(kind, "valid", f)), [], f);
@@ -49,23 +50,36 @@ test("AC-1: the workflow context manifest is itself valid", { skip }, () => {
   assert.deepEqual(check("module", ex("workflow", "context.module.yaml")), []);
 });
 
+const WHERE: [Api.SchemaKind, string, string][] = [
+  ["module", "schema--unknown-field", "/owner"],
+  ["module", "schema--missing-schema", "/schema"],
+  ["module", "schema--bad-layer", "/layer"],
+  ["module", "schema--bad-version", "/version"],
+  ["module", "schema--makers-outside-company", "/makers"],
+  ["module", "schema--company-without-scopes", "/scopes"],
+  ["workflow", "schema--unknown-field", "/steps/0/timeout"],
+  ["workflow", "schema--check-with-role", "/steps/1/role"],
+  ["workflow", "schema--make-without-role", "/steps/0/role"],
+  ["workflow", "schema--gate-with-model-tier", "/steps/3/model_tier"],
+  ["workflow", "schema--bad-run", "/steps/1/run"],
+  ["workflow", "schema--make-with-run", "/steps/0/run"],
+  ["workflow", "schema--bad-gate", "/steps/3/gate"],
+  ["task", "schema--missing-schema", "/schema"],
+  ["task", "schema--unknown-field", "/owner"],
+  ["task", "schema--r1-without-change-scope", "/change_scope"],
+  ["task", "schema--short-goal", "/goal"],
+  ["task", "schema--absolute-path", "/paths/0"],
+  ["task", "schema--parent-path", "/change_scope/modify/0"],
+  ["task", "schema--no-acceptance", "/acceptance"],
+  ["task", "schema--bad-acceptance-id", "/acceptance/0/id"],
+  ["task", "schema--bad-workflow", "/workflow"],
+  ["task", "schema--zero-budget", "/budget_micro_usd"],
+  ["task", "schema--bad-plan-id", "/plan_id"],
+  ["task", "schema--fractional-token-budget", "/token_budget"],
+];
+
 test("AC-2: schema issues point at the field", { skip }, () => {
-  const where: [Api.SchemaKind, string, string][] = [
-    ["module", "schema--unknown-field", "/owner"],
-    ["module", "schema--missing-schema", "/schema"],
-    ["module", "schema--bad-layer", "/layer"],
-    ["module", "schema--bad-version", "/version"],
-    ["module", "schema--makers-outside-company", "/makers"],
-    ["module", "schema--company-without-scopes", "/scopes"],
-    ["workflow", "schema--unknown-field", "/steps/0/timeout"],
-    ["workflow", "schema--check-with-role", "/steps/1/role"],
-    ["workflow", "schema--make-without-role", "/steps/0/role"],
-    ["workflow", "schema--gate-with-model-tier", "/steps/3/model_tier"],
-    ["workflow", "schema--bad-run", "/steps/1/run"],
-    ["workflow", "schema--make-with-run", "/steps/0/run"],
-    ["workflow", "schema--bad-gate", "/steps/3/gate"],
-  ];
-  for (const [kind, name, at] of where) {
+  for (const [kind, name, at] of WHERE) {
     const paths = check(kind, ex(kind, "invalid", `${name}.yaml`)).map((i) => i.path);
     assert.ok(paths.includes(at), `${kind}/${name}: ${paths.join(", ")}`);
   }
@@ -95,7 +109,7 @@ test("AC-4: a role missing from the tier table skips WF-TIER; the table caps the
   assert.deepEqual(capped.ok ? [] : capped.issues.map((i) => `${i.rule} ${i.path}`), ["WF-TIER /steps/0/model_tier"]);
   assert.ok(api.validateSemantic("workflow", wf("small"), { module: context(), roleTiers: { tester: "small" } }).ok);
   // Only the table's own keys count: a role named like an Object.prototype member is still "not in the table".
-  const proto: Api.Module = { id: "project.p", layer: "project", agents: [{ id: "constructor" }, { id: "tostring" }] };
+  const proto: Api.Module = { schema: 1, id: "project.p", version: "1.0.0", layer: "project", title: "P", agents: [{ id: "constructor", prompt: "a.md" }, { id: "tostring", prompt: "b.md" }] };
   const named = { ...wf("frontier"), steps: [{ ...wf("frontier").steps[0], role: "constructor" }, ...wf("frontier").steps.slice(1)] };
   assert.ok(api.validateSemantic("workflow", named, { module: proto, roleTiers: TIERS }).ok);
 });

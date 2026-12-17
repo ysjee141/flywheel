@@ -159,6 +159,9 @@ flowchart LR
   - D.8 규칙 4(`model_tier`)의 역할별 등급 표는 호출자가 넘긴다. 표에 없는 역할은 건너뛴다. Registry(DS-17)가 `agents/*.yaml`을 읽어 넘긴다.
   - `REG-LAYER`, `REG-FILES`, `REG-OWNS`, `REG-DEPS`는 Registry 몫이다. 이 패키지는 매니페스트 하나와 그 Workflow 안에서 판정할 수 있는 규칙만 맡는다.
   - 예제는 YAML이고 `examples/<module|workflow>/<valid|invalid>/`에 둔다. 무효 예제의 파일 이름은 `<기대 규칙>--<설명>.yaml`이다. 계획서 §7.1 예시는 `{project}`가 흐름 시퀀스 안에서 YAML 오류였으므로 따옴표로 감쌌다.
+- **W1-2 구현:** `task.schema.json`을 더했다. 구조만 검사한다. 수용 기준 ID의 중복, `plan_id`의 조건부 필수, Workflow의 `applies_to` 대조는 작업을 만드는 코드가 검사한다.
+  - 타입은 `node packages/schemas/src/generate.ts`가 스키마에서 만든다. 도구는 `json-schema-to-typescript`다. 결과 `src/generated/*.ts`를 커밋하고 손으로 고치지 않는다. 시험이 다시 생성해 비교한다.
+  - 타입은 `allOf`의 조건부 규칙을 표현하지 않는다. 그 규칙은 `validate`가 검사한다.
 
 ### 5.6 `docs/ste-ko.md`와 `AGENTS.md` 초안 (W0-13, W0-15)
 
@@ -199,7 +202,7 @@ export function countLoc(source: string, range: { startLine: number; endLine: nu
 
 // packages/schemas/src/index.ts
 export function validate(kind: SchemaKind, value: unknown): Result<void>;   // 구조
-export function validateSemantic(kind: SchemaKind, value: unknown, ctx: SemanticContext): Result<void>; // 교차 규칙
+export function validateSemantic(kind: Exclude<SchemaKind, "task">, value: unknown, ctx: SemanticContext): Result<void>; // 교차 규칙
 ```
 
 - CLI: `fw lint <loc|docs|mermaid|schema|all> [--changed-from <sha>] [--json]`. 종료 코드 0 통과, 1 새 위반, 2 입력 오류, 70 내부 오류.

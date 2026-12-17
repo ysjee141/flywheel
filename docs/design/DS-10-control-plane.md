@@ -5,7 +5,7 @@
 | 상태 | 초안 |
 | 입력 | 계획서 §5.1, §5.2, §5.4.6, §5.5.5, §8.3~§8.8, §9.5.1~§9.5.4, §15.5, 부록 D 머리말, D.1, D.2, E.4 |
 | 관련 결정 | D-01, D-13 |
-| 작업 | W1-1(모노레포, 타입 검사, CI), W1-2(스키마 생성 타입, DB, 상태 머신, 이벤트), PR 01~06 |
+| 작업 | W1-1(모노레포, 타입 검사, CI), W1-2(스키마 생성 타입, DB 이행, 단일 쓰기 잠금), W1-2b(상태 전이, 이벤트), W1-2c(outbox, 복구, 임대), W1-2d(소켓, CLI, Gateway), PR 01~06 |
 | 시험 | O-01~07, NFR-02, NFR-07, 부록 E.6 DDL·동시성 검사기 |
 | 선행 문서 | DS-05(스키마, 검사기) |
 | 후속 문서 | DS-11~19, DS-22 (모두 이 문서의 DB, 소켓, 이벤트를 쓴다) |
@@ -91,7 +91,7 @@ flowchart TB
 ### 5.1 프로세스와 단일 쓰기
 
 - `fw-core`는 systemd 사용자 서비스(Linux·WSL2) 또는 LaunchAgent(macOS)다. 리더 사용자로 돈다.
-- 시작 때 `$FW_DATA/core.lock`에 `flock(LOCK_EX|LOCK_NB)`을 건다. 실패하면 종료 코드 4로 끝난다(PR 03 "중복 실행 거부").
+- 시작 때 `$FW_DATA/core.lock`을 별도 SQLite 파일로 열고 `BEGIN EXCLUSIVE`를 끝까지 유지한다. Node에는 `flock`이 없다. 이미 잡혀 있으면 종료 코드 4로 끝난다(PR 03 "중복 실행 거부"). 프로세스가 죽으면 OS가 잠금을 푼다.
 - CLI는 DB를 직접 열지 않는다. 모든 쓰기는 `control.sock`으로 `fw-core`에 요청한다. 읽기 전용 조회도 소켓을 쓴다. Console도 같다(§17.1 규칙 1).
 
 | 대안 | 채택하지 않은 이유 |
@@ -237,7 +237,8 @@ ON CONFLICT(resource) DO UPDATE SET task_id = excluded.task_id, fence = excluded
 마이그레이션 규칙:
 
 - 번호 순 SQL 파일(`packages/db/migrations/0001_init.sql` …). 적용 전 백업을 만든다(DS-19).
-- 이미 적용된 파일의 해시가 바뀌면 시작을 거부한다.
+- 이미 적용된 파일의 해시가 바뀌거나 파일이 없으면 시작을 거부한다. 번호가 비거나 겹쳐도 거부한다.
+- 파일마다 트랜잭션 하나로 적용한다. 파일 안의 트랜잭션 명령(`BEGIN`, `COMMIT`)은 거부한다.
 - 되돌리기 SQL은 두지 않는다. 확장 → 이전 → 축소 순서로 바꾸고, 실패하면 백업으로 복원한다(§6.7.4 `safe-db-migration`과 같은 원칙).
 
 ## 7. 인터페이스 시그니처
@@ -307,7 +308,7 @@ export type Response = { id: string; ok: true; value: unknown } | { id: string; 
 | 경로 | 역할 |
 |---|---|
 | `pnpm-workspace.yaml`, 루트 `package.json`, `tsconfig.json` | 모노레포와 타입 검사(W1-1) |
-| `packages/db/migrations/*.sql`, `packages/db/src/{migrate,connect}.ts` | 마이그레이션, 연결 규칙 |
+| `packages/db/migrations/*.sql`, `packages/db/src/{migrate,connect,lock}.ts` | 마이그레이션, 연결 규칙, 단일 쓰기 잠금 |
 | `packages/core/src/domain/**` | 상태, 전이, 오류 코드 |
 | `packages/core/src/usecases/{tasks,leases,gateway,recovery,events}.ts` | 유스케이스 |
 | `packages/core/src/adapters/{sqlite,socket,discord,clock}/**` | 어댑터 |
@@ -325,12 +326,12 @@ export type Response = { id: string; ok: true; value: unknown } | { id: string; 
 | 단계 | 검증 |
 |---|---|
 | 1. 모노레포, CI(PR 01, W1-1), 스키마 생성 형식(PR 02, W1-2) | → 검증: 새 clone에서 설치·시험·타입 검사 통과 |
-| 2. 마이그레이션, 연결 규칙, 단일 쓰기 잠금(PR 03) | → 검증: 추가-1, `foreign_keys` 확인 시험 |
-| 3. 전이, 트리거, 이벤트 사슬(PR 04) | → 검증: O-01, O-02, O-07, NFR-02, 추가-2 |
-| 4. outbox, 복구(PR 05) | → 검증: O-03, NFR-07 |
-| 5. 임대(PR 06) | → 검증: O-04, 부록 E.4의 50개 동시 임대 1건 성공 |
-| 6. 소켓과 작업 토큰 | → 검증: 추가-4, 메시지 크기·속도 제한 |
-| 7. Gateway | → 검증: 추가-3, 승인 파일이 DS-04 형식과 맞음 |
+| 2. 마이그레이션, 연결 규칙, 단일 쓰기 잠금(PR 03, W1-2) | → 검증: 두 번째 프로세스의 잠금 거부, `foreign_keys` 확인 시험. 추가-1의 종료 코드는 `fw-core` 진입점을 만들 때 확인한다 |
+| 3. 전이, 트리거, 이벤트 사슬(PR 04, W1-2b) | → 검증: O-01, O-02, O-07, NFR-02, 추가-2 |
+| 4. outbox, 복구(PR 05, W1-2c) | → 검증: O-03, NFR-07 |
+| 5. 임대(PR 06, W1-2c) | → 검증: O-04, 부록 E.4의 50개 동시 임대 1건 성공 |
+| 6. 소켓과 작업 토큰(W1-2d) | → 검증: 추가-4, 메시지 크기·속도 제한 |
+| 7. Gateway(W1-2d) | → 검증: 추가-3, 승인 파일이 DS-04 형식과 맞음 |
 
 ## 13. 하지 말 것
 
@@ -350,5 +351,5 @@ export type Response = { id: string; ok: true; value: unknown } | { id: string; 
 
 | ID | 질문 | 확인 방법 | 작업 |
 |---|---|---|---|
-| OQ-01 | macOS에서 Unix 소켓의 상대 UID 확인(`LOCAL_PEERCRED`)을 Node에서 쓸 수 있는가? | 실측. 안 되면 파일 권한만 쓴다 | W1-2 |
-| OQ-02 | Node 내장 `node:sqlite`의 트리거·`STRICT`·FTS5 지원이 고정 Node 버전에서 충분한가? | 부록 E.4의 DDL 시험 재실행 | W1-2 |
+| OQ-01 | macOS에서 Unix 소켓의 상대 UID 확인(`LOCAL_PEERCRED`)을 Node에서 쓸 수 있는가? | 실측. 안 되면 파일 권한만 쓴다 | W1-2d |
+| OQ-02 | Node 내장 `node:sqlite`의 트리거·`STRICT`·FTS5 지원이 고정 Node 버전에서 충분한가? | 부록 E.4의 DDL 시험 재실행. **결과(W1-2):** 충분하다. Node 26.10.0의 SQLite 3.53.4에서 `STRICT`, 트리거, WAL, FTS5가 동작했고 상태 쌍 110개 중 31개만 허용됐다. `INSERT OR REPLACE`는 `UPDATE`·`DELETE` 거부 트리거를 우회했다. 같은 키의 행이 있으면 거부하는 `BEFORE INSERT` 트리거는 막았다. W1-2b가 이 트리거를 넣는다 | W1-2 |

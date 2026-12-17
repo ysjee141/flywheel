@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01MA1GYB6Z4PCVV5JN6XATTFSJ",
+  "head_sha": "e4480783e9a5c0def27de89712d820f77f9b46cd",
+  "reviewer": {
+    "vendor": "openai",
+    "model": "GPT-6",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "`packages/schemas/src/index.ts:37-40`가 task를 포함한 구조 검증을 수행한다. `packages/schemas/task.schema.json:7-9,17-36,65-75`에 schema 필수, 정의되지 않은 필드 거부, R1+의 change_scope 필수, 경로 규칙이 있다. `packages/schemas/test/schemas.test.ts:67-78,81-85` 및 task 예제에서 필드 경로까지 확인한다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "생성 대상과 생성 방식은 `packages/schemas/src/generate.ts:7-17`에 있고, 생성 파일 일치와 누락 스키마 검사는 `packages/schemas/test/generate.test.ts:10-16`에 있다. `verify.json`의 전체 시험과 `tsc -p tsconfig.json`이 종료 코드 0이다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "`packages/db/src/connect.ts:5-20`가 네 PRAGMA를 설정하고 다시 읽어 비교하며, 실패 시 연결을 닫는다. 메모리 DB 거부와 정상값 확인은 `packages/db/test/db.test.ts:33-42`에 있다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "`packages/db/src/migrate.ts:9-15,18-29,33-45`가 이름·연속 번호·해시를 검사하고 파일별 트랜잭션, 기록, 롤백을 처리한다. `packages/db/test/db.test.ts:44-83`가 순서·중복 실행·변경 및 누락·잘못된 파일명·실패 복구·COMMIT 거부를 확인한다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "`packages/db/src/lock.ts:7-20`가 연결을 보유해 잠금을 유지하고 SQLITE_BUSY만 null로 반환한다. 프로세스 종료, 동·타 프로세스 경합, 반환값 보유, 다른 오류 전달은 `packages/db/test/db.test.ts:85-115`에서 확인한다."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "pass",
+      "evidence": "`.github/workflows/checks.yml:35`의 시험 목록에 `packages/db/test/`가 추가됐다. 저자가 적은 PR checks 실행은 merge 뒤라 아직 확인 전이지만, AC에서 요구한 workflow 설정은 충족한다."
+    },
+    {
+      "criterion": "AC-7",
+      "result": "pass",
+      "evidence": "계획서 D.1의 schema 행 및 관련 필드는 `plan-draft.md:2774-2791`, 영어판은 `plan-draft.en.md:2774-2791`에 있다. W1 시간표와 229시간은 각 계획서 `:3204-3240`에, DS-10 잠금·OQ-01/02 결과는 `docs/design/DS-10-control-plane.md:94,354-355` 및 `docs/design/en/DS-10-control-plane.md:94,354-355`에 있다. DS-05의 스키마·생성 설명은 한국어/영어판 `:162-164`에 있고, AGENTS 변경은 `patch.diff:14-24`에서 packages 행에 db가 추가된 것을 확인했다. 계획서 D.1 내용은 두 언어판에서 대응한다."
+    }
+  ],
+  "findings": []
+}

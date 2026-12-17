@@ -1,4 +1,4 @@
-// Module manifest and Workflow validation (DS-05 5.5, 7): structure by JSON Schema, cross rules in semantic/.
+// Module manifest, Workflow and task spec validation (DS-05 5.5, 7): structure by JSON Schema, cross rules in semantic/.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { Ajv2020, type ErrorObject, type ValidateFunction } from "ajv/dist/2020.js";
@@ -8,10 +8,10 @@ import { workflowIssues } from "./semantic/workflow.ts";
 import type { Module, SemanticContext, Workflow } from "./types.ts";
 
 export type { Issue, Result } from "./result.ts";
-export type { Module, SemanticContext, Step, Tier, Workflow } from "./types.ts";
+export type { Module, SemanticContext, Step, Task, Tier, Workflow } from "./types.ts";
 export { parseStrictYaml } from "./yaml.ts";
 
-export type SchemaKind = "module" | "workflow";
+export type SchemaKind = "module" | "workflow" | "task";
 
 const root = path.join(import.meta.dirname, "..");
 const ajv = new Ajv2020({ strict: true, allErrors: true });
@@ -39,8 +39,9 @@ export function validate(kind: SchemaKind, value: unknown): Result<void> {
   return v(value) ? fromIssues([]) : fromIssues((v.errors ?? []).map(toIssue));
 }
 
-/** Cross rules (appendix D.6, D.8 rules 1-6). A workflow needs ctx.module: the manifest that declares it. */
-export function validateSemantic(kind: SchemaKind, value: unknown, ctx: SemanticContext = {}): Result<void> {
+/** Cross rules (appendix D.6, D.8 rules 1-6). A workflow needs ctx.module: the manifest that declares it.
+ *  A task spec has no cross rule that this package can decide. */
+export function validateSemantic(kind: Exclude<SchemaKind, "task">, value: unknown, ctx: SemanticContext = {}): Result<void> {
   if (kind === "module") return fromIssues(moduleIssues(value as Module));
   if (!ctx.module) throw new Error("validateSemantic(workflow) needs ctx.module");
   return fromIssues(workflowIssues(value as Workflow, ctx.module, ctx.roleTiers ?? {}));
