@@ -1,0 +1,54 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01MA17T4W1W75H45TBV9YWWJE0",
+  "head_sha": "ab7315da494cee19e209bda9ab70efcf6982e927",
+  "reviewer": {
+    "vendor": "openai",
+    "model": "GPT-6",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "[verify.ts](/in/files/tools/fwb/src/verify.ts:40) 잠금 파일만 임시 폴더로 복사해 fetch하고, 83행에서 fwb-install 단계를 구성한다. 88~91행은 저장소와 pnpm 실행 파일을 그 설치 명령에만 바인딩하고 이를 fwb-install로 기록한다. [fwb.test.ts](/in/files/tools/fwb/test/fwb.test.ts:179)의 OQ-03 시험은 설치된 workspace 의존성을 불러오고 명령 기록을 확인한다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "[verify.ts](/in/files/tools/fwb/src/verify.ts:41)는 lstat으로 잠금 파일을 확인하고 일반 파일이 아니면 거부한다(43행). 46~48행은 잠금 파일만 제공하고 빈 HOME과 `--ignore-pnpmfile` 등을 적용한다. OQ-03 시험은 `.pnpmfile.cjs` 실행 여부와 링크 거부를 확인한다([fwb.test.ts](/in/files/tools/fwb/test/fwb.test.ts:179), [fwb.test.ts](/in/files/tools/fwb/test/fwb.test.ts:196))."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "[verify.ts](/in/files/tools/fwb/src/verify.ts:93)는 설치 실패 시 다음 검증 명령을 실행하지 않고, 96행은 전체 명령 완료 여부와 종료 코드를 바탕으로 ok를 계산한다. [fwb.test.ts](/in/files/tools/fwb/test/fwb.test.ts:196)는 package.json과 잠금 파일이 어긋난 입력에서 검증 실패, ok=false, fwb-install 뒤의 명령 미실행을 확인한다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "[verify.ts](/in/files/tools/fwb/src/verify.ts:28)는 PATH의 pnpm shim에서 `cmd-shim-target`을 찾아 실제 파일 경로를 사용한다. [fwb.test.ts](/in/files/tools/fwb/test/fwb.test.ts:213)는 shim을 PATH에 놓고 검증 설치를 확인한다. 제공된 실행 기록에도 CI와 같은 shim 배치에서 OQ-03 시험 26개가 통과했다고 적혀 있다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "제공된 실행 기록은 tsc 종료 코드 0, 체크 목록 테스트 213개 중 통과 199·실패 0·건너뜀 14를 보고하며, 건너뜀은 systemd가 필요한 packages/sandbox 시험으로 명시한다. 다만 이 결과는 verify.json 자체가 아니라 제공된 실행 기록에서 확인했다."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "pass",
+      "evidence": "[verify.ts](/in/files/tools/fwb/src/verify.ts:74)는 bwrap 환경을 초기화하고 제한된 환경 변수만 설정하며, 79행은 resolv.conf 링크 대상에 빈 파일을 바인딩한다. [fwb.test.ts](/in/files/tools/fwb/test/fwb.test.ts:124)의 BH-12 + BH-03 시험은 홈·환경 변수·네트워크·git Hook 격리를 확인한다. 제공된 실행 기록에서 이 시험이 통과했다."
+    },
+    {
+      "criterion": "AC-7",
+      "result": "pass",
+      "evidence": "제공된 실행 기록은 `node tools/checks/src/cli.ts all`의 loc·mermaid·docs 결과가 모두 새 위반 0개로 종료 코드 0이라고 보고한다. main 기준 Lint도 세 검사 모두 종료 코드 0이라고 기록되어 있다. patch.diff에는 tools/checks/waivers.yaml 삭제가 포함된다."
+    },
+    {
+      "criterion": "AC-8",
+      "result": "pass",
+      "evidence": "한국어·영어 DS-02 5.5절은 받기와 상자 안 설치의 두 단계, 매번 새 저장소를 받고 네트워크가 필요하다는 점을 설명한다([DS-02](/in/files/docs/design/DS-02-build-harness-fwb.md:165), [영문 DS-02](/in/files/docs/design/en/DS-02-build-harness-fwb.md:165)). 계획서 양쪽에는 W1-1b 3시간, Phase 1 229시간, 합계 539시간이 있다([계획서](/in/files/plan-draft.md:3203), [영문 계획서](/in/files/plan-draft.en.md:3203)). 런북은 tsc 명령과 `pnpm typecheck`를 쓰지 않는 이유를 안내한다([런북](/in/files/docs/runbooks/fwb.md:26))."
+    }
+  ],
+  "findings": []
+}

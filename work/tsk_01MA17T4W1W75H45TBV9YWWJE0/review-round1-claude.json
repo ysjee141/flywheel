@@ -1,0 +1,83 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01MA17T4W1W75H45TBV9YWWJE0",
+  "head_sha": "ab7315da494cee19e209bda9ab70efcf6982e927",
+  "reviewer": {
+    "vendor": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "verify.ts:62-90은 잠금 파일이 있을 때 fwb-install을 넣고, 설치 명령에만 /fwb/pnpm과 /fwb/store를 바인드한다. fwb.test.ts:315-330 시험은 /fwb 안에 selfcheck.mjs만 있는지, packages/a/node_modules/b가 42를 반환하는지, commands가 [selfcheck, fwb-install, node]인지 확인한다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "fetchDeps(verify.ts:181-192)는 lstat으로 일반 파일이 아니면 거부한다. 잠금 파일만 복사한 빈 cwd, 빈 HOME, --ignore-pnpmfile, --ignore-scripts, --ignore-workspace로 실행한다. 시험 :315-330은 마커로 .pnpmfile.cjs가 실행되지 않았음을, :342-346은 runVerify가 링크를 직접 거부함을 확인한다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "설치가 실패하면 verify.ts의 루프가 break한다. 시험 :332-340은 commands가 [fwb-selfcheck, fwb-install]뿐이고 ok가 false임을 확인한다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "pnpmBinary(verify.ts:171-177)는 cmd-shim-target 주석을 해석한다. 시험 :349-358은 래퍼 스크립트를 PATH에 두고 설치가 성공하는지 확인하며, 작성자 기록에는 변형 시험도 있다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "작성자 출력은 상자 안에서 tsc 종료 코드 0, 시험 199 통과, 실패 0, 건너뜀 14(샌드박스)로 보인다. verify.json은 selfcheck, install, node --test가 모두 0이다. 이 출력은 직접 재실행하지 못했다."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "pass",
+      "evidence": "BH-12 시험이 유지된다(:132-146). HOME을 실제로 있는 폴더로 주어 상자가 숨기는지 확인한다. resolv.conf 링크 대상이 /etc 밖이면 빈 파일을 바인드한다(verify.ts:72-79). 시험 :184가 이를 확인한다."
+    },
+    {
+      "criterion": "AC-7",
+      "result": "pass",
+      "evidence": "waivers.yaml 삭제가 diff에 있다. 작성자 출력에서 checks all과 Lint 단계의 loc, mermaid, docs가 새 위반 0, 종료 코드 0이다."
+    },
+    {
+      "criterion": "AC-8",
+      "result": "pass",
+      "evidence": "DS-02 한국어판과 영어판 5.5절·OQ-03, 런북 fwb.md:26(tsc 안내와 pnpm typecheck 금지 이유), plan-draft.md와 plan-draft.en.md의 F.1 10항과 W1-1b 3시간 행이 diff에 있다. 두 언어판 내용이 같다. F.1의 Phase 1 229시간, 합계 539시간은 diff에 문장으로 있다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "medium",
+      "file": "tools/fwb/src/verify.ts",
+      "line": 72,
+      "claim": "realpathSync(\"/etc/resolv.conf\")를 무조건 호출한다. 이 파일이 없는 호스트(최소 컨테이너, 일부 CI 이미지)에서는 ENOENT로 던져, 잠금 파일이 없는 커밋을 포함한 모든 fwb verify가 실패한다. 이전에는 이 의존이 없었다.",
+      "reproduction": "resolv.conf가 없는 환경(예: 컨테이너에서 /etc/resolv.conf 제거)에서 pnpm-lock.yaml이 없는 작업으로 fwb verify를 실행하면 bwrap 실행 전에 예외가 난다. existsSync로 감싸지 않았다."
+    },
+    {
+      "severity": "medium",
+      "file": "tools/fwb/src/verify.ts",
+      "line": 188,
+      "claim": "상자 밖에서 리더 권한으로 pnpm fetch가 실행된다. 신뢰할 수 없는 브랜치의 잠금 파일은 임의의 tarball URL이나 git 의존성을 지정할 수 있어, 리더 호스트가 내부 주소나 임의 호스트로 요청을 보낼 수 있다(SSRF). 스크립트와 pnpmfile은 막았지만 주소는 제한하지 않는다. DS-02는 fwb를 보안 경계가 아니라고 하지만 문서화된 위험이 아니다.",
+      "reproduction": "pnpm-lock.yaml의 packages에 resolution: {tarball: http://127.0.0.1:PORT/x.tgz, integrity: ...}를 넣은 커밋으로 fwb verify를 실행한다. 리더 호스트가 해당 주소로 요청한다."
+    },
+    {
+      "severity": "low",
+      "file": "tools/fwb/src/verify.ts",
+      "line": 171,
+      "claim": "pnpm 실행 파일 하나만 상자에 바인드한다. pnpm이 단일 실행 파일(SEA)이 아니라 npm이나 corepack으로 설치한 pnpm.cjs처럼 형제 파일이 필요한 배치면 상자 안 설치가 실패한다. 시험 3은 이런 배치를 다루지 않는다.",
+      "reproduction": "PATH의 pnpm이 node_modules/pnpm/bin/pnpm.cjs를 가리키는 npm 전역 설치 환경에서 lockfile 있는 작업으로 fwb verify를 실행하면 fwb-install이 모듈을 찾지 못하고 실패한다."
+    },
+    {
+      "severity": "low",
+      "file": "tools/fwb/src/verify.ts",
+      "line": 79,
+      "claim": "resolv.conf 링크 대상이 /tmp나 /usr 아래이면 --ro-bind 위치가 맞지 않는다. /tmp 아래이면 뒤에 오는 --tmpfs /tmp가 가리고, /usr 아래이면 읽기 전용 마운트 위에 생성하려다 실패한다. 조건이 /etc/ 접두사 여부뿐이다.",
+      "reproduction": "/etc/resolv.conf를 /usr/lib/x/resolv.conf로 가는 심볼릭 링크로 바꾸고 fwb verify를 실행하면 bwrap이 마운트 지점을 만들지 못한다."
+    }
+  ]
+}

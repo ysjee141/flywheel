@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01MA17T4W1W75H45TBV9YWWJE0",
+  "head_sha": "6c53dd538d23e27a53772af2df2b3dacdcc2a818",
+  "reviewer": {
+    "vendor": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "verify.ts:83,98-103에서 잠금 파일이 있으면 fwb-install을 cmds에 넣고, 설치 명령에만 /fwb/pnpm과 /fwb/store를 바인드한다. 결과 이름은 fwb-install로 기록된다(:106). 'OQ-03: verify installs' 시험이 /fwb에 selfcheck.mjs만 있는지 확인한다. 2회차 이후 fix.diff는 이 경로를 바꾸지 않았다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "fetchDeps(verify.ts:53-65)는 lstat으로 일반 파일이 아니면 거부하고, 잠금 파일만 복사한 빈 cwd와 빈 HOME에서 --ignore-pnpmfile --ignore-scripts --ignore-workspace로 fetch한다. checkLockSources(:41-49)가 integrity 외의 resolution을 거부한다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "설치가 실패하면 루프가 break한다(verify.ts:108). ok는 results.length === cmds.length와 모든 exit 0을 요구하므로(:111) false가 되고 검증 명령은 실행되지 않는다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "pnpmBinary(verify.ts:31-37)가 '# cmake-shim-target' 형식이 아닌 '# cmd-shim-target=' 주석을 해석해 실제 실행 파일을 반환한다. 시험 'the pnpm on PATH'가 이를 확인하고, 작성자 기록에도 통과로 남아 있다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "verify.json과 작성자 기록: selfcheck, fwb-install, tsc, 시험 목록이 모두 exit 0이다. 시험은 215개 중 실패 0, 건너뜀 14개(SB-*와 C-*)다. 직접 재실행은 하지 못했고 기록을 근거로 했다."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "pass",
+      "evidence": "verify.ts:87-94에서 resolv.conf 링크 대상이 /etc 밖이면 빈 파일을 바인드하고, 파일이 없는 호스트는 existsSync로 처리한다. BH-12 + BH-03 시험이 통과한다(작성자 기록)."
+    },
+    {
+      "criterion": "AC-7",
+      "result": "pass",
+      "evidence": "patch.diff에서 tools/checks/waivers.yaml 삭제를 확인했다. 작성자 기록에서 cli all과 Lint 단계 모두 새 위반 0, 종료 코드 0이다. 직접 재실행은 하지 못했다."
+    },
+    {
+      "criterion": "AC-8",
+      "result": "pass",
+      "evidence": "fix.diff가 DS-02 한국어판과 영어판 5.5절 2번에 같은 내용으로 '.gitignore에 적혀 있어도 목록에 넣는다'를 추가했다. 이전 라운드에서 확인한 두 단계 설치, 런북 tsc 안내, 계획서의 W1-1b 3시간, Phase 1 229시간, 합계 539시간은 그대로다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "low",
+      "file": "tools/fwb/src/verify.ts",
+      "line": 45,
+      "claim": "2회차 low 지적이 남아 있다(리더 결정으로 수정하지 않음). checkLockSources는 별칭이 과도한 YAML에서 doc.toJS()가 FwbError가 아닌 오류를 던질 수 있다. 검증은 통과하지 않고 실패하므로 안전하지만 오류 코드가 일관되지 않다.",
+      "reproduction": "pnpm-lock.yaml에 별칭을 깊게 중첩 참조하는 YAML을 넣고 fwb verify를 실행한다. refuse를 거치지 않는 예외가 난다."
+    },
+    {
+      "severity": "low",
+      "file": "tools/fwb/src/verify.ts",
+      "line": 32,
+      "claim": "2회차 low 지적이 남아 있다(리더 결정으로 수정하지 않음). pnpmBinary는 existsSync만 확인하므로 PATH 앞쪽의 pnpm 디렉터리나 실행 권한 없는 파일을 먼저 집을 수 있고, 이 경우 불명확한 오류로 실패한다.",
+      "reproduction": "PATH 앞쪽 폴더에 pnpm 디렉터리를 만들고 잠금 파일이 있는 작업으로 fwb verify를 실행한다. readFileSync가 EISDIR로 던진다."
+    }
+  ]
+}
