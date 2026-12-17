@@ -1,0 +1,22 @@
+id: tsk_01MA0ZGVMBGJJ1GB01TRNBA6E7
+title: "W1-1: 모노레포 작업 공간, 타입 검사, CI"
+project: flywheel
+goal: >-
+  새 clone에서 명령 하나로 설치하고 시험과 타입 검사가 통과하는 모노레포 바탕을 만든다(부록 F.3 W1-1).
+risk: R2
+kind: feature
+workflow: fwb/build
+acceptance:
+  - id: AC-1
+    given: TODO
+    when: TODO
+    then: TODO
+    verify:
+      kind: test
+      ref: TODO
+verify:
+  - - TODO
+change_scope:
+  modify: []
+  create: []
+  allowed_dirs: []
