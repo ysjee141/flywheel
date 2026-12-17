@@ -3,7 +3,7 @@ title: "W1-1: 모노레포 작업 공간, 타입 검사, CI"
 project: flywheel
 goal: >-
   새 clone에서 명령 하나로 설치하고 시험과 타입 검사가 통과하는 모노레포 바탕을 만든다(부록 F.3 W1-1).
-  리더 결정(Q-19)을 계획서에 적고, W0-16 회고의 면제를 기준선으로 옮긴다.
+  리더 결정(Q-19)을 계획서에 적고, W0-16 회고의 금지어를 기준선에 등록한다.
 risk: R2
 kind: feature
 workflow: fwb/build
@@ -29,9 +29,9 @@ acceptance:
     then: "모두 통과한다. 앵커와 별칭이 있는 YAML은 계속 거부되고, 데코레이터가 있는 함수의 시작 줄은 그대로다"
     verify: { kind: test, ref: "tools/checks/test/, packages/schemas/test/, tools/fwb/test/" }
   - id: AC-5
-    given: "면제 파일이 없고 W0-16 회고의 금지어가 기준선에 있다"
-    when: "node tools/checks/src/cli.ts all을 실행한다"
-    then: "종료 코드가 0이고 새 위반이 없다. 기준선에서 빠진 지문은 지금 위반이 없는 낡은 항목(9adc8792fd95ba5e)뿐이다"
+    given: "W0-16 회고의 금지어가 기준선에 있고, tools/checks/waivers.yaml은 main과 같다"
+    when: "node tools/checks/src/cli.ts all을 실행한다. 또 checks.yml의 Lint 단계를 main을 기준 커밋으로 실행하고, 면제를 지운 다음 PR을 흉내 내 다시 실행한다"
+    then: "종료 코드가 모두 0이다. all에는 새 위반이 없다. 기준선에서 빠진 지문은 지금 위반이 없는 낡은 항목(9adc8792fd95ba5e)뿐이다"
     verify: { kind: command, ref: "검사 출력과 기준선 지문 비교(리뷰 note)" }
   - id: AC-6
     given: "계획서의 Q-19 행과 F.3의 W1-1·W1-2 행, DS-02, DS-06, DS-10(한국어와 영어), AGENTS.md, docs/runbooks/fwb.md"
@@ -69,7 +69,6 @@ change_scope:
     - tools/checks/src/baseline.ts
     - tools/checks/loc/ts.ts
     - tools/checks/baseline/docs.json
-    - tools/checks/waivers.yaml
     - tools/checks/pnpm-lock.yaml
     - tools/fwb/src/review/review.ts
     - tools/fwb/test/helpers.ts
@@ -82,6 +81,7 @@ change_scope:
     - { path: tsconfig.json, role: "저장소 전체의 타입 검사 설정" }
   allowed_dirs: []
 non_goals:
+  - "tools/checks/waivers.yaml의 면제를 지우는 일. W1-1b"
   - "fwb verify 상자에 의존성을 넣는 일(FB-0008, DS-02 OQ-03). 다음 작업 W1-1b"
   - "스키마에서 타입을 생성하는 일과 task.schema.json의 갱신. W1-2"
   - ESLint 같은 일반 린터, 산출물을 만드는 빌드
