@@ -1,21 +1,125 @@
 id: tsk_01MA31A4Y615B3VJZG05F9K75R
 title: "W1-2b: 상태 전이, 트리거, 이벤트 사슬, REPLACE 방어(PR 04)"
 project: flywheel
-goal: "TODO: what this task achieves (10-1000 chars)"
+goal: >-
+  state.db의 첫 이행 파일(task, task_transition, task_dependency, event, idempotency와 트리거)과 packages/core의
+  createTask, transition, 이벤트 해시 사슬, 멱등 키를 만든다. REPLACE 계열 문을 찾는 SQL 검사기를 더한다(PR 04).
+  outbox, 복구, 임대는 W1-2c가 만든다.
 risk: R2
 kind: feature
 workflow: fwb/build
 acceptance:
   - id: AC-1
-    given: TODO
-    when: TODO
-    then: TODO
-    verify:
-      kind: test
-      ref: TODO
+    given: "상태 11개의 서로 다른 쌍 110개. 쌍마다 출발 상태까지 실제 전이로 옮긴 작업"
+    when: transition으로 도착 상태를 요청한다
+    then: "부록 D.2의 31개만 성공한다. 나머지는 FW-E-TRANSITION이고 작업 행이 그대로다. blocked에서는 resume_state와 cancelled로만 간다. 같은 상태로의 전이는 거부한다"
+    verify: { kind: test, ref: "packages/core/test/tasks.test.ts의 AC-1" }
+  - id: AC-2
+    given: "running, verifying, reviewing, awaiting_approval, merging의 작업"
+    when: "blocked로 보내며 재개 상태를 고른다. 또는 blocked인 작업의 재개 상태를 SQL로 바꾼다"
+    then: "재개 상태가 멈추기 전 상태보다 앞서면 FW-E-TRANSITION이다(running은 ready만, verifying은 ready·verifying, reviewing은 셋, 나머지는 넷). 재개 상태가 없거나 blocked가 아닌데 있으면 거부한다. blocked인 동안 바꿀 수 없다"
+    verify: { kind: test, ref: "packages/core/test/tasks.test.ts의 AC-2" }
+  - id: AC-3
+    given: "ready인 작업"
+    when: "틀린 version, 틀린 출발 상태, 없는 작업 ID로 전이하거나, 정수가 아닌 값을 페이로드에 넣거나, 다른 연결이 쓰기 잠금을 쥔 동안 요청한다"
+    then: "앞의 셋과 잠금은 FW-E-CONFLICT, 페이로드는 FW-E-INPUT이다. 작업, 이벤트, 멱등 기록이 바뀌지 않는다. 거부된 멱등 키는 다시 쓸 수 있다"
+    verify: { kind: test, ref: "packages/core/test/tasks.test.ts의 AC-3" }
+  - id: AC-4
+    given: "createTask나 transition에 한 번 쓴 멱등 키"
+    when: "같은 키로 같은 요청을 다시 보내거나, 같은 키로 내용이 다른 요청을 보낸다"
+    then: "같은 요청은 첫 결과를 돌려주고 아무것도 더 쓰지 않는다. 객체 키 순서는 같은 요청으로 본다. 내용(페이로드, 행위자, version, 도착 상태, 연산)이 다르면 FW-E-CONFLICT다(NFR-07)"
+    verify: { kind: test, ref: "packages/core/test/tasks.test.ts의 AC-4" }
+  - id: AC-5
+    given: "부록 D.1의 작업 명세"
+    when: createTask를 실행한다
+    then: "스키마를 통과하지 못한 명세, 같은 수용 기준 ID가 두 번 있는 명세, 없는 작업을 가리키는 depends_on, 짝 없는 서로게이트를 FW-E-INPUT으로 거부하고 아무것도 쓰지 않는다. 통과하면 tsk_ ULID의 draft 작업, 명세 전체(spec_json), 의존 행, task.created 이벤트가 한 트랜잭션에 생긴다"
+    verify: { kind: test, ref: "packages/core/test/tasks.test.ts의 AC-5" }
+  - id: AC-6
+    given: "작업을 만들고 전이한 뒤의 event 표"
+    when: "사슬을 검증한다. 트리거를 지우고 이벤트 하나를 바꾸거나 지운 뒤 다시 검증한다"
+    then: "hash는 SHA256(prev_hash || canonical_json(type, actor, task_id, payload, at))이고 첫 prev_hash는 0 64개다. 손대지 않은 사슬은 통과한다. 바꾼 칸(payload, actor, at, task_id, type, prev_hash)이나 지운 행 바로 뒤의 seq를 첫 깨진 이벤트로 돌려준다"
+    verify: { kind: test, ref: "packages/core/test/tasks.test.ts의 AC-6" }
+  - id: AC-7
+    given: "이벤트, 오염된 작업, 전이 표가 있는 DB와 REPLACE 계열 문이 든 파일"
+    when: "INSERT OR REPLACE, REPLACE INTO, ON CONFLICT DO UPDATE, UPDATE OR REPLACE, UPDATE, DELETE로 이벤트, 오염 표시, 작업 행, 전이 표를 바꾸려 한다. SQL 검사기로 파일을 검사한다"
+    then: "모든 문이 트리거나 제약으로 거부되고 세 표가 그대로다(O-07의 이벤트와 오염 부분). 검사기는 INSERT OR REPLACE, UPDATE OR REPLACE, REPLACE INTO, 제약의 ON CONFLICT REPLACE를 대소문자와 줄바꿈에 관계없이 SQL-REPLACE로 찾는다. replace 함수와 ON CONFLICT DO UPDATE는 통과한다. test 폴더는 보지 않는다"
+    verify: { kind: test, ref: "packages/core/test/triggers.test.ts의 AC-7, tools/checks/test/sql.test.ts" }
+  - id: AC-8
+    given: "draft 작업과 부모·자식 작업"
+    when: "위험 등급을 내리거나, 오염을 지우거나, draft가 아닌 상태로 삽입하거나, 부모를 오염시킨 뒤 자식을 더한다"
+    then: "FW-E-RISK-LOWER, FW-E-TAINT, FW-E-CONFLICT로 거부한다. 올리는 것은 된다. 오염은 모든 후손과 나중에 더한 자식에 퍼지고 다른 작업에는 퍼지지 않는다(DS-10 추가-2)"
+    verify: { kind: test, ref: "packages/core/test/triggers.test.ts의 AC-8" }
+  - id: AC-9
+    given: "허용 전이 31개와 작업 생성"
+    when: "호출 직전, 작업 갱신 직후, 이벤트 추가 직후, 멱등 기록 직후, 반환 직후에 프로세스를 SIGKILL하고 다시 연다"
+    then: "COMMIT 전 종료는 아무것도 남기지 않고, 반환 뒤 종료는 모두 남긴다. 매번 사슬이 온전하고 작업 행이 마지막 이벤트와 같다. 같은 키로 다시 요청하면 한 번만 적용된다(O-02)"
+    verify: { kind: test, ref: "packages/core/test/kill.test.ts의 AC-9" }
+  - id: AC-10
+    given: "전이를 계속 실행하며 끝낸 version을 출력하는 프로세스"
+    when: "임의의 때에 100번 SIGKILL한다"
+    then: "보고된 마지막 version이 매번 DB에 있다. 사슬과 작업 행이 매번 일치한다(NFR-02)"
+    verify: { kind: test, ref: "packages/core/test/kill.test.ts의 AC-10" }
+  - id: AC-11
+    given: ".github/workflows/checks.yml"
+    when: 읽는다
+    then: "시험 단계에 packages/core/test/가 있고 Lint의 검사기 목록에 sql이 있다"
+    verify: { kind: manual, ref: "patch.diff의 checks.yml 변경, PR의 checks 실행" }
+  - id: AC-12
+    given: "계획서(§8.3, D.2, F.3), DS-10, DS-05의 한국어판과 영어판, AGENTS.md"
+    when: 읽는다
+    then: "§8.3 규칙 1에 재개 상태 제한이 있다. D.2의 task에 goal·acceptance_json 대신 spec_json이 있다. F.3에서 NFR-07이 W1-2b로 옮겨졌다. DS-10은 트리거, 해시의 첫 값, 멱등 기록 규칙, 트리거 거부 기록의 시점, SQL 검사기 경로를 적는다. DS-05는 SQL 검사기를 적는다. AGENTS.md의 packages 행에 core가 있다. 한국어판과 영어판의 내용이 같다"
+    verify: { kind: manual, ref: "patch.diff의 문서 변경" }
 verify:
-  - - TODO
+  - - node
+    - --test
+    - tools/fwb/test/
+    - tools/launch/test/
+    - tools/verify/github/test/
+    - packages/approval-verify/test/
+    - apps/approval-web/test/
+    - packages/sandbox/test/
+    - tools/checks/test/
+    - packages/schemas/test/
+    - packages/db/test/
+    - packages/core/test/
+    - evals/baseline/test/
+  - [node_modules/.bin/tsc, -p, tsconfig.json]
 change_scope:
-  modify: []
-  create: []
+  modify:
+    - .github/workflows/checks.yml
+    - AGENTS.md
+    - pnpm-lock.yaml
+    - tools/checks/src/cli.ts
+    - plan-draft.md
+    - plan-draft.en.md
+    - docs/design/DS-05-check-tools-and-schemas.md
+    - docs/design/en/DS-05-check-tools-and-schemas.md
+    - docs/design/DS-10-control-plane.md
+    - docs/design/en/DS-10-control-plane.md
+    - work/feedback.jsonl
+    - work/tsk_01MA1GYB6Z4PCVV5JN6XATTFSJ/retro.md
+    - work/tsk_01MA1GYB6Z4PCVV5JN6XATTFSJ/chain.jsonl
+  create:
+    - { path: packages/db/migrations/0001_init.sql, role: "task, task_transition, task_dependency, event, idempotency와 트리거" }
+    - { path: packages/core/package.json, role: "패키지 정의" }
+    - { path: packages/core/src/domain/task.ts, role: "상태, 오류 코드, 요청과 결과 형식" }
+    - { path: packages/core/src/domain/event.ts, role: "정규화와 이벤트 해시", interface: "eventHash(prev: string, e: EventBody): string" }
+    - { path: packages/core/src/adapters/sqlite/store.ts, role: "SQL 문, 트랜잭션과 멱등 기록, 사슬 검증", interface: "once<T>(db, key, request, fn): Result<T>; firstBrokenEvent(db): number | null" }
+    - { path: packages/core/src/usecases/tasks.ts, role: "작업 생성과 전이", interface: "createTask(db, spec, actor, key): Result<TaskView>; transition(db, id, req): Result<TaskView>" }
+    - { path: packages/core/test/helpers.ts, role: "시험 공용 함수" }
+    - { path: packages/core/test/tasks.test.ts, role: "전이, 멱등 키, 생성, 사슬의 시험" }
+    - { path: packages/core/test/triggers.test.ts, role: "SQL로 우회할 때의 트리거 시험" }
+    - { path: packages/core/test/kill.test.ts, role: "강제 종료 시험" }
+    - { path: packages/core/test/kill-child.ts, role: "강제 종료 시험이 띄우는 자식 프로세스" }
+    - { path: tools/checks/sql/check.ts, role: "REPLACE 계열 문 검사기" }
+    - { path: tools/checks/test/sql.test.ts, role: "SQL 검사기 시험" }
+    - { path: tools/checks/baseline/sql.json, role: "draft/의 기존 문장 기준선" }
   allowed_dirs: []
+non_goals:
+  - "outbox, 시작 복구, 임대, 멱등 기록의 30일 삭제. W1-2c"
+  - "ON CONFLICT DO UPDATE의 허용 표 목록 검사. 첫 사용처인 임대(W1-2c)와 함께 만든다"
+  - "승인과 예산 표, O-07의 승인·예산 부분. W1-2d, W1-6"
+  - "소켓, CLI, Gateway, merging 작업 취소의 원격 확인, 트리거 거부의 이벤트 기록. W1-2d"
+  - "전이의 진입 조건(위험 등급별 승인 관문, 시도·라운드 횟수, 단계 기록과의 일치). DS-11(W1-14)"
+  - "plan_id의 조건부 필수(W1-14), Workflow의 applies_to 대조(W1-17)"
+  - "일일 끝 해시의 외부 전송. W1-21"
