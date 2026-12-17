@@ -111,7 +111,7 @@ PRAGMA synchronous = FULL;
 ```
 
 - 모든 표는 `STRICT`다. SQLite 3.45 이상(Node 내장 `node:sqlite` 사용, 부록 E.1 3.53.4 확인).
-- 코드 검사(DS-05 확장): `INSERT OR REPLACE`, `UPDATE OR REPLACE`, `REPLACE INTO` 금지. `ON CONFLICT ... DO UPDATE`는 허용 목록 표에서만.
+- 코드 검사(DS-05 확장): `INSERT OR REPLACE`, `UPDATE OR REPLACE`, `REPLACE INTO`, 제약의 `ON CONFLICT REPLACE` 금지(`tools/checks/sql/check.ts`, W1-2b). `ON CONFLICT ... DO UPDATE`는 허용 목록 표에서만.
 
 ### 5.3 상태 전이
 
@@ -146,14 +146,22 @@ WHEN OLD.tainted = 1 AND NEW.tainted = 0 BEGIN SELECT RAISE(ABORT, 'FW-E-TAINT')
 - 오염 전파: 자식 작업 삽입 트리거가 부모의 `tainted`를 복사한다. 부모가 나중에 오염되면 재귀 CTE로 모든 후손을 갱신한다(§5.5.4 규칙 2).
 - 삽입은 `draft`로만 한다(부록 D.2). 삽입 트리거가 확인한다.
 
+- **W1-2b 구현:** `packages/db/migrations/0001_init.sql`과 `packages/core/src/usecases/tasks.ts`.
+  - 멱등 키는 `BEGIN IMMEDIATE` 안에서 확인한다. 확인과 기록 사이에 다른 쓰기가 끼지 않는다. 성공한 결과만 기록한다. 실패를 기록하면 `FW-E-CONFLICT` 뒤 같은 키의 재시도가 또 충돌한다. 요청 해시는 연산 이름과 키를 뺀 요청 전체의 정규형이다.
+  - `task_resume_guard`: 재개 상태는 멈추기 전 상태보다 앞설 수 없다(`running`은 `ready`만, `verifying`은 `ready`·`verifying`, `reviewing`은 셋, 나머지는 넷). `blocked`인 동안 바꿀 수 없다(§8.3 규칙 1).
+  - `task`의 삭제, `id`·`parent_id`·`spec_json` 변경, 전이 표의 모든 변경을 거부한다. 키가 문자열인 표는 `WITHOUT ROWID`다. 숨은 `rowid`로 다른 행을 덮어쓰지 못한다.
+  - 오염 검사는 `NEW.tainted IS NOT 1`이다. `UPDATE OR REPLACE`는 빈 값을 트리거 뒤에 기본값 0으로 바꾼다.
+  - 트리거의 오류 문자열은 오류 코드 그대로다. `transition`과 `createTask`는 규칙 위반을 `Result`로 돌려주고 그 밖의 오류는 던진다.
+  - `project` 표가 아직 없어 `project_id`에 외래 키가 없다. outbox는 W1-2c가 더한다.
+
 ### 5.4 이벤트와 해시 사슬
 
 ```text
 hash = SHA256(prev_hash || canonical_json(type, actor, task_id, payload, at))
 ```
 
-- `canonical_json`은 DS-04의 `canonicalize`다.
-- `event` 표는 추가만 한다. `UPDATE`, `DELETE` 트리거가 거부한다.
+- `canonical_json`은 DS-04의 `canonicalize`로 만든 객체 `{type, actor, task_id, payload, at}`의 정규형이다. 첫 이벤트의 `prev_hash`는 `0` 64개다. `payload_json`은 정규형으로 저장한다(W1-2b).
+- `event` 표는 추가만 한다. `UPDATE`, `DELETE` 트리거가 거부한다. `REPLACE`는 삭제 트리거를 부르지 않으므로 `seq`, `idempotency_key`, `hash` 중 하나라도 같은 행이 있으면 삽입 트리거가 거부한다.
 - 매일 0시(Asia/Seoul) 마지막 해시를 Discord 기록 채널과 백업 대상(DS-19)에 함께 보낸다. DB 주인의 위조를 사후에 찾기 위해서다(§8.3 규칙 13, R-20).
 - 이벤트에는 개인정보를 넣지 않는다. 산출물 ID만 넣는다(§10.11 규칙 5).
 
@@ -232,6 +240,7 @@ ON CONFLICT(resource) DO UPDATE SET task_id = excluded.task_id, fence = excluded
 | `task_transition` | `from_state`, `to_state` 기본 키 | 31개 허용 전이 중 `blocked` 재개를 뺀 27개 행 |
 | `idempotency` | `key`(기본 키), `request_sha256`, `response_json`, `created_at` | 30일 보존 뒤 삭제 |
 | `task` | `run_id`, `pid`, `pid_started_at` 추가 | 복구 때 PID 재사용 판별 |
+| `task` | `spec_json` | 작업 명세 전체의 정규형. 바꿀 수 없다. `goal`, `acceptance_json` 칸 대신이다 |
 | `schema_migrations` | `version`, `applied_at`, `sha256` | 마이그레이션 기록 |
 
 마이그레이션 규칙:
@@ -272,7 +281,7 @@ export type Response = { id: string; ok: true; value: unknown } | { id: string; 
 | 상황 | 동작 |
 |---|---|
 | `SQLITE_BUSY` | `busy_timeout` 뒤 재시도 3회, 그래도 실패면 `FW-E-CONFLICT` |
-| 트리거 거부 | 롤백, 해당 오류 코드. 코드 버그로 보고 이벤트에 기록 |
+| 트리거 거부 | 롤백, 해당 오류 코드. 코드 버그로 보고 이벤트에 기록. 기록은 호출하는 소켓 계층이 생기는 W1-2d부터 한다 |
 | `quick_check` 실패 | 읽기 전용 시작, 즉시 알림, DB 손상 런북(§16.3) |
 | 소켓 메시지 1MiB 초과 | 연결 종료 |
 | 작업 토큰 불일치 | 거부, 이벤트 `agent.auth_failed`, 같은 작업에서 3회면 작업 `blocked` |
@@ -316,7 +325,7 @@ export type Response = { id: string; ok: true; value: unknown } | { id: string; 
 | `apps/cli/src/**` | `fw` CLI |
 | `apps/core/src/main.ts` | `fw-core` 진입점 |
 | `tools/install/fw-core.service`, `com.flywheel.core.plist` | 서비스 정의 |
-| `tools/checks/sql/no-replace.ts` | 코드 검사(DS-05 확장) |
+| `tools/checks/sql/check.ts` | 코드 검사(DS-05 확장) |
 | `packages/core/test/**`, `tools/verify/ddl/**`, `tools/verify/concurrency/**` | 본문 10절 |
 
 **허용 디렉터리:** 루트 설정 파일, `packages/db/`, `packages/core/`, `apps/cli/`, `apps/core/`, `tools/install/`, `tools/checks/sql/`, `tools/verify/ddl/`, `tools/verify/concurrency/`.
@@ -327,8 +336,8 @@ export type Response = { id: string; ok: true; value: unknown } | { id: string; 
 |---|---|
 | 1. 모노레포, CI(PR 01, W1-1), 스키마 생성 형식(PR 02, W1-2) | → 검증: 새 clone에서 설치·시험·타입 검사 통과 |
 | 2. 마이그레이션, 연결 규칙, 단일 쓰기 잠금(PR 03, W1-2) | → 검증: 두 번째 프로세스의 잠금 거부, `foreign_keys` 확인 시험. 추가-1의 종료 코드는 `fw-core` 진입점을 만들 때 확인한다 |
-| 3. 전이, 트리거, 이벤트 사슬(PR 04, W1-2b) | → 검증: O-01, O-02, O-07, NFR-02, 추가-2 |
-| 4. outbox, 복구(PR 05, W1-2c) | → 검증: O-03, NFR-07 |
+| 3. 전이, 트리거, 이벤트 사슬(PR 04, W1-2b) | → 검증: O-01, O-02, O-07(이벤트, 오염), NFR-02, NFR-07, 추가-2 |
+| 4. outbox, 복구(PR 05, W1-2c) | → 검증: O-03 |
 | 5. 임대(PR 06, W1-2c) | → 검증: O-04, 부록 E.4의 50개 동시 임대 1건 성공 |
 | 6. 소켓과 작업 토큰(W1-2d) | → 검증: 추가-4, 메시지 크기·속도 제한 |
 | 7. Gateway(W1-2d) | → 검증: 추가-3, 승인 파일이 DS-04 형식과 맞음 |

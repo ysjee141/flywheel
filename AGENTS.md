@@ -53,9 +53,9 @@
 | `docs/runbooks/` | 리더용 실행 안내 |
 | `docs/ste-ko.md`, `docs/glossary.yaml` | 문서 작성 규칙과 용어집 |
 | `tools/fwb/` | 구축 하네스 `fwb` |
-| `tools/checks/` | 문서·Mermaid·함수 길이 검사기 |
+| `tools/checks/` | 문서·Mermaid·함수 길이·SQL 검사기 |
 | `tools/launch/`, `tools/verify/` | 실행기와 격리·저장소 설정 점검 |
-| `packages/` | `approval-verify`, `db`, `policy`, `sandbox`, `schemas` |
+| `packages/` | `approval-verify`, `core`, `db`, `policy`, `sandbox`, `schemas` |
 | `apps/approval-web/` | 승인 페이지 시제품 |
 | `evals/baseline/` | 행동 규칙 평가 기준선 |
 | `work/<작업 ID>/` | fwb 작업 기록. 손으로 고치지 않는다 |

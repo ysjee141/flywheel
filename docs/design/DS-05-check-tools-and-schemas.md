@@ -21,6 +21,7 @@ Phase 0에서 검사기 4종과 스키마 묶음을 만든다. 모든 검사기�
 | LOC 검사기 | `fw lint loc` | 51줄 이상 함수, 이유 없는 26~50줄 함수 |
 | 문서 검사기 | `fw lint docs` | 깨진 링크와 참조, 정의 없는 ID, 긴 문장, 금지어, 용어집 위반, 주입 상한 초과 |
 | Mermaid 검사기 | `fw lint mermaid` | 문법 오류 다이어그램 |
+| SQL 검사기 | `fw lint sql` | 행을 트리거 밖에서 지우는 `REPLACE` 계열 문(DS-10 5.2절). W1-2b에서 더했다. 정규식으로 찾으므로 조각을 이어 붙인 SQL은 찾지 못한다. `test/` 폴더는 보지 않는다 |
 | 스키마 검사기 | `fw lint schema` | 형식이 틀린 매니페스트, Workflow, 작업 명세, 정책. Phase 1에 모듈 파일이 생길 때 만든다(DS-21). W0-14는 라이브러리만 만든다 |
 
 검사기는 "이번 PR에서 새로 생긴 위반"만 실패로 센다(§12.6 규칙 3). 기존 위반은 기준선 파일에 둔다.
@@ -38,7 +39,7 @@ Phase 0에서 검사기 4종과 스키마 묶음을 만든다. 모든 검사기�
 | 범위 안 | 범위 밖 (담당 문서) |
 |---|---|
 | 4종 검사기의 규칙, 출력, 기준선 | 디자인 관문 검사(Phase 2) |
-| `docs/ste-ko.md` 초판 | DDL·동시성 검사기 (DS-10) |
+| `docs/ste-ko.md` 초판 | DDL·동시성 검사기 (DS-10). SQL 검사기는 W1-2b에서 이 실행기에 더했다 |
 | JSON Schema 묶음(`packages/schemas`) | 정책 파일 스키마의 내용 (DS-03이 주인, 파일 위치만 여기) |
 | `AGENTS.md` 초안과 Skill 평가 기준선 | Skill eval 실행기 (DS-17) |
 
@@ -248,6 +249,7 @@ export function validateSemantic(kind: Exclude<SchemaKind, "task">, value: unkno
 | `tools/checks/loc/{count,ts,python,treesitter}.ts`, `exclude.txt` | LOC 검사기 |
 | `tools/checks/docs/{links,secref,ids,sentences,banned,terms,nounchain,inject}.ts` | 문서 검사기 |
 | `tools/checks/mermaid/check.mjs` | Mermaid 검사기 |
+| `tools/checks/sql/check.ts` | SQL 검사기(W1-2b) |
 | `tools/checks/baseline/*.json`, `tools/checks/waivers.yaml` | 기준선, 면제 |
 | `tools/checks/test/**` | 본문 10절 사례 |
 | `packages/schemas/*.schema.json`, `packages/schemas/examples/**`, `packages/schemas/src/**` | 스키마와 의미 검사 |
