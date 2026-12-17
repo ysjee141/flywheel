@@ -6,6 +6,7 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import YAML from "yaml";
 import { FwbError, GIT_ISOLATED_ENV, GIT_SAFE, RepoView, sha256 } from "./repo.ts";
 import type { Task } from "./task.ts";
 
@@ -35,12 +36,25 @@ function pnpmBinary(): string {
   return target ? realpathSync(path.resolve(path.dirname(real), target)) : real;
 }
 
+/** pnpm fetch runs outside the box, so the lockfile must not choose where it connects: a tarball URL, a git repository
+ *  or a folder is refused. A registry package has an integrity hash and nothing else. */
+export function checkLockSources(text: string) {
+  const refuse = (why: string) => { throw new FwbError("FWB-VERIFY", `pnpm-lock.yaml: ${why}`); };
+  for (const doc of YAML.parseAllDocuments(text) as YAML.Document[]) {
+    if (doc.errors.length) refuse(doc.errors[0].message);
+    const packages: Record<string, { resolution?: object } | null> = doc.toJS()?.packages ?? {};
+    for (const [id, p] of Object.entries(packages))
+      if (Object.keys(p?.resolution ?? {}).join() !== "integrity") refuse(`${id} is not from the npm registry`);
+  }
+}
+
 /** Downloads the locked packages into tmp/store. The branch is untrusted and pnpm runs as the Leader here, so it sees
  *  only the lockfile: no .npmrc, .pnpmfile.cjs or package.json of the branch, and an empty home. */
 function fetchDeps(tmp: string, tree: string): { pnpm: string; store: string } | null {
   const lock = path.join(tree, "pnpm-lock.yaml"), st = lstatSync(lock, { throwIfNoEntry: false });
   if (!st) return null;
   if (!st.isFile()) throw new FwbError("FWB-VERIFY", "pnpm-lock.yaml is not a regular file");
+  checkLockSources(readFileSync(lock, "utf8"));
   const pnpm = pnpmBinary(), store = path.join(tmp, "store"), cwd = path.join(tmp, "fetch"), home = path.join(tmp, "home");
   for (const d of [store, cwd, home]) mkdirSync(d);
   copyFileSync(lock, path.join(cwd, "pnpm-lock.yaml"));
@@ -69,7 +83,7 @@ export function runVerify(repo: RepoView, task: Task, commit: string, log = (s: 
 
     const nodePrefix = path.dirname(path.dirname(process.execPath));
     const env = ["PATH", "/opt/node/bin:/usr/local/bin:/usr/bin:/bin", ...(["LANG", "TZ"].flatMap((k) => process.env[k] ? [k, process.env[k]!] : []))];
-    const resolv = realpathSync("/etc/resolv.conf"), noDns = path.join(tmp, "resolv.conf");
+    const resolv = existsSync("/etc/resolv.conf") ? realpathSync("/etc/resolv.conf") : "/etc/", noDns = path.join(tmp, "resolv.conf");
     writeFileSync(noDns, "");
     const box = ["--unshare-all", "--die-with-parent", "--new-session", "--clearenv",
       ...[0, 2, 4].filter((i) => i < env.length).flatMap((i) => ["--setenv", env[i], env[i + 1]]),

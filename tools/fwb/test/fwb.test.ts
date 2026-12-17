@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -10,7 +10,6 @@ import { appendChain, readChain, type ChainEntry } from "../src/chain.ts";
 import { MAX_BODY, prBody, type PrBodyInput } from "../src/prbody.ts";
 import { RepoView } from "../src/repo.ts";
 import type { Task } from "../src/task.ts";
-import { runVerify } from "../src/verify.ts";
 import type { Sandbox as SandboxT } from "./helpers.ts";
 
 // Without an install these end-to-end tests skip; fwb verify installs the locked dependencies in its box (W1-1b).
@@ -193,7 +192,7 @@ test("OQ-03: verify installs the locked dependencies offline; the branch's pnpm 
   assert.equal(existsSync(marker), false, "the branch's .pnpmfile.cjs ran outside the box");
 });
 
-test("OQ-03: a failed install fails verification; a lockfile that is a link is refused", { skip }, () => {
+test("OQ-03: a failed install fails verification; a lockfile that is a link is refused", { skip }, async () => {
   const s = new Sandbox(); workspace(s);
   s.write("packages/a/package.json", '{"name":"a","version":"1.0.0"}\n');   // no longer what the lockfile says
   s.commit("drift");
@@ -207,7 +206,34 @@ test("OQ-03: a failed install fails verification; a lockfile that is a link is r
   const link = toBuild(l);
   fails(l.fwb(["advance"]), "FWB-SYMLINK");
   // re-verification must not rely on that earlier stage check
+  const { runVerify } = await import("../src/verify.ts");   // loads yaml, which a clone without an install lacks
   assert.throws(() => runVerify(new RepoView(l.root), { id: link, verify: [["true"]] } as Task, l.git("rev-parse", "HEAD"), () => true), /not a regular file/);
+});
+
+test("OQ-03: a lockfile that names a source other than the npm registry is refused before anything is downloaded", { skip }, async () => {
+  const s = new Sandbox(); workspace(s);
+  s.write("pnpm-lock.yaml", `${WORKSPACE_LOCK}\npackages:\n  x@http://127.0.0.1:9/x.tgz:\n    resolution: {integrity: sha512-AA==, tarball: http://127.0.0.1:9/x.tgz}\n`);
+  s.commit("url dependency"); toBuild(s); ok(s.fwb(["advance"]));
+  const r = s.fwb(["verify"]);
+  fails(r, "FWB-VERIFY"); assert.match(r.out, /x@http:.*not from the npm registry/); assert.doesNotMatch(r.out, /pnpm fetch/);
+
+  const { checkLockSources } = await import("../src/verify.ts");
+  const one = (entry: string) => `lockfileVersion: '9.0'\npackages:\n  x@1.0.0:\n    ${entry}\n`;
+  for (const bad of [one("resolution: {type: git, repo: ssh://h/r, commit: abc}"), one("resolution: {directory: ../x, type: directory}"), one("version: 1.0.0"),
+    one("resolution:\n      integrity: sha512-AA==\n      tarball: http://h/x.tgz"), `${one("resolution: {integrity: a}")}---\n${one("resolution: {tarball: http://h/x}")}`,
+    "a: &a {resolution: {tarball: http://h/x}}\npackages:\n  x@1.0.0:\n    <<: *a\n", "packages: [1]\n", "a: [\n"])
+    assert.throws(() => checkLockSources(bad), /FWB-VERIFY|pnpm-lock\.yaml/, bad);
+  checkLockSources(readFileSync(path.join(import.meta.dirname, "../../../pnpm-lock.yaml"), "utf8"));
+  checkLockSources(WORKSPACE_LOCK);
+});
+
+// The link's target can only be hidden when it lies outside /etc, as on WSL and systemd-resolved hosts.
+const resolvConf = existsSync("/etc/resolv.conf") ? realpathSync("/etc/resolv.conf") : "";
+test("verify runs on a host without /etc/resolv.conf", { skip: skip || ((!resolvConf || resolvConf.startsWith("/etc/")) && "cannot hide this host's resolv.conf") }, () => {
+  const s = new Sandbox(); toBuild(s); ok(s.fwb(["advance"]));
+  const r = spawnSync("bwrap", ["--dev-bind", "/", "/", "--tmpfs", path.dirname(resolvConf), "--chdir", s.root,
+    process.execPath, "tools/fwb/src/cli.ts", "verify"], { env: s.env, encoding: "utf8" });
+  ok({ code: r.status ?? -1, out: `${r.stdout}${r.stderr}` });
 });
 
 test("OQ-03: the pnpm on PATH may be the script that pnpm self-update writes", { skip }, () => {

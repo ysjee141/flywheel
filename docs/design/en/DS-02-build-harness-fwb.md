@@ -174,10 +174,10 @@ target: all files in the HEAD tree whose path does not start with "work/"
 
 - Verification runs as the Leader user inside bwrap. Test code is untrusted code, so bwrap without network or home is the boundary for this stage. From Phase 1, DS-12 runs verification as the `fw-agent` user.
 - **Dependency install (W1-1b):** only when the commit has a `pnpm-lock.yaml`.
-  - Fetch (outside the box): run `pnpm fetch` in an empty folder that holds only the lock file, to fill a temporary store. It runs with the Leader's rights, so it gets none of the task branch's `.npmrc`, `.pnpmfile.cjs`, or `package.json`. The home is an empty folder too. A lock file that is a symbolic link is refused.
+  - Fetch (outside the box): run `pnpm fetch` in an empty folder that holds only the lock file, to fill a temporary store. It runs with the Leader's rights, so it gets none of the task branch's `.npmrc`, `.pnpmfile.cjs`, or `package.json`. The home is an empty folder too. A lock file that is a symbolic link is refused. If any source is not the npm registry (a tarball URL, git, or a folder), it is refused before the download. This keeps the task branch from choosing where the Leader's computer connects.
   - Install (inside the box): run `pnpm install --offline` with no network and record it as `fwb-install`. If it fails, verification fails. Only this command sees the store and the pnpm executable.
   - The store is downloaded anew for each verification and deleted at the end. So `fwb verify` and `fwb confirm merge` need the network.
-- If `/etc/resolv.conf` is a link to a file outside `/etc`, an empty file takes that place. There is still no network.
+- If `/etc/resolv.conf` is a link to a file outside `/etc`, an empty file takes that place. There is still no network. A target under `/tmp` or `/usr` is not supported.
 - The initial version (W0-6) calls bwrap directly. After W0-9 it switches to DS-01's `packages/sandbox`. On macOS, the Docker backend is used until W0-9.
 - The first verification command is a self-check that home, environment canaries, and the network are not visible and that no git Hook runs (BH-12).
 
