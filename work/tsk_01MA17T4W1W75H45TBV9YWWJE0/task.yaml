@@ -1,21 +1,79 @@
 id: tsk_01MA17T4W1W75H45TBV9YWWJE0
 title: "W1-1b: 검증 상자에 의존성 넣기(FB-0008), W0-16 회고 면제 삭제"
 project: flywheel
-goal: "TODO: what this task achieves (10-1000 chars)"
+goal: >-
+  fwb verify의 상자가 잠금 파일의 의존성을 네트워크 없이 설치해, 건너뛰던 시험과 타입 검사를 실행한다(FB-0008, DS-02 OQ-03).
+  W0-16 회고의 면제를 tools/checks/waivers.yaml에서 지운다.
 risk: R2
 kind: feature
 workflow: fwb/build
 acceptance:
   - id: AC-1
-    given: TODO
-    when: TODO
-    then: TODO
-    verify:
-      kind: test
-      ref: TODO
+    given: "pnpm-lock.yaml이 있는 커밋과, 외부 의존성이 없는 작은 작업 공간"
+    when: fwb verify를 실행한다
+    then: "상자 안에서 오프라인 설치가 성공하고 검증 명령이 그 패키지를 불러온다. 설치는 verify.json에 fwb-install로 남는다. 검증 명령에는 pnpm 저장소와 pnpm 실행 파일이 보이지 않는다"
+    verify: { kind: test, ref: "tools/fwb/test/fwb.test.ts의 OQ-03: verify installs" }
+  - id: AC-2
+    given: "작업 브랜치에 .pnpmfile.cjs가 있거나 pnpm-lock.yaml이 심볼릭 링크다"
+    when: fwb verify를 실행한다
+    then: "상자 밖에서 .pnpmfile.cjs가 실행되지 않는다. 링크인 잠금 파일은 읽지 않고 거부한다. 상자 밖의 pnpm에는 잠금 파일만 있는 폴더와 빈 홈을 준다"
+    verify: { kind: test, ref: "tools/fwb/test/fwb.test.ts의 OQ-03: verify installs, OQ-03: a failed install" }
+  - id: AC-3
+    given: "package.json과 맞지 않는 잠금 파일"
+    when: fwb verify를 실행한다
+    then: "fwb-install이 0이 아닌 종료 코드로 끝나고 verify.json의 ok가 false다. 검증 명령은 실행하지 않는다"
+    verify: { kind: test, ref: "tools/fwb/test/fwb.test.ts의 OQ-03: a failed install" }
+  - id: AC-4
+    given: "PATH의 pnpm이 pnpm self-update가 만든 셸 스크립트다(GitHub CI와 같은 배치)"
+    when: fwb verify를 실행한다
+    then: "스크립트가 가리키는 실행 파일로 설치한다"
+    verify: { kind: test, ref: "tools/fwb/test/fwb.test.ts의 OQ-03: the pnpm on PATH" }
+  - id: AC-5
+    given: "이 브랜치의 커밋과 checks.yml의 시험 목록"
+    when: "바뀐 runVerify로 시험 목록 전체와 node_modules/.bin/tsc -p tsconfig.json을 실행한다"
+    then: "시험 실패가 0개고 건너뜀은 systemd가 필요한 packages/sandbox 시험 14개뿐이다. 타입 검사의 종료 코드는 0이다"
+    verify: { kind: command, ref: "실행 출력(리뷰 note)" }
+  - id: AC-6
+    given: "홈, 환경 변수, 네트워크, git Hook의 카나리"
+    when: fwb verify를 실행한다
+    then: "BH-12의 자체 점검이 그대로 통과한다. 검증 상자에는 네트워크가 없고 /etc/resolv.conf의 링크 대상은 빈 파일이다"
+    verify: { kind: test, ref: "tools/fwb/test/fwb.test.ts의 BH-12 + BH-03과 OQ-03: verify installs" }
+  - id: AC-7
+    given: "tools/checks/waivers.yaml이 없는 이 브랜치"
+    when: "node tools/checks/src/cli.ts all과, checks.yml의 Lint 단계와 같은 명령을 main을 기준 커밋으로 실행한다"
+    then: "종료 코드가 모두 0이고 새 위반이 없다"
+    verify: { kind: command, ref: "검사 출력(리뷰 note), PR의 checks 실행" }
+  - id: AC-8
+    given: "DS-02 5.5절과 OQ-03, 계획서 F.1과 F.3(한국어와 영어), docs/runbooks/fwb.md"
+    when: 읽는다
+    then: "설치의 두 단계, 매번 새로 받는 저장소, 네트워크가 필요한 점이 적혀 있다. 런북은 타입 검사 명령으로 tsc를 안내하고 pnpm typecheck를 쓰지 않는 이유를 적는다. 계획서에 W1-1b 3시간 행이 있고 Phase 1은 229시간, 합계는 539시간이다. 한국어판과 영어판의 내용이 같다"
+    verify: { kind: manual, ref: "patch.diff의 문서 변경" }
 verify:
-  - - TODO
+  - - node
+    - --test
+    - tools/fwb/test/
+    - tools/launch/test/
+    - tools/verify/github/test/
+    - packages/approval-verify/test/
+    - apps/approval-web/test/
+    - packages/sandbox/test/
+    - tools/checks/test/
+    - packages/schemas/test/
+    - evals/baseline/test/
 change_scope:
-  modify: []
+  modify:
+    - tools/fwb/src/verify.ts
+    - tools/fwb/test/fwb.test.ts
+    - tools/checks/waivers.yaml
+    - docs/design/DS-02-build-harness-fwb.md
+    - docs/design/en/DS-02-build-harness-fwb.md
+    - docs/runbooks/fwb.md
+    - plan-draft.md
+    - plan-draft.en.md
   create: []
   allowed_dirs: []
+non_goals:
+  - "bwrap 직접 호출을 packages/sandbox로 바꾸는 일"
+  - "pnpm 저장소를 검증 사이에 남기는 캐시"
+  - "systemd가 필요한 샌드박스 시험 14개를 상자에서 실행하는 일"
+  - "시험의 건너뛰기 조건을 지우는 일. 이 작업의 재검증은 main의 옛 fwb가 한다"
