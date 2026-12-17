@@ -22,7 +22,7 @@ alias fwb="node $PWD/src/cli.ts"                  # Node 24 이상. 빌드 없�
 | 병합 | 리더 | CI 통과 뒤 `fwb confirm merge --finalize <ID>` |
 | 회고 | AI | 다음 작업 브랜치에서 `fwb retro <병합된 ID>` → `retro.md` 작성 → `fwb advance <병합된 ID>`(개선 후보가 대장으로). 다음 작업의 PR에 함께 들어간다 |
 
-- 되돌리기: `fwb back --to build|design --reason "..."`. 구현 단계에서는 `--to design`만 된다(범위·기준을 고칠 때). R2는 설계 확인을 다시 받는다. 리뷰 뒤 수정과 그 밖의 되돌리기는 각각 3회까지다. 그래서 리뷰는 4회까지다.
+- 되돌리기: `fwb back --to build|design --reason "..."`. 구현 단계에서는 `--to design`만 된다(범위·기준을 고칠 때). R2는 설계 확인을 다시 받는다. 리뷰 뒤 수정과 그 밖의 되돌리기는 각각 3회까지다. 그래서 설계로 되돌리지 않으면 리뷰는 4회까지다.
 - 상태: `fwb status`, `fwb log <ID>`, `fwb doctor <ID>`.
 - 취소: `fwb cancel --reason "..."`. 대신하는 작업은 `fwb new --supersedes <ID>`.
 
@@ -81,6 +81,7 @@ fwb review [--context docs/design/DS-xx.md]... [--note "받아들인 위험 등 
 
 - 같은 범주는 같은 기준이거나 같은 종류의 사례(예: 링크 문법, 토큰 검사 우회)다. AI가 판단하고 리더에게 근거를 보인다.
 - 3번은 라운드를 쓰지 않는다. 하지만 두 리뷰어의 사용량을 쓰고 그 라운드의 판정 파일을 덮어쓴다. 다시 실행하기 전에 `work/`를 커밋한다.
+- 3번에서 medium도 있으면 리더가 고칠지 먼저 정한다. 고치면 되돌린 뒤 빠진 근거까지 넣어 한 번에 다시 리뷰한다.
 - 3번을 같은 기준에 두 번 했는데도 `not_checked`면 리더에게 묻는다.
 
 ## 세션과 모델 운용 (사용량 절감)

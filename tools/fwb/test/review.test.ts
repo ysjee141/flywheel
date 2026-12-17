@@ -141,7 +141,7 @@ test("both reviewers are told what blocks, what not_checked needs and the round 
   ok(r);
   const prompts = [readFileSync(path.join(f.d, "claude-args"), "utf8"), JSON.parse(s.read(`work/${id}/review-round1-codex.json`)).reviewer.session_id];
   for (const p of prompts) {
-    assert.match(p, /review round 1 of at most 4\)/);
+    assert.match(p, /review round 1; at most 4 unless the task went back to design\)/);
     assert.match(p, /Medium and low findings alone never make the verdict fail or inconclusive; still list them/);
     assert.match(p, /not_checked[^\n]*name the file or record you need in evidence/);
   }

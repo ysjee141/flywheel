@@ -67,7 +67,7 @@ stateDiagram-v2
   review --> cancelled: fwb cancel
 ```
 
-- Fixes after a review and other rollbacks are each limited to 3. So there are at most 4 reviews (§11.6 rule 2). If a fourth fix or rollback is needed, cancel the task and create a new one (`--supersedes`).
+- Fixes after a review and other rollbacks are each limited to 3. So there are at most 4 reviews unless a review sends the task back to design (§11.6 rule 2). If a fourth fix or rollback is needed, cancel the task and create a new one (`--supersedes`).
 - R3 never runs through `fwb` (§11.6 rule 1). `fwb new --risk R3` is rejected.
 
 ### 4.1 Where Tasks Run
