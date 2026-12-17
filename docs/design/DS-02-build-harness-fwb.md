@@ -161,7 +161,7 @@ content_hash = SHA-256( 정렬된 각 줄 "<mode> <path> <blob-sha>\n" 의 연�
 ### 5.5 검증 실행
 
 1. 내용 해시 대상 커밋으로 임시 clone을 만든다. `git -c core.hooksPath=/dev/null -c core.fsmonitor=false clone --no-hardlinks`를 쓴다.
-2. 임시 clone에서 `.git`과 `work/`를 지운 사본을 만든다(§11.6 규칙 5). 그 뒤 새 `git init`과 `git add`로 파일 목록만 다시 만든다. 저장소 전체 검사가 이 목록을 쓴다. 이력과 원래 설정은 없다.
+2. 임시 clone에서 `.git`과 `work/`를 지운 사본을 만든다(§11.6 규칙 5). 그 뒤 새 `git init`과 `git add`로 파일 목록만 다시 만든다. 저장소 전체 검사가 이 목록을 쓴다. 커밋된 파일은 `.gitignore`에 적혀 있어도 목록에 넣는다. 이력과 원래 설정은 없다.
 3. 사본을 bwrap 안에서 실행한다. 네트워크 없음, 홈 없음, 환경 변수는 `PATH`, `LANG`, `TZ`만. 의존성은 아래의 두 단계로 설치한다.
 4. `task.yaml`의 검증 명령을 순서대로 실행한다. 명령 문자열에 `work/`가 있으면 거부한다(BH-15).
 5. 각 명령의 종료 코드, 소요 시간, 출력 해시를 `verify.json`에 쓴다. 하나라도 실패하면 단계는 실패다.

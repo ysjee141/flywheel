@@ -182,9 +182,11 @@ test("OQ-03: verify installs the locked dependencies offline; the branch's pnpm 
     assert.deepEqual(fs.readdirSync("/fwb"), ["selfcheck.mjs"]);
     if (!fs.realpathSync("/etc/resolv.conf").startsWith("/etc/")) assert.equal(fs.readFileSync("/etc/resolv.conf", "utf8"), "");
     const files = cp.execFileSync("git", ["ls-files"], { encoding: "utf8" });
-    assert.ok(files.includes("packages/a/package.json") && !files.includes("node_modules") && !/^work./m.test(files));`;
+    assert.ok(files.includes("packages/b/index.js") && !files.includes("node_modules") && !/^work./m.test(files));`;
   s.write(".pnpmfile.cjs", `try { require("fs").writeFileSync(${JSON.stringify(marker)}, ""); } catch {}\n`);
   workspace(s);
+  s.write(".gitignore", "node_modules\npackages/b/index.js\n");   // a committed file stays listed even when ignored
+  s.commit("ignore");
   const id = toBuild(s, { verify: [["node", "-e", probe]] });
   ok(s.fwb(["advance"]));
   ok(s.fwb(["verify"]));

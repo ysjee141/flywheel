@@ -161,7 +161,7 @@ target: all files in the HEAD tree whose path does not start with "work/"
 ### 5.5 Verification Runs
 
 1. Create a temporary clone of the content-hash target commit with `git -c core.hooksPath=/dev/null -c core.fsmonitor=false clone --no-hardlinks`.
-2. Make a copy of the temporary clone without `.git` and `work/` (§11.6 rule 5). Then a new `git init` and `git add` rebuild only the file list, which the repository-wide checks use. There is no history and no original configuration.
+2. Make a copy of the temporary clone without `.git` and `work/` (§11.6 rule 5). Then a new `git init` and `git add` rebuild only the file list, which the repository-wide checks use. A committed file stays in the list even when `.gitignore` names it. There is no history and no original configuration.
 3. Run the copy inside bwrap: no network, no home, only `PATH`, `LANG`, `TZ` as environment variables. Dependencies are installed in the two steps below.
 4. Run the task's verification commands in order. Reject any command string containing `work/` (BH-15).
 5. Write each command's exit code, duration, and output hash to `verify.json`. If any fails, the stage fails.

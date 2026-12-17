@@ -102,3 +102,9 @@ runVerify
 - **잠금 파일의 출처(medium):** 잠금 파일의 URL 의존성이 상자 밖의 `pnpm fetch`를 임의 주소에 접속하게 했다. 로컬 서버로 재현했다. 이제 `resolution`에 `integrity`만 있는 항목만 받아들이고, 나머지는 받기 전에 거부한다. git이나 URL 의존성이 필요해지면 이 규칙을 바꿔야 한다.
 - **`/etc/resolv.conf`가 없는 호스트(medium):** 검증이 항상 실패했다. 이제 파일이 있을 때만 대상을 확인한다.
 - **고치지 않은 low 2건:** 실행 파일 하나로 동작하지 않는 pnpm(JS 배치)은 상자 안 설치가 실패한다. `resolv.conf`의 대상이 `/tmp`나 `/usr` 아래인 배치는 지원하지 않는다. 앞의 경우 검증은 통과가 아니라 실패로 끝난다.
+
+리뷰 2회차는 Claude가 pass, Codex가 fail이었다. 처리는 리더가 정했다(2026-12-17).
+
+- **`.gitignore`(medium):** 커밋된 파일도 `.gitignore`에 적으면 상자의 git 목록에서 빠졌다. `git add --force`로 모두 넣는다.
+- **`settings.registries`(Codex high):** 코드를 바꾸지 않았다. 잠금 파일에 이 값을 넣어도 pnpm 12.5.1은 `registry.npmjs.org`에만 접속했다. 로컬 서버로 온 요청은 0건이었다.
+- **고치지 않은 low 2건:** 과도한 YAML 별칭과 `PATH`의 잘못된 `pnpm` 항목은 오류 메시지가 불명확하다. 둘 다 검증을 통과시키지 않는다.

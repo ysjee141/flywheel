@@ -76,9 +76,10 @@ export function runVerify(repo: RepoView, task: Task, commit: string, log = (s: 
     if (extra) throw new FwbError("FWB-VERIFY", `clone has files git did not check out (hook or filter ran?):\n${extra}`);
     rmSync(path.join(tree, ".git"), { recursive: true, force: true });
     rmSync(path.join(tree, "work"), { recursive: true, force: true });
-    // a new index without history: the repository-wide checks list files with git
+    // a new index without history: the repository-wide checks list files with git. --force: every file here was
+    // committed, so the branch cannot hide one through .gitignore
     git(tree, ["init", "--quiet"]);
-    git(tree, ["add", "--all"]);
+    git(tree, ["add", "--all", "--force"]);
     const deps = fetchDeps(tmp, tree);
 
     const nodePrefix = path.dirname(path.dirname(process.execPath));
