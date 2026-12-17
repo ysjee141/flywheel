@@ -254,6 +254,30 @@ test("BH-05 + BH-06: review needs every criterion passed and, for R2, two vendor
   ok(s.fwb(["advance"]));
 });
 
+test("review severity: low or medium alone advances, high or critical does not", { skip }, () => {
+  const s = new Sandbox(); const id = s.task("R1");
+  s.analysis(id); s.design(id); s.commit("spec");
+  ok(s.fwb(["advance"])); ok(s.fwb(["advance"])); ok(s.fwb(["advance"])); ok(s.fwb(["verify"])); s.commit("verify");
+  ok(s.fwb(["advance"]));                                     // -> review
+  const review = (severity: string) => {
+    s.write(`work/${id}/review.json`, JSON.stringify([{ task_id: id, head_sha: s.git("rev-parse", "HEAD"),
+      reviewer: { vendor: "anthropic", model: "m", session_id: "s" }, verdict: "pass",
+      checked: [{ criterion: "AC-1", result: "pass", evidence: "e" }], findings: [{ severity, file: "f", line: 1, claim: "c", reproduction: "r" }] }]));
+    s.commit(`review ${severity}`);
+    return s.fwb(["advance"]);
+  };
+  for (const severity of ["critical", "high"]) {
+    const r = review(severity);
+    fails(r, "FWB-REVIEW"); assert.match(r.out, /1 critical\/high findings/);
+  }
+  const chain = path.join(s.root, `work/${id}/chain.jsonl`), before = readFileSync(chain, "utf8");
+  for (const severity of ["medium", "low"]) {
+    writeFileSync(chain, before);                             // each severity starts from the review stage
+    const r = review(severity);
+    ok(r); assert.match(r.out, /review -> merge/);
+  }
+});
+
 test("friendly errors: outside a git repository, no active task", { skip }, () => {
   const s = new Sandbox();
   const outside = s.fwb(["status"], { cwd: os.tmpdir() });

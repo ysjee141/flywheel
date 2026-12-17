@@ -67,7 +67,7 @@ stateDiagram-v2
   review --> cancelled: fwb cancel
 ```
 
-- 되돌리기와 리뷰는 각각 최대 3회다(§11.6 규칙 2). 4번째가 필요하면 작업을 취소하고 새 작업을 만든다(`--supersedes`).
+- 리뷰 뒤 수정과 그 밖의 되돌리기는 각각 최대 3회다. 그래서 리뷰는 최대 4회다(§11.6 규칙 2). 4번째 수정이나 되돌리기가 필요하면 작업을 취소하고 새 작업을 만든다(`--supersedes`).
 - R3는 `fwb`로 실행하지 않는다(§11.6 규칙 1). `fwb new --risk R3`는 거부한다.
 
 ### 4.1 작업 실행 위치
@@ -199,6 +199,7 @@ Phase 1의 패치 가져오기(DS-12, §5.5.3)는 이 절차를 대체한다.
 5. R2는 Codex 리뷰를 더한다. 실행은 최소 래퍼(bwrap, 입력 폴더 읽기 전용, `/home`·`/tmp`·`CODEX_HOME`은 빈 tmpfs)다. 출력과 판정에서 인증 값(원문, 이스케이프, base64, 12자 이상 조각)을 찾으면 판정을 버린다(BH-14, §9.6.2 규칙 5). 세부 격리는 DS-13이 정한다.
 6. Codex 한도가 부족하면 R2 리뷰는 `blocked`다. Gemini CLI 대체는 보류한다(D-30).
 7. 판정을 부록 D.4 스키마와 내용 해시로 검사한다. 통과 조건: 모든 수용 기준이 `checked`에 있고 `pass`, critical·high 지적 0건, R2는 서로 다른 공급자 판정 2개(BH-05, BH-06).
+8. 결과를 읽은 뒤 할 일은 `docs/runbooks/fwb.md`의 "리뷰 결과별 할 일" 표를 따른다(W0-17). `fwb`는 이 표를 검사하지 않는다. 리뷰 단계에서 `fwb review`를 다시 실행하면 같은 라운드다.
 
 **W0-7 실제 구현(`tools/fwb/src/review/`):**
 
@@ -335,7 +336,7 @@ export function buildReviewInput(task: TaskRecord, contextPaths: string[]): Resu
 | R2 아닌 하네스·지침·스키마 변경 | 거부 | `FWB-RISK` |
 | 해시 사슬 불일치 | 모든 명령 거부. `fwb doctor`로 보고 | `FWB-CHAIN` |
 | 검증·리뷰 뒤 내용 해시 변경 | 검증·리뷰 무효, 검증 단계로 되돌림 | `FWB-STALE` |
-| 되돌리기·리뷰 4회째 | 거부. 취소와 새 작업 안내 | `FWB-LIMIT` |
+| 리뷰 뒤 수정이나 그 밖의 되돌리기 4회째 | 거부. 취소와 새 작업 안내 | `FWB-LIMIT` |
 | `confirm`을 AI 세션·비터미널·`fw-agent`에서 실행 | 거부 | `FWB-CONFIRM-ENV` |
 | `confirm merge`가 `main`의 `fwb`가 아님 | 거부 | `FWB-CONFIRM-SOURCE` |
 | 기준 변경(병합 API 409), PR 머리 SHA 불일치 | 거부. 재검증 안내 | `FWB-STALE-BASE` |

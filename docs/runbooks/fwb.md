@@ -17,12 +17,12 @@ alias fwb="node $PWD/src/cli.ts"                  # Node 24 이상. 빌드 없�
 | 분석 → 설계 → 구현 | AI | `analysis.md`, `design.md`를 쓰고 `fwb advance` |
 | R2 설계 확인 | 리더 | `fwb confirm design` (`yes` 입력) |
 | 검증 | AI | `fwb advance`(구현 → 검증), `fwb verify`, `work/` 커밋, `fwb advance` |
-| 리뷰 | AI | `fwb review`(R2는 Claude와 Codex) → `work/` 커밋 → 모두 pass면 `fwb advance`, 아니면 `fwb back --to build` |
+| 리뷰 | AI | `fwb review`(R2는 Claude와 Codex) → `work/` 커밋 → 아래 "리뷰 결과별 할 일" 표를 따른다 |
 | 병합 확인 | 리더 | `fwb confirm merge` → 내용 해시 앞 12자 입력 → PR 생성 |
 | 병합 | 리더 | CI 통과 뒤 `fwb confirm merge --finalize <ID>` |
 | 회고 | AI | 다음 작업 브랜치에서 `fwb retro <병합된 ID>` → `retro.md` 작성 → `fwb advance <병합된 ID>`(개선 후보가 대장으로). 다음 작업의 PR에 함께 들어간다 |
 
-- 되돌리기: `fwb back --to build|design --reason "..."`. 구현 단계에서는 `--to design`만 된다(범위·기준을 고칠 때). R2는 설계 확인을 다시 받는다. 리뷰 라운드와 그 밖의 되돌리기는 각각 3회까지다.
+- 되돌리기: `fwb back --to build|design --reason "..."`. 구현 단계에서는 `--to design`만 된다(범위·기준을 고칠 때). R2는 설계 확인을 다시 받는다. 리뷰 뒤 수정과 그 밖의 되돌리기는 각각 3회까지다. 그래서 리뷰는 4회까지다.
 - 상태: `fwb status`, `fwb log <ID>`, `fwb doctor <ID>`.
 - 취소: `fwb cancel --reason "..."`. 대신하는 작업은 `fwb new --supersedes <ID>`.
 
@@ -67,6 +67,22 @@ fwb review [--context docs/design/DS-xx.md]... [--note "받아들인 위험 등 
 - Codex 출력에 인증 파일의 조각이 보이면 판정을 버린다(`FWB-REVIEW-LEAK`). 다시 실행한다.
 - 환경 변수: `FWB_CLAUDE`(Claude 실행 파일, 고정 버전 경로를 권장), `FWB_CLAUDE_MODEL`(기본 `sonnet`), `FWB_CODEX`, `FWB_CODEX_HOME`(기본 `~/.config/fw/codex`).
 
+### 리뷰 결과별 할 일 (W0-17)
+
+위에서부터 처음 맞는 줄을 따른다. "막는 지적"은 critical·high 지적이나 fail인 기준이다.
+
+| 순서 | 상태 | 할 일 |
+|---|---|---|
+| 1 | 막는 지적이 있고, 같은 범주가 두 번째 라운드에 나왔다 | 고치기 전에 리더에게 범위를 묻는다. 결정은 `--note`와 `design.md`의 "구현 중 바뀐 점"에 적는다 |
+| 2 | 막는 지적이 있다 | 재현한 뒤 `fwb back --to build`. 재현되지 않으면 오판으로 보고 리더에게 알린다 |
+| 3 | 막는 것이 `not_checked`뿐이다 | 되돌리지 않는다. 빠진 근거를 `--context`나 `--note`로 넣고 `fwb review`를 다시 실행한다 |
+| 4 | 모두 pass이고 medium이 있다 | 리더가 고칠지 기록할지 정한다 |
+| 5 | 모두 pass이고 low만 있거나 지적이 없다 | `fwb advance`. low는 회고의 개선 후보로 보낸다 |
+
+- 같은 범주는 같은 기준이거나 같은 종류의 사례(예: 링크 문법, 토큰 검사 우회)다. AI가 판단하고 리더에게 근거를 보인다.
+- 3번은 라운드를 쓰지 않는다. 하지만 두 리뷰어의 사용량을 쓰고 그 라운드의 판정 파일을 덮어쓴다. 다시 실행하기 전에 `work/`를 커밋한다.
+- 3번을 같은 기준에 두 번 했는데도 `not_checked`면 리더에게 묻는다.
+
 ## 세션과 모델 운용 (사용량 절감)
 
 2026-12-02~08 측정에서 Claude 사용량의 96%가 Opus 메인 세션이었고, 그중 대부분은 한 세션에 작업 여러 개를 이어 가며 커진 문맥(호출의 53%가 20만 토큰 이상)을 매번 다시 읽은 비용이었다.
@@ -79,4 +95,7 @@ fwb review [--context docs/design/DS-xx.md]... [--note "받아들인 위험 등 
    - 수용 기준마다 그것이 깨지면 실패하는 시험이 있다.
    - 그 시험이 고치기 전 코드에서 실제로 실패한다(코드 파일만 되돌려 확인).
    - 바꾼 옵션과 입력 경계(경로, 빈 값, 삭제된 파일 등)에 시험이 있다.
+   - 수용 기준이 기대는 파일 중 바뀌지 않은 것은 `--context`로 넣는다.
+   - 깨끗한 복제본에서 건너뛴 시험은 로컬에서 실행한 결과를 `--note`에 적는다.
+   - 수동 기준의 원본 기록은 `--context`로 넣는다. `work/`의 기록은 넣을 수 없으므로 `--note`에 적는다.
    - 리뷰 라운드는 Claude와 Codex 사용량을 함께 쓴다. 한 라운드로 끝내는 것을 목표로 한다.

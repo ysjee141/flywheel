@@ -1792,7 +1792,7 @@ Rules:
 | Retro | `retro.md` | Actual time, what went wrong, improvement candidates. Candidates move to the feedback ledger (§9.7). |
 
 1. If review says "the design is wrong", go back to design. R0 skips design and review. R3 never runs in this harness.
-2. Rollbacks and reviews are each limited to 3.
+2. Fixes after a review and other rollbacks are each limited to 3. So there are at most 4 reviews.
 3. Experiments shrink to hypothesis → test → Leader verdict → retro. Write the pass condition before the test.
 4. Verification and review bind to the hash of commit content. The task record folder (`work/`) is excluded from the hash. If content changes, both are void.
 5. Verification runs in a fresh clone inside bwrap with no network or home. That clone has no `work/` or `.git`.

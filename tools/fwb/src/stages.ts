@@ -11,7 +11,7 @@ import { allowedPatterns, checkTask, draftTask, ID_RE, loadTask, newId, workDir,
 import { runVerify, type VerifyReport } from "./verify.ts";
 
 const RISK_ORDER = ["R0", "R1", "R2"];
-const MAX_ROUNDS = 3;
+export const MAX_ROUNDS = 3;
 // Harness, instruction and schema files: changing them needs R2 (BH-04). packages/policy is fwb's path judge.
 // tools/checks: the checkers, their baseline and waivers decide what merges (DS-05 9.1)
 const HARNESS = ["**/AGENTS.md", "**/CLAUDE.md", "tools/fwb/**", "tools/checks/**", "packages/policy/**", "policies/**", "**/*.schema.json", ".github/**"];
