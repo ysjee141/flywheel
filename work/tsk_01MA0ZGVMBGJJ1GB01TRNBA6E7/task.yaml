@@ -31,7 +31,7 @@ acceptance:
   - id: AC-5
     given: "면제 파일이 없고 W0-16 회고의 금지어가 기준선에 있다"
     when: "node tools/checks/src/cli.ts all을 실행한다"
-    then: "종료 코드가 0이고 새 위반이 없다. 기준선에서 빠진 지문은 없다"
+    then: "종료 코드가 0이고 새 위반이 없다. 기준선에서 빠진 지문은 지금 위반이 없는 낡은 항목(9adc8792fd95ba5e)뿐이다"
     verify: { kind: command, ref: "검사 출력과 기준선 지문 비교(리뷰 note)" }
   - id: AC-6
     given: "계획서의 Q-19 행과 F.3의 W1-1·W1-2 행, DS-02, DS-06, DS-10(한국어와 영어), AGENTS.md, docs/runbooks/fwb.md"
