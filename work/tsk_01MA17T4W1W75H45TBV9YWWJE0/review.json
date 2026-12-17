@@ -2,7 +2,7 @@
   {
     "schema": 1,
     "task_id": "tsk_01MA17T4W1W75H45TBV9YWWJE0",
-    "head_sha": "ab7315da494cee19e209bda9ab70efcf6982e927",
+    "head_sha": "7fab9896b651f10558bfa3411d9f41079a448b3d",
     "reviewer": {
       "vendor": "anthropic",
       "model": "claude-sonnet-5-5",
@@ -13,127 +13,128 @@
       {
         "criterion": "AC-1",
         "result": "pass",
-        "evidence": "verify.ts:62-90은 잠금 파일이 있을 때 fwb-install을 넣고, 설치 명령에만 /fwb/pnpm과 /fwb/store를 바인드한다. fwb.test.ts:315-330 시험은 /fwb 안에 selfcheck.mjs만 있는지, packages/a/node_modules/b가 42를 반환하는지, commands가 [selfcheck, fwb-install, node]인지 확인한다."
+        "evidence": "verify.ts:76-83에서 잠금 파일이 있으면 fwb-install을 cmds에 넣고, 설치 명령에만 /fwb/pnpm과 /fwb/store를 바인드한다. fwb.test.ts의 'OQ-03: verify installs'는 /fwb에 selfcheck.mjs만 있는지, packages/a/node_modules/b가 42인지, commands가 [selfcheck, fwb-install, node]인지 확인한다. verify.json에도 fwb-install exit 0이 있다."
       },
       {
         "criterion": "AC-2",
         "result": "pass",
-        "evidence": "fetchDeps(verify.ts:181-192)는 lstat으로 일반 파일이 아니면 거부한다. 잠금 파일만 복사한 빈 cwd, 빈 HOME, --ignore-pnpmfile, --ignore-scripts, --ignore-workspace로 실행한다. 시험 :315-330은 마커로 .pnpmfile.cjs가 실행되지 않았음을, :342-346은 runVerify가 링크를 직접 거부함을 확인한다."
+        "evidence": "fetchDeps는 lstat으로 일반 파일이 아니면 거부한다(verify.ts:199). pnpm fetch는 잠금 파일만 복사한 빈 cwd, 빈 HOME, --ignore-pnpmfile --ignore-scripts --ignore-workspace로 실행한다(:204). 시험은 마커로 .pnpmfile.cjs가 실행되지 않았음을 확인하고, 링크 잠금 파일은 runVerify가 직접 거부함을 확인한다."
       },
       {
         "criterion": "AC-3",
         "result": "pass",
-        "evidence": "설치가 실패하면 verify.ts의 루프가 break한다. 시험 :332-340은 commands가 [fwb-selfcheck, fwb-install]뿐이고 ok가 false임을 확인한다."
+        "evidence": "설치 실패 시 루프가 break한다(verify.ts:249). 'OQ-03: a failed install' 시험은 commands가 [fwb-selfcheck, fwb-install]뿐이고 ok가 false임을 확인한다."
       },
       {
         "criterion": "AC-4",
         "result": "pass",
-        "evidence": "pnpmBinary(verify.ts:171-177)는 cmd-shim-target 주석을 해석한다. 시험 :349-358은 래퍼 스크립트를 PATH에 두고 설치가 성공하는지 확인하며, 작성자 기록에는 변형 시험도 있다."
+        "evidence": "pnpmBinary(verify.ts:31-37)가 cmd-shim-target 주석을 해석한다. 'the pnpm on PATH' 시험이 래퍼 스크립트를 PATH에 두고 설치가 성공함을 확인한다."
       },
       {
         "criterion": "AC-5",
         "result": "pass",
-        "evidence": "작성자 출력은 상자 안에서 tsc 종료 코드 0, 시험 199 통과, 실패 0, 건너뜀 14(샌드박스)로 보인다. verify.json은 selfcheck, install, node --test가 모두 0이다. 이 출력은 직접 재실행하지 못했다."
+        "evidence": "verify.json: selfcheck, fwb-install, node --test(시험 목록 전체)가 모두 exit 0이고 ok가 true다. tsc 종료 코드와 건너뜀 14개는 작성자 출력에 의존하며 직접 재실행하지 못했다. 위반 증거는 없다."
       },
       {
         "criterion": "AC-6",
         "result": "pass",
-        "evidence": "BH-12 시험이 유지된다(:132-146). HOME을 실제로 있는 폴더로 주어 상자가 숨기는지 확인한다. resolv.conf 링크 대상이 /etc 밖이면 빈 파일을 바인드한다(verify.ts:72-79). 시험 :184가 이를 확인한다."
+        "evidence": "BH-12 시험은 실제로 있는 HOME을 주고도 자체 점검이 통과함을 확인한다(fwb.test.ts:131-140). resolv.conf 링크 대상이 /etc 밖이면 빈 파일을 바인드하고(verify.ts:224-232), 없는 호스트는 existsSync로 처리한다. 1라운드 지적이 고쳐졌다. 전용 시험이 추가됐다."
       },
       {
         "criterion": "AC-7",
         "result": "pass",
-        "evidence": "waivers.yaml 삭제가 diff에 있다. 작성자 출력에서 checks all과 Lint 단계의 loc, mermaid, docs가 새 위반 0, 종료 코드 0이다."
+        "evidence": "patch.diff에서 tools/checks/waivers.yaml 삭제를 확인했다. 검사 출력은 작성자 기록에 의존하며 직접 재실행하지 못했다. 위반 증거는 없다."
       },
       {
         "criterion": "AC-8",
         "result": "pass",
-        "evidence": "DS-02 한국어판과 영어판 5.5절·OQ-03, 런북 fwb.md:26(tsc 안내와 pnpm typecheck 금지 이유), plan-draft.md와 plan-draft.en.md의 F.1 10항과 W1-1b 3시간 행이 diff에 있다. 두 언어판 내용이 같다. F.1의 Phase 1 229시간, 합계 539시간은 diff에 문장으로 있다."
+        "evidence": "DS-02 한국어판과 영어판 5.5절·OQ-03(두 단계, 매번 새로 받는 저장소, 네트워크 필요), 런북 fwb.md:26(tsc 안내와 pnpm typecheck 금지 이유), plan-draft.md와 plan-draft.en.md의 F.1 10항(Phase 1 229시간, 합계 539시간)과 F.3 W1-1b 3시간 행이 있다. 두 언어판의 내용이 같다."
       }
     ],
     "findings": [
       {
         "severity": "medium",
         "file": "tools/fwb/src/verify.ts",
-        "line": 72,
-        "claim": "realpathSync(\"/etc/resolv.conf\")를 무조건 호출한다. 이 파일이 없는 호스트(최소 컨테이너, 일부 CI 이미지)에서는 ENOENT로 던져, 잠금 파일이 없는 커밋을 포함한 모든 fwb verify가 실패한다. 이전에는 이 의존이 없었다.",
-        "reproduction": "resolv.conf가 없는 환경(예: 컨테이너에서 /etc/resolv.conf 제거)에서 pnpm-lock.yaml이 없는 작업으로 fwb verify를 실행하면 bwrap 실행 전에 예외가 난다. existsSync로 감싸지 않았다."
-      },
-      {
-        "severity": "medium",
-        "file": "tools/fwb/src/verify.ts",
-        "line": 188,
-        "claim": "상자 밖에서 리더 권한으로 pnpm fetch가 실행된다. 신뢰할 수 없는 브랜치의 잠금 파일은 임의의 tarball URL이나 git 의존성을 지정할 수 있어, 리더 호스트가 내부 주소나 임의 호스트로 요청을 보낼 수 있다(SSRF). 스크립트와 pnpmfile은 막았지만 주소는 제한하지 않는다. DS-02는 fwb를 보안 경계가 아니라고 하지만 문서화된 위험이 아니다.",
-        "reproduction": "pnpm-lock.yaml의 packages에 resolution: {tarball: http://127.0.0.1:PORT/x.tgz, integrity: ...}를 넣은 커밋으로 fwb verify를 실행한다. 리더 호스트가 해당 주소로 요청한다."
+        "line": 219,
+        "claim": "새 저장소에서 git add --all을 하므로 작업 브랜치의 .gitignore가 적용된다. 저장소 전체 검사가 쓰는 파일 목록에서 .gitignore로 가린 파일이 빠져, 검증 상자에서는 위반이 있어도 통과할 수 있다. 일반 정책은 추적 파일만 검사하므로 실제 영향은 작다.",
+        "reproduction": "위반 파일(예: 금지어가 든 docs/x.md)을 커밋하고 .gitignore에 같은 경로를 넣는다. 강제로 추적하면 clone에는 남지만 git init 뒤 git add --all은 무시한다. 상자 안 git ls-files에는 나타나지 않는다. node tools/checks/src/cli.ts all을 검증 명령으로 쓰면 통과한다."
       },
       {
         "severity": "low",
         "file": "tools/fwb/src/verify.ts",
-        "line": 171,
-        "claim": "pnpm 실행 파일 하나만 상자에 바인드한다. pnpm이 단일 실행 파일(SEA)이 아니라 npm이나 corepack으로 설치한 pnpm.cjs처럼 형제 파일이 필요한 배치면 상자 안 설치가 실패한다. 시험 3은 이런 배치를 다루지 않는다.",
-        "reproduction": "PATH의 pnpm이 node_modules/pnpm/bin/pnpm.cjs를 가리키는 npm 전역 설치 환경에서 lockfile 있는 작업으로 fwb verify를 실행하면 fwb-install이 모듈을 찾지 못하고 실패한다."
+        "line": 55,
+        "claim": "checkLockSources는 doc.toJS()를 호출하며 YAML 별칭 폭탄(과도한 별칭)이면 FwbError가 아닌 ReferenceError를 던진다. fwb가 규칙 코드 없이 비정상 종료하고 오류 코드도 일관되지 않다.",
+        "reproduction": "pnpm-lock.yaml에 별칭을 100개 넘게 중첩 참조하는 YAML을 넣고 fwb verify를 실행한다. refuse를 거치지 않고 ReferenceError가 난다."
       },
       {
         "severity": "low",
         "file": "tools/fwb/src/verify.ts",
-        "line": 79,
-        "claim": "resolv.conf 링크 대상이 /tmp나 /usr 아래이면 --ro-bind 위치가 맞지 않는다. /tmp 아래이면 뒤에 오는 --tmpfs /tmp가 가리고, /usr 아래이면 읽기 전용 마운트 위에 생성하려다 실패한다. 조건이 /etc/ 접두사 여부뿐이다.",
-        "reproduction": "/etc/resolv.conf를 /usr/lib/x/resolv.conf로 가는 심볼릭 링크로 바꾸고 fwb verify를 실행하면 bwrap이 마운트 지점을 만들지 못한다."
+        "line": 32,
+        "claim": "pnpmBinary는 PATH에서 existsSync만 확인하므로 디렉터리 pnpm이나 실행 권한 없는 파일을 먼저 집을 수 있다. 빈 PATH 항목은 현재 폴더의 pnpm을 가리킨다. 이 경우 pnpm fetch가 불명확한 오류로 실패한다.",
+        "reproduction": "PATH 앞쪽 폴더에 pnpm 디렉터리를 만들고 잠금 파일이 있는 작업으로 fwb verify를 실행한다. realpath가 디렉터리를 반환하고 readFileSync가 EISDIR로 던진다."
       }
     ]
   },
   {
     "schema": 1,
     "task_id": "tsk_01MA17T4W1W75H45TBV9YWWJE0",
-    "head_sha": "ab7315da494cee19e209bda9ab70efcf6982e927",
+    "head_sha": "7fab9896b651f10558bfa3411d9f41079a448b3d",
     "reviewer": {
       "vendor": "openai",
       "model": "GPT-6",
       "session_id": "unknown"
     },
-    "verdict": "pass",
+    "verdict": "fail",
     "checked": [
       {
         "criterion": "AC-1",
         "result": "pass",
-        "evidence": "[verify.ts](/in/files/tools/fwb/src/verify.ts:40) 잠금 파일만 임시 폴더로 복사해 fetch하고, 83행에서 fwb-install 단계를 구성한다. 88~91행은 저장소와 pnpm 실행 파일을 그 설치 명령에만 바인딩하고 이를 fwb-install로 기록한다. [fwb.test.ts](/in/files/tools/fwb/test/fwb.test.ts:179)의 OQ-03 시험은 설치된 workspace 의존성을 불러오고 명령 기록을 확인한다."
+        "evidence": "[verify.ts](/in/files/tools/fwb/src/verify.ts:53)의 fetchDeps는 잠금 파일만 임시 폴더에 복사해 fetch하고, 97~105행은 저장소와 pnpm 실행 파일을 fwb-install 명령에만 바인딩해 기록한다. 설치 실패 뒤 검증 명령은 실행하지 않는다."
       },
       {
         "criterion": "AC-2",
-        "result": "pass",
-        "evidence": "[verify.ts](/in/files/tools/fwb/src/verify.ts:41)는 lstat으로 잠금 파일을 확인하고 일반 파일이 아니면 거부한다(43행). 46~48행은 잠금 파일만 제공하고 빈 HOME과 `--ignore-pnpmfile` 등을 적용한다. OQ-03 시험은 `.pnpmfile.cjs` 실행 여부와 링크 거부를 확인한다([fwb.test.ts](/in/files/tools/fwb/test/fwb.test.ts:179), [fwb.test.ts](/in/files/tools/fwb/test/fwb.test.ts:196))."
+        "result": "fail",
+        "evidence": "[verify.ts](/in/files/tools/fwb/src/verify.ts:41)의 검사기는 packages 항목의 resolution 키만 확인한다. 잠금 파일의 settings.registries.default는 검사하지 않아 잠금 파일이 fetch의 접속 레지스트리 주소를 지정할 수 있다. 재현 입력은 아래 finding 참조."
       },
       {
         "criterion": "AC-3",
         "result": "pass",
-        "evidence": "[verify.ts](/in/files/tools/fwb/src/verify.ts:93)는 설치 실패 시 다음 검증 명령을 실행하지 않고, 96행은 전체 명령 완료 여부와 종료 코드를 바탕으로 ok를 계산한다. [fwb.test.ts](/in/files/tools/fwb/test/fwb.test.ts:196)는 package.json과 잠금 파일이 어긋난 입력에서 검증 실패, ok=false, fwb-install 뒤의 명령 미실행을 확인한다."
+        "evidence": "[verify.ts](/in/files/tools/fwb/src/verify.ts:63)는 fetch 실패를 오류로 내고, 103~110행은 설치 실패 시 후속 검증 명령을 중단하고 ok=false를 계산한다."
       },
       {
         "criterion": "AC-4",
         "result": "pass",
-        "evidence": "[verify.ts](/in/files/tools/fwb/src/verify.ts:28)는 PATH의 pnpm shim에서 `cmd-shim-target`을 찾아 실제 파일 경로를 사용한다. [fwb.test.ts](/in/files/tools/fwb/test/fwb.test.ts:213)는 shim을 PATH에 놓고 검증 설치를 확인한다. 제공된 실행 기록에도 CI와 같은 shim 배치에서 OQ-03 시험 26개가 통과했다고 적혀 있다."
+        "evidence": "[verify.ts](/in/files/tools/fwb/src/verify.ts:31)의 pnpmBinary는 PATH의 shim을 찾고, 35~36행은 cmd-shim-target이 있으면 그 경로를 반환한다."
       },
       {
         "criterion": "AC-5",
-        "result": "pass",
-        "evidence": "제공된 실행 기록은 tsc 종료 코드 0, 체크 목록 테스트 213개 중 통과 199·실패 0·건너뜀 14를 보고하며, 건너뜀은 systemd가 필요한 packages/sandbox 시험으로 명시한다. 다만 이 결과는 verify.json 자체가 아니라 제공된 실행 기록에서 확인했다."
+        "result": "not_checked",
+        "evidence": "필요한 AC-5 실행 출력 기록이 제공된 파일에 없다. verify.json에는 타입 검사 명령과 종료 코드가 없고, 시험별 통과·건너뜀 요약도 기록되어 있지 않다."
       },
       {
         "criterion": "AC-6",
         "result": "pass",
-        "evidence": "[verify.ts](/in/files/tools/fwb/src/verify.ts:74)는 bwrap 환경을 초기화하고 제한된 환경 변수만 설정하며, 79행은 resolv.conf 링크 대상에 빈 파일을 바인딩한다. [fwb.test.ts](/in/files/tools/fwb/test/fwb.test.ts:124)의 BH-12 + BH-03 시험은 홈·환경 변수·네트워크·git Hook 격리를 확인한다. 제공된 실행 기록에서 이 시험이 통과했다."
+        "evidence": "[verify.ts](/in/files/tools/fwb/src/verify.ts:85)의 상자 환경은 제한된 변수만 설정하고, 93행은 /etc 밖의 resolv.conf 링크 대상에 빈 파일을 바인딩한다. 별도 실행 기록은 없지만 검증 자체의 격리 구성을 코드에서 확인했다."
       },
       {
         "criterion": "AC-7",
-        "result": "pass",
-        "evidence": "제공된 실행 기록은 `node tools/checks/src/cli.ts all`의 loc·mermaid·docs 결과가 모두 새 위반 0개로 종료 코드 0이라고 보고한다. main 기준 Lint도 세 검사 모두 종료 코드 0이라고 기록되어 있다. patch.diff에는 tools/checks/waivers.yaml 삭제가 포함된다."
+        "result": "not_checked",
+        "evidence": "필요한 cli.ts all 및 main 기준 Lint 실행 출력 기록이 제공된 파일에 없다. verify.json에는 이 명령들의 결과가 포함되어 있지 않다."
       },
       {
         "criterion": "AC-8",
         "result": "pass",
-        "evidence": "한국어·영어 DS-02 5.5절은 받기와 상자 안 설치의 두 단계, 매번 새 저장소를 받고 네트워크가 필요하다는 점을 설명한다([DS-02](/in/files/docs/design/DS-02-build-harness-fwb.md:165), [영문 DS-02](/in/files/docs/design/en/DS-02-build-harness-fwb.md:165)). 계획서 양쪽에는 W1-1b 3시간, Phase 1 229시간, 합계 539시간이 있다([계획서](/in/files/plan-draft.md:3203), [영문 계획서](/in/files/plan-draft.en.md:3203)). 런북은 tsc 명령과 `pnpm typecheck`를 쓰지 않는 이유를 안내한다([런북](/in/files/docs/runbooks/fwb.md:26))."
+        "evidence": "[DS-02 한국어판](/in/files/docs/design/DS-02-build-harness-fwb.md:174)과 영어판은 두 단계 설치와 매번 새로 받는 저장소, 네트워크 필요성을 설명한다. [런북](/in/files/docs/runbooks/fwb.md:1)은 타입 검사 안내를 포함하며, 계획서 두 언어판에는 W1-1b 3시간 행과 Phase 1 229시간·합계 539시간이 기록되어 있다."
       }
     ],
-    "findings": []
+    "findings": [
+      {
+        "severity": "high",
+        "file": "tools/fwb/src/verify.ts",
+        "line": 41,
+        "claim": "잠금 파일이 registry 항목의 패키지 출처를 직접 지정하지 않더라도 pnpm fetch의 레지스트리 주소를 바꿀 수 있다. checkLockSources는 packages만 검사하고 settings.registries는 무시한다. 따라서 작업 브랜치 잠금 파일만 제공한다는 방어가 임의 호스트 접속을 막지 못한다.",
+        "reproduction": "잠금 파일을 다음 내용으로 만들고 `fwb verify`를 실행한다: `lockfileVersion: '9.0'\\nsettings:\\n  registries:\\n    default: http://127.0.0.1:8765/\\nimporters:\\n  .:\\n    dependencies:\\n      x:\\n        specifier: 1.0.0\\n        version: 1.0.0\\npackages:\\n  x@1.0.0:\\n    resolution: {integrity: sha512-AA==}\\n`. checkLockSources는 packages.x의 resolution 키가 integrity 하나라 통과하고, fetchDeps는 이 잠금 파일만 둔 폴더에서 pnpm fetch를 실행한다. 포트 8765에 요청을 기록하는 로컬 HTTP 서버를 띄우면 잠금 파일의 settings.registries.default가 지정한 주소로 접속하는 것을 확인할 수 있다. settings.registries에 외부 출처가 있으면 fetch 전에 거부하도록 검사하거나 허용 레지스트리를 고정해야 한다."
+      }
+    ]
   }
 ]

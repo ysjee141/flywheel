@@ -1,0 +1,76 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01MA17T4W1W75H45TBV9YWWJE0",
+  "head_sha": "7fab9896b651f10558bfa3411d9f41079a448b3d",
+  "reviewer": {
+    "vendor": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "verify.ts:76-83에서 잠금 파일이 있으면 fwb-install을 cmds에 넣고, 설치 명령에만 /fwb/pnpm과 /fwb/store를 바인드한다. fwb.test.ts의 'OQ-03: verify installs'는 /fwb에 selfcheck.mjs만 있는지, packages/a/node_modules/b가 42인지, commands가 [selfcheck, fwb-install, node]인지 확인한다. verify.json에도 fwb-install exit 0이 있다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "fetchDeps는 lstat으로 일반 파일이 아니면 거부한다(verify.ts:199). pnpm fetch는 잠금 파일만 복사한 빈 cwd, 빈 HOME, --ignore-pnpmfile --ignore-scripts --ignore-workspace로 실행한다(:204). 시험은 마커로 .pnpmfile.cjs가 실행되지 않았음을 확인하고, 링크 잠금 파일은 runVerify가 직접 거부함을 확인한다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "설치 실패 시 루프가 break한다(verify.ts:249). 'OQ-03: a failed install' 시험은 commands가 [fwb-selfcheck, fwb-install]뿐이고 ok가 false임을 확인한다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "pnpmBinary(verify.ts:31-37)가 cmd-shim-target 주석을 해석한다. 'the pnpm on PATH' 시험이 래퍼 스크립트를 PATH에 두고 설치가 성공함을 확인한다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "verify.json: selfcheck, fwb-install, node --test(시험 목록 전체)가 모두 exit 0이고 ok가 true다. tsc 종료 코드와 건너뜀 14개는 작성자 출력에 의존하며 직접 재실행하지 못했다. 위반 증거는 없다."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "pass",
+      "evidence": "BH-12 시험은 실제로 있는 HOME을 주고도 자체 점검이 통과함을 확인한다(fwb.test.ts:131-140). resolv.conf 링크 대상이 /etc 밖이면 빈 파일을 바인드하고(verify.ts:224-232), 없는 호스트는 existsSync로 처리한다. 1라운드 지적이 고쳐졌다. 전용 시험이 추가됐다."
+    },
+    {
+      "criterion": "AC-7",
+      "result": "pass",
+      "evidence": "patch.diff에서 tools/checks/waivers.yaml 삭제를 확인했다. 검사 출력은 작성자 기록에 의존하며 직접 재실행하지 못했다. 위반 증거는 없다."
+    },
+    {
+      "criterion": "AC-8",
+      "result": "pass",
+      "evidence": "DS-02 한국어판과 영어판 5.5절·OQ-03(두 단계, 매번 새로 받는 저장소, 네트워크 필요), 런북 fwb.md:26(tsc 안내와 pnpm typecheck 금지 이유), plan-draft.md와 plan-draft.en.md의 F.1 10항(Phase 1 229시간, 합계 539시간)과 F.3 W1-1b 3시간 행이 있다. 두 언어판의 내용이 같다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "medium",
+      "file": "tools/fwb/src/verify.ts",
+      "line": 219,
+      "claim": "새 저장소에서 git add --all을 하므로 작업 브랜치의 .gitignore가 적용된다. 저장소 전체 검사가 쓰는 파일 목록에서 .gitignore로 가린 파일이 빠져, 검증 상자에서는 위반이 있어도 통과할 수 있다. 일반 정책은 추적 파일만 검사하므로 실제 영향은 작다.",
+      "reproduction": "위반 파일(예: 금지어가 든 docs/x.md)을 커밋하고 .gitignore에 같은 경로를 넣는다. 강제로 추적하면 clone에는 남지만 git init 뒤 git add --all은 무시한다. 상자 안 git ls-files에는 나타나지 않는다. node tools/checks/src/cli.ts all을 검증 명령으로 쓰면 통과한다."
+    },
+    {
+      "severity": "low",
+      "file": "tools/fwb/src/verify.ts",
+      "line": 55,
+      "claim": "checkLockSources는 doc.toJS()를 호출하며 YAML 별칭 폭탄(과도한 별칭)이면 FwbError가 아닌 ReferenceError를 던진다. fwb가 규칙 코드 없이 비정상 종료하고 오류 코드도 일관되지 않다.",
+      "reproduction": "pnpm-lock.yaml에 별칭을 100개 넘게 중첩 참조하는 YAML을 넣고 fwb verify를 실행한다. refuse를 거치지 않고 ReferenceError가 난다."
+    },
+    {
+      "severity": "low",
+      "file": "tools/fwb/src/verify.ts",
+      "line": 32,
+      "claim": "pnpmBinary는 PATH에서 existsSync만 확인하므로 디렉터리 pnpm이나 실행 권한 없는 파일을 먼저 집을 수 있다. 빈 PATH 항목은 현재 폴더의 pnpm을 가리킨다. 이 경우 pnpm fetch가 불명확한 오류로 실패한다.",
+      "reproduction": "PATH 앞쪽 폴더에 pnpm 디렉터리를 만들고 잠금 파일이 있는 작업으로 fwb verify를 실행한다. realpath가 디렉터리를 반환하고 readFileSync가 EISDIR로 던진다."
+    }
+  ]
+}
