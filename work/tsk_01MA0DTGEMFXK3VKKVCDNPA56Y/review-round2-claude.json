@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01MA0DTGEMFXK3VKKVCDNPA56Y",
+  "head_sha": "a12f6aa3057d6efcd5060383055dad3b00230644",
+  "reviewer": {
+    "vendor": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "patch.diff 216-238행(tools/fwb/test/fwb.test.ts)의 새 시험이 critical·high는 FWB-REVIEW와 '1 critical/high findings'로, medium·low는 'review -> merge'로 검증한다. 심각도마다 chain.jsonl을 review 단계 상태로 되돌려 서로 영향이 없다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "patch.diff 287-303행: not_checked 판정 뒤 advance가 'FWB-REVIEW: ... inconclusive'로 막히고, fwb back 없이 --context docs/ref.md로 다시 리뷰하면 'round 1'이며 claude-seen에 ./context/docs/ref.md가 있고 advance가 통과한다. reviewRound(review.ts:32-34)는 review에서 나간 back만 세므로 1회차가 유지된다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "review.ts:40이 'review round N; at most ${MAX_ROUNDS+1} unless the task went back to design'을, 188행이 not_checked 안내를, 190행이 Medium/low 문구를 넣고, cli.ts:56이 안내서를 가리킨다. 시험(patch.diff 270-285)은 Claude 인자와 Codex session_id(프롬프트를 되돌려 받음)로 두 리뷰어를 모두 확인하고 'else fwb back' 부재도 확인한다. 1회차 medium(4회 초과 가능성)은 'unless the task went back to design' 문구와 stages.ts:297-301의 상한 구조(수정 3 + 그 밖의 되돌리기 3)에 맞게 반영됐다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "docs/runbooks/fwb.md의 '리뷰 결과별 할 일' 표가 정확히 다섯 줄이고 리뷰 전 점검에 세 줄이 추가됐다. DS-02 한국어·영어 67행·336행, plan-draft.md/plan-draft.en.md 1795행의 횟수 문구가 '수정 3회, 리뷰 4회(설계로 되돌리지 않으면)'로 같다. stages.ts:298-301과 일치한다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "tools/checks/waivers.yaml은 rule DOC-BANNED, 한 파일 경로, symbol '등@9fc7a12a'(sentences.ts:106의 `${w}@${hash8}` 형식), reason 10자 이상, expires 2027-01-31이며 baseline.ts:20-22의 검증 형식을 만족한다. 일치 방식(run.ts:9)은 rule·path·symbol 모두 같아야 하므로 한 건에만 맞는다. 오늘(2026-12-17)은 기한 전이다. 저는 시험을 직접 실행하지 못했고, 작성자 노트의 실행 결과(210 통과, docs 0)를 코드 논리와 대조해 일치함을 확인했다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "low",
+      "file": "docs/runbooks/fwb.md",
+      "line": 99,
+      "claim": "3번 행(not_checked만 남은 경우)을 같은 기준에 두 번 했을 때 리더에게 묻는다는 규칙은 fwb가 강제하지 않는다. 안내서만 있고 한도가 없어 Codex와 Claude 사용량을 계속 쓸 수 있다. 설계에 한계로 적힌 사항이다.",
+      "reproduction": "review 단계에서 not_checked를 내는 가짜 리뷰어로 fwb review를 3회 이상 연속 실행한다. 거부되지 않고 같은 라운드 1로 계속 실행된다."
+    }
+  ]
+}
