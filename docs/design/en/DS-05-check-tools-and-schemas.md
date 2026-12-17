@@ -159,6 +159,9 @@ flowchart LR
   - The caller passes the per-role tier table for D.8 rule 4 (`model_tier`). Roles missing from the table are skipped. The Registry (DS-17) reads `agents/*.yaml` and passes it.
   - `REG-LAYER`, `REG-FILES`, `REG-OWNS`, and `REG-DEPS` belong to the Registry. This package covers only rules decidable inside one manifest and its Workflows.
   - Examples are YAML under `examples/<module|workflow>/<valid|invalid>/`. An invalid example is named `<expected rule>--<description>.yaml`. The §7.1 example in the plan was a YAML error (`{project}` inside a flow sequence), so its values are now quoted.
+- **W1-2 implementation:** `task.schema.json` was added. It checks structure only. The code that creates tasks checks duplicate acceptance IDs, when `plan_id` is required, and the Workflow's `applies_to`.
+  - `node packages/schemas/src/generate.ts` makes the types from the schemas with `json-schema-to-typescript`. The output `src/generated/*.ts` is committed and never edited by hand. A test regenerates and compares it.
+  - The types do not express the conditional rules in `allOf`. `validate` checks those rules.
 
 ### 5.6 `docs/ste-ko.md` and the `AGENTS.md` Draft (W0-13, W0-15)
 
@@ -199,7 +202,7 @@ export function countLoc(source: string, range: { startLine: number; endLine: nu
 
 // packages/schemas/src/index.ts
 export function validate(kind: SchemaKind, value: unknown): Result<void>;   // structure
-export function validateSemantic(kind: SchemaKind, value: unknown, ctx: SemanticContext): Result<void>; // cross rules
+export function validateSemantic(kind: Exclude<SchemaKind, "task">, value: unknown, ctx: SemanticContext): Result<void>; // cross rules
 ```
 
 - CLI: `fw lint <loc|docs|mermaid|schema|all> [--changed-from <sha>] [--json]`. Exit codes 0 pass, 1 new violations, 2 input error, 70 internal error.

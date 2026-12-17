@@ -2775,6 +2775,7 @@ Every JSON contract has `schema: 1` and rejects undefined fields. Times are stor
 
 | Field | Format | Required |
 |---|---|---|
+| `schema` | `1` | Yes |
 | `project` | string | Yes |
 | `goal` | 10–1000 characters | Yes |
 | `risk` | `R0`–`R3` | Yes |
@@ -3201,6 +3202,7 @@ Below is the initial estimate for Phases 0–3. Scope has changed, so re-estimat
 8. After detailed design (DS-10–25), Phase 1 was re-estimated. Run stages and launcher modes, the approval consumption path, artifact tasks, document templates and borrowed Skills, USB backup, and Console decision screens grew, and W1-20–22 were added. Phase 1 goes from 176 to 223 hours (+27%). The re-review added 3 hours for per-step runs (W1-3), ledger reconciliation after restore (W1-10), and the KPI-07 approximation (W1-21), making 226 hours (+28%), inside the 40% of rule 4. The total is 529 hours.
 9. W0-16 (3 hours) and W0-17 (4 hours) were added at the end of Phase 0. Phase 0 goes from 43 to 50 hours, and the total is 536 hours.
 10. W1-1b (3 hours) was split out of W1-1. Phase 1 goes from 226 to 229 hours, and the total is 539 hours.
+11. W1-2 (17 hours) was split into W1-2 (6 hours), W1-2b (6 hours), and W1-2c (5 hours). The total does not change. No task covered the sockets, CLI, and Gateway (DS-10), so W1-2d was added. Its hours are estimated after W1-2c, and the total is corrected then.
 
 ### F.2 Phase 0
 
@@ -3232,7 +3234,10 @@ If W0-2 fails, no autonomous runs. Phase 1 starts when every Phase 0 exit criter
 |---|---|---:|---|
 | W1-1 | Monorepo, type checks, CI | 4 | Fresh clone passes |
 | W1-1b | Dependency install in the `fwb verify` box | 3 | Tests and type checks pass in the box |
-| W1-2 | Schema-generated types (PR 02), DB, state machine, events | 17 | O-01, 02 |
+| W1-2 | Schema-generated types (PR 02), DB migrations and single-writer lock (PR 03) | 6 | Examples, duplicate lock refused |
+| W1-2b | State transitions, event chain (PR 04) | 6 | O-01, 02, 07, NFR-02 |
+| W1-2c | outbox, startup recovery (PR 05), leases (the lease part of PR 06) | 5 | O-03, 04, NFR-07 |
+| W1-2d | Sockets, task tokens, `fw` CLI, HITL Gateway. Done before W1-4 | TBD | Extra-3 and Extra-4 in DS-10 |
 | W1-3 | Isolated verification, Claude adapter | 19 | S-03, S-08, V-01–04 |
 | W1-4 | Hook entry point, policy | 10 | P-01, 02, 06, 08, 09 |
 | W1-5 | Memory save, search, handoff | 10 | M-01–03, 06, 07, PL-03 |
@@ -3354,7 +3359,7 @@ The next step after this plan is detailed design. Write design documents (DS) in
 | DS-04 | Approval prototype (WebAuthn) | §9.5 | AP | W0-5, W1-8 | DS-01 |
 | DS-05 | Check tools and schemas (LOC, docs, Mermaid, manifest, Workflow) | §7.1, §13.3, §19, D.8, E.6 | PL-10 (schema) | W0-12–15 | - |
 | DS-06 | GitHub repository setup (ruleset, CI, tokens, Phase 0 merge procedure) | §5.6, §11.6 | GH-01, 04, 05, 07 | W0-4 | DS-01 |
-| DS-10 | Control plane (state machine, DB, outbox, leases, recovery) | §8.3–§8.8, D.2 | O | W1-1, W1-2 | DS-05 |
+| DS-10 | Control plane (state machine, DB, outbox, leases, recovery) | §8.3–§8.8, D.2 | O | W1-1, W1-2–W1-2d | DS-05 |
 | DS-11 | Orchestrator, Workflow execution, plan runner | §8.10, §8.12, D.8 | X-01–07, X-09, X-11, X-12, PL-10 | W1-14 | DS-10, DS-20 |
 | DS-12 | Harness adapter and isolated verification | §5.7, §5.5.3 | S-03, S-08, V | W1-3 | DS-01, DS-10 |
 | DS-13 | Cross review | §9.6 | S-07, V-05, O-06 | W0-11, W1-7 | DS-12 |

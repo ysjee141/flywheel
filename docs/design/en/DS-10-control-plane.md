@@ -5,7 +5,7 @@
 | Status | Draft |
 | Input | Plan §5.1, §5.2, §5.4.6, §5.5.5, §8.3–§8.8, §9.5.1–§9.5.4, §15.5, Appendix D preamble, D.1, D.2, E.4 |
 | Related decisions | D-01, D-13 |
-| Work | W1-1 (monorepo, type checks, CI), W1-2 (schema-generated types, DB, state machine, events), PR 01–06 |
+| Work | W1-1 (monorepo, type checks, CI), W1-2 (schema-generated types, DB migrations, single-writer lock), W1-2b (state transitions, events), W1-2c (outbox, recovery, leases), W1-2d (sockets, CLI, Gateway), PR 01–06 |
 | Tests | O-01–07, NFR-02, NFR-07, Appendix E.6 DDL and concurrency checkers |
 | Prerequisites | DS-05 (schemas, checkers) |
 | Followed by | DS-11–19, DS-22 (all use this document's DB, sockets, and events) |
@@ -91,7 +91,7 @@ flowchart TB
 ### 5.1 Process and Single Writer
 
 - `fw-core` is a systemd user service (Linux, WSL2) or LaunchAgent (macOS), running as the Leader user.
-- At start it takes `flock(LOCK_EX|LOCK_NB)` on `$FW_DATA/core.lock`. On failure it exits with code 4 (PR 03 "duplicate run refused").
+- At start it opens `$FW_DATA/core.lock` as a separate SQLite file and holds `BEGIN EXCLUSIVE` until it ends. Node has no `flock`. If the lock is already held, it exits with code 4 (PR 03 "duplicate run refused"). The OS releases the lock when the process dies.
 - The CLI never opens the DB directly. All writes go to `fw-core` through `control.sock`. Read-only queries also use the socket. So does the Console (§17.1 rule 1).
 
 | Alternative | Why not |
@@ -237,7 +237,8 @@ Follows Appendix D.2. This document adds:
 Migration rules:
 
 - Numbered SQL files (`packages/db/migrations/0001_init.sql` …). A backup is made before applying (DS-19).
-- If the hash of an applied file changes, startup is refused.
+- If the hash of an applied file changes or the file is missing, startup is refused. A gap or a duplicate number is also refused.
+- Each file is applied in one transaction. Transaction commands inside a file (`BEGIN`, `COMMIT`) are refused.
 - No rollback SQL. Changes go expand → migrate → contract, and failures restore from backup (same principle as `safe-db-migration` in §6.7.4).
 
 ## 7. Interface Signatures
@@ -307,7 +308,7 @@ Commands (§8.6): `fw task create|ready|resume|cancel|stop`, `fw run`, `fw statu
 | Path | Role |
 |---|---|
 | `pnpm-workspace.yaml`, root `package.json`, `tsconfig.json` | Monorepo and type checks (W1-1) |
-| `packages/db/migrations/*.sql`, `packages/db/src/{migrate,connect}.ts` | Migrations, connection rules |
+| `packages/db/migrations/*.sql`, `packages/db/src/{migrate,connect,lock}.ts` | Migrations, connection rules, single-writer lock |
 | `packages/core/src/domain/**` | States, transitions, error codes |
 | `packages/core/src/usecases/{tasks,leases,gateway,recovery,events}.ts` | Use cases |
 | `packages/core/src/adapters/{sqlite,socket,discord,clock}/**` | Adapters |
@@ -325,12 +326,12 @@ Commands (§8.6): `fw task create|ready|resume|cancel|stop`, `fw run`, `fw statu
 | Step | Verification |
 |---|---|
 | 1. Monorepo, CI (PR 01, W1-1), schema-generated types (PR 02, W1-2) | → verify: install, test, type check pass in a fresh clone |
-| 2. Migrations, connection rules, single-writer lock (PR 03) | → verify: Extra-1, `foreign_keys` check test |
-| 3. Transitions, triggers, event chain (PR 04) | → verify: O-01, O-02, O-07, NFR-02, Extra-2 |
-| 4. outbox, recovery (PR 05) | → verify: O-03, NFR-07 |
-| 5. Leases (PR 06) | → verify: O-04; 1 of 50 concurrent leases succeeds as in Appendix E.4 |
-| 6. Sockets and task tokens | → verify: Extra-4, message size and rate limits |
-| 7. Gateway | → verify: Extra-3; approval files match the DS-04 format |
+| 2. Migrations, connection rules, single-writer lock (PR 03, W1-2) | → verify: a second process is refused the lock, `foreign_keys` check test. The exit code of Extra-1 is checked when the `fw-core` entry point is built |
+| 3. Transitions, triggers, event chain (PR 04, W1-2b) | → verify: O-01, O-02, O-07, NFR-02, Extra-2 |
+| 4. outbox, recovery (PR 05, W1-2c) | → verify: O-03, NFR-07 |
+| 5. Leases (PR 06, W1-2c) | → verify: O-04; 1 of 50 concurrent leases succeeds as in Appendix E.4 |
+| 6. Sockets and task tokens (W1-2d) | → verify: Extra-4, message size and rate limits |
+| 7. Gateway (W1-2d) | → verify: Extra-3; approval files match the DS-04 format |
 
 ## 13. Do Not
 
@@ -350,5 +351,5 @@ Commands (§8.6): `fw task create|ready|resume|cancel|stop`, `fw run`, `fw statu
 
 | ID | Question | How to check | Work |
 |---|---|---|---|
-| OQ-01 | Can Node use the peer UID check on Unix sockets (`LOCAL_PEERCRED`) on macOS? | Measure. If not, use file permissions only | W1-2 |
-| OQ-02 | Is trigger, `STRICT`, and FTS5 support in Node's built-in `node:sqlite` enough in the pinned Node version? | Re-run the Appendix E.4 DDL tests | W1-2 |
+| OQ-01 | Can Node use the peer UID check on Unix sockets (`LOCAL_PEERCRED`) on macOS? | Measure. If not, use file permissions only | W1-2d |
+| OQ-02 | Is trigger, `STRICT`, and FTS5 support in Node's built-in `node:sqlite` enough in the pinned Node version? | Re-run the Appendix E.4 DDL tests. **Result (W1-2):** enough. With SQLite 3.53.4 in Node 26.10.0, `STRICT`, triggers, WAL, and FTS5 worked, and only 31 of the 110 state pairs were allowed. `INSERT OR REPLACE` bypassed the triggers that refuse `UPDATE` and `DELETE`. A `BEFORE INSERT` trigger that refuses an existing key stopped it. W1-2b adds that trigger | W1-2 |

@@ -1,0 +1,9 @@
+schema: 1
+project: flywheel
+goal: Add a refund button to the order page
+risk: R0
+kind: docs
+workflow: project.server/feature
+token_budget: 1.5
+acceptance:
+  - { id: AC-1, given: a paid order, when: the user asks for a refund, then: the order is refunded, verify: { kind: test, ref: refund.test.ts } }
