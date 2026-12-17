@@ -17,7 +17,7 @@ const skip = sel.ok ? false : `no backend here: ${sel.message}`;
 const backend = sel.ok ? sel.value : (undefined as unknown as SandboxBackend);
 const canary = () => `FWC${randomBytes(12).toString("hex")}`;
 
-function spec(argv: string[], over: Partial<RunSpec> & { limits?: Partial<RunSpec["limits"]> } = {}): RunSpec & { work: string } {
+function spec(argv: string[], over: Partial<Omit<RunSpec, "limits">> & { limits?: Partial<RunSpec["limits"]> } = {}): RunSpec & { work: string } {
   const work = mkdtempSync(path.join(os.tmpdir(), "fw-sbx-work-"));
   const { limits, ...rest } = over;
   return { work, taskId: "tsk_contract", argv, cwd: work, readOnly: [], writable: [work], network: "none", env: { PATH: "/usr/bin:/bin" },

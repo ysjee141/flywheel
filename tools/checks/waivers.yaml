@@ -1,6 +1,0 @@
-# Reviewed exceptions (DS-05 5.1). An unused or expired waiver fails the check.
-- rule: DOC-BANNED
-  path: work/tsk_01M9YTY5MM8XRQB0Q1SF1B4CZM/retro.md
-  symbol: "등@9fc7a12a"
-  reason: 완료된 W0-16 회고는 사슬의 해시로 고정되어 고칠 수 없다. 병합 뒤 다음 작업에서 기준선으로 옮긴다(W0-17)
-  expires: "2027-01-31"

@@ -5,7 +5,7 @@
 | 상태 | 초안 |
 | 입력 | 계획서 §5.1, §5.2, §5.4.6, §5.5.5, §8.3~§8.8, §9.5.1~§9.5.4, §15.5, 부록 D 머리말, D.1, D.2, E.4 |
 | 관련 결정 | D-01, D-13 |
-| 작업 | W1-1(모노레포, CI, 스키마), W1-2(DB, 상태 머신, 이벤트), PR 01~06 |
+| 작업 | W1-1(모노레포, 타입 검사, CI), W1-2(스키마 생성 타입, DB, 상태 머신, 이벤트), PR 01~06 |
 | 시험 | O-01~07, NFR-02, NFR-07, 부록 E.6 DDL·동시성 검사기 |
 | 선행 문서 | DS-05(스키마, 검사기) |
 | 후속 문서 | DS-11~19, DS-22 (모두 이 문서의 DB, 소켓, 이벤트를 쓴다) |
@@ -306,7 +306,7 @@ export type Response = { id: string; ok: true; value: unknown } | { id: string; 
 
 | 경로 | 역할 |
 |---|---|
-| `pnpm-workspace.yaml`, 루트 `package.json`, `tsconfig.base.json` | 모노레포(W1-1) |
+| `pnpm-workspace.yaml`, 루트 `package.json`, `tsconfig.json` | 모노레포와 타입 검사(W1-1) |
 | `packages/db/migrations/*.sql`, `packages/db/src/{migrate,connect}.ts` | 마이그레이션, 연결 규칙 |
 | `packages/core/src/domain/**` | 상태, 전이, 오류 코드 |
 | `packages/core/src/usecases/{tasks,leases,gateway,recovery,events}.ts` | 유스케이스 |
@@ -324,7 +324,7 @@ export type Response = { id: string; ok: true; value: unknown } | { id: string; 
 
 | 단계 | 검증 |
 |---|---|
-| 1. 모노레포, CI, 스키마 생성 형식(PR 01·02) | → 검증: 새 clone에서 설치·시험·빌드 통과 |
+| 1. 모노레포, CI(PR 01, W1-1), 스키마 생성 형식(PR 02, W1-2) | → 검증: 새 clone에서 설치·시험·타입 검사 통과 |
 | 2. 마이그레이션, 연결 규칙, 단일 쓰기 잠금(PR 03) | → 검증: 추가-1, `foreign_keys` 확인 시험 |
 | 3. 전이, 트리거, 이벤트 사슬(PR 04) | → 검증: O-01, O-02, O-07, NFR-02, 추가-2 |
 | 4. outbox, 복구(PR 05) | → 검증: O-03, NFR-07 |

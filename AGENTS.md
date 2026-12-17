@@ -64,7 +64,8 @@
 
 - 시험: `node --test <패키지>/test/`. 전체 목록은 `.github/workflows/checks.yml`에 있다.
 - 문서·코드 검사: `node tools/checks/src/cli.ts all`. 바뀐 파일만 볼 때는 `--changed-from origin/main`을 붙인다.
-- 의존성이 있는 패키지는 먼저 `pnpm install --frozen-lockfile --dir <패키지>`를 실행한다.
+- 타입 검사: `pnpm typecheck`.
+- 새 clone에서는 먼저 루트에서 `pnpm install --frozen-lockfile --ignore-scripts`를 실행한다.
 
 ### 작업 흐름
 

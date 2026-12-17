@@ -32,7 +32,8 @@ function ranges(sf: ts.SourceFile): FnRange[] {
       inner = scope ? (nameOf(node) ? `${scope}.${name}` : `${scope}>${name}`) : name;
       // decorators sit outside the range, as in Python, so LOC-EXCEPTION goes right above the signature
       const deco = ts.canHaveDecorators(node) ? ts.getDecorators(node)?.at(-1) : undefined;
-      const start = deco ? ts.skipTrivia(sf.text, deco.end) : node.getStart(sf);
+      // skipTrivia is exported at run time but missing from the typings
+      const start = deco ? (ts as unknown as { skipTrivia(text: string, pos: number): number }).skipTrivia(sf.text, deco.end) : node.getStart(sf);
       out.push({ symbol: inner, startLine: lineOf(sf, start), endLine: lineOf(sf, node.end) });
       next = { n: 0 };
     }

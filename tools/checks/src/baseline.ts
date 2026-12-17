@@ -23,7 +23,7 @@ const isWaiver = (w: Record<string, unknown>) =>
 
 /** YAML without anchors, aliases or custom tags (DS-05 5.5, 9.2). */
 export function readStrictYaml(file: string): unknown {
-  const doc = YAML.parseDocument(readFileSync(file, "utf8"), { customTags: [], merge: false, maxAliasCount: 0 });
+  const doc = YAML.parseDocument(readFileSync(file, "utf8"), { customTags: [], merge: false });
   let bad = doc.errors[0]?.message;
   YAML.visit(doc, (_k, n) => {
     if (YAML.isAlias(n) || ((YAML.isScalar(n) || YAML.isCollection(n)) && (n.anchor || n.tag))) { bad = "anchors, aliases and tags are not allowed"; return YAML.visit.BREAK; }

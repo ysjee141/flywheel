@@ -105,13 +105,13 @@ jobs:
       - uses: actions/setup-node@<commit SHA>
         with: { node-version-file: .nvmrc }
       - run: pnpm install --frozen-lockfile --ignore-scripts
-      - run: pnpm -r test
-      - run: pnpm fw lint all --changed-from "${{ github.event.pull_request.base.sha || github.event.before }}"
-      - run: pnpm fw map build --check
+      - run: node --test <list of test folders>
+      - run: pnpm typecheck
+      - run: node tools/checks/src/cli.ts ...    # Lint. On a PR, the base commit's checker and baseline are used
 ```
 
-**Phase 0 actual file (W0-4):** a Phase 0 version of the form above. The pnpm workspace, `fw lint`, and `fw map` come in W1-1.
-- Only `tools/fwb` is installed with `pnpm install --frozen-lockfile --ignore-scripts` (lockfile `tools/fwb/pnpm-lock.yaml`). Node is 26 from `.nvmrc` (in Node 24, `node --test` does not take a folder argument).
+**Actual file (W0-4, W1-1):** the form above plus the setup steps below. `fw lint` comes when the `fw` CLI (`apps/cli`) exists, and `fw map build --check` comes in W1-15.
+- One install at the root (pnpm workspace, one lock file at the root). Tests do not use `pnpm -r test`, because it would leave out the tests in `evals` and `tools/verify`. Node is 26 from `.nvmrc` (in Node 24, `node --test` does not take a folder argument).
 - The fwb verify tests use bwrap, so the runner installs `bubblewrap` and sets `kernel.apparmor_restrict_unprivileged_userns=0`. The runner is a fresh VM each time.
 - `packages/sandbox/test` also runs in CI (W0-9). SB-07 read only the last line of dd's output; it now judges the whole output and the size of the written file. The host results table still comes from `tools/verify/isolation/sb.sh`.
 
