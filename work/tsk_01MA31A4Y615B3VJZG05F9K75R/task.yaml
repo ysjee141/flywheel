@@ -1,0 +1,21 @@
+id: tsk_01MA31A4Y615B3VJZG05F9K75R
+title: "W1-2b: 상태 전이, 트리거, 이벤트 사슬, REPLACE 방어(PR 04)"
+project: flywheel
+goal: "TODO: what this task achieves (10-1000 chars)"
+risk: R2
+kind: feature
+workflow: fwb/build
+acceptance:
+  - id: AC-1
+    given: TODO
+    when: TODO
+    then: TODO
+    verify:
+      kind: test
+      ref: TODO
+verify:
+  - - TODO
+change_scope:
+  modify: []
+  create: []
+  allowed_dirs: []
