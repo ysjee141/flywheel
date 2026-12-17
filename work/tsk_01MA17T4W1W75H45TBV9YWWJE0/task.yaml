@@ -1,0 +1,21 @@
+id: tsk_01MA17T4W1W75H45TBV9YWWJE0
+title: "W1-1b: 검증 상자에 의존성 넣기(FB-0008), W0-16 회고 면제 삭제"
+project: flywheel
+goal: "TODO: what this task achieves (10-1000 chars)"
+risk: R2
+kind: feature
+workflow: fwb/build
+acceptance:
+  - id: AC-1
+    given: TODO
+    when: TODO
+    then: TODO
+    verify:
+      kind: test
+      ref: TODO
+verify:
+  - - TODO
+change_scope:
+  modify: []
+  create: []
+  allowed_dirs: []
