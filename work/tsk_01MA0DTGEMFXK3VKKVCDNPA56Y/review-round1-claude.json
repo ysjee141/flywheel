@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01MA0DTGEMFXK3VKKVCDNPA56Y",
+  "head_sha": "1d78a5e614d618f1da735d6d4581da66508bac74",
+  "reviewer": {
+    "vendor": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "session_id": "unknown"
+  },
+  "verdict": "inconclusive",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "tools/fwb/test/fwb.test.ts:257-279(patch.diff 기준 215-237행)의 새 시험이 critical·high는 FWB-REVIEW와 '1 critical/high findings'로, medium·low는 'review -> merge'로 검증한다. 각 심각도 사이에 chain.jsonl을 되돌려 review 단계에서 다시 시작하므로 앞 실행의 영향이 없다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "tools/fwb/test/review.test.ts patch.diff 286-302행: not_checked 판정 뒤 advance가 'FWB-REVIEW: anthropic: verdict is inconclusive'로 막히고, fwb back 없이 --context docs/ref.md로 다시 리뷰하면 'round 1 claude: pass'이며 claude-seen에 ./context/docs/ref.md가 보이고 advance가 통과한다. reviewRound(review.ts:32-34)는 back 기록만 세므로 1회차가 유지된다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "review.ts:40,186,189가 'of at most ${MAX_ROUNDS + 1}', not_checked 안내, 'Medium and low findings alone never make…' 문구를 넣고, cli.ts:56이 안내서를 가리킨다. 시험(review.test.ts patch.diff 269-284)은 Claude 인자와 Codex session_id(프롬프트를 되돌려 받음)로 두 리뷰어의 프롬프트를 모두 확인하고 'else fwb back' 부재도 확인한다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "docs/runbooks/fwb.md의 '리뷰 결과별 할 일' 표가 다섯 줄이고, 리뷰 전 점검에 세 줄이 추가됐다. 횟수 문구가 DS-02 한국어·영어(67행, 336행), plan-draft.md와 plan-draft.en.md 1795행에서 같게 바뀌었다. 단, 아래 finding처럼 '리뷰 최대 4회'는 review→design 되돌리기를 무시한 서술이다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "not_checked",
+      "evidence": "work/tsk_01M9YTY5MM8XRQB0Q1SF1B4CZM/retro.md 22행의 원문과 tools/checks/test/ 시험 결과가 입력에 없어 symbol '등@9fc7a12a'(hash8 문장 해시)가 그 줄과 일치하는지, 시험이 실제로 통과하는지 확인할 수 없다. 확인한 것: waivers.yaml 형식이 baseline.ts:20-22 검증(reason 10자 이상, expires 날짜 형식, 허용 키)을 만족하고, rule/path/symbol 일치 방식(run.ts:9, sentences.ts:106)과 symbol 형식이 맞다. 필요한 기록: retro.md 22행과 tools/checks/test/ 실행 결과."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "medium",
+      "file": "tools/fwb/src/review/review.ts",
+      "line": 40,
+      "claim": "프롬프트와 문서가 '리뷰는 최대 4회'라고 하지만, 코드로는 4회를 넘을 수 있다. reviewRound(review.ts:32-34)는 review에서 나간 back을 모두 세는데, stages.ts:298-301은 review→build만 '라운드' 상한 3회로 세고 review→design은 '그 밖의 되돌리기' 상한 3회로 따로 센다. 그래서 review 단계의 back이 최대 6번 가능하고 라운드 번호가 7까지 간다. 그러면 프롬프트가 'round 5 of at most 4'처럼 자기 모순이 되고, DS-02·runbook·plan-draft의 '리뷰 최대 4회'도 틀린다.",
+      "reproduction": "R2 작업에서 review 단계마다 fwb back --to design --reason x를 3회(다른 되돌리기는 쓰지 않음) 하고 설계 확인과 재진행을 거쳐 review로 돌아온 뒤, 다시 fwb back --to build를 3회 한다. 그 뒤 fwb review를 실행하면 reviewRound가 7이고 프롬프트에 'review round 7 of at most 4'가 들어간다."
+    }
+  ]
+}
