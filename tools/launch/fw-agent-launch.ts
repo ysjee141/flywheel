@@ -252,7 +252,7 @@ async function run(args: string[], promptFile: string): Promise<number> {
   // no --quiet: the summary carries the result line (oom-kill, timeout)
   const child = spawn("/usr/bin/systemd-run", args, { env, stdio: [stdin, "inherit", "pipe"] });
   let result: string | undefined, buf = "";
-  child.stderr.on("data", (d: Buffer) => {
+  child.stderr!.on("data", (d: Buffer) => {
     buf += d.toString();
     const lines = buf.split("\n"); buf = lines.pop()!;
     for (const line of lines) {

@@ -5,7 +5,7 @@
 | Status | Draft |
 | Input | Plan §5.1, §5.2, §5.4.6, §5.5.5, §8.3–§8.8, §9.5.1–§9.5.4, §15.5, Appendix D preamble, D.1, D.2, E.4 |
 | Related decisions | D-01, D-13 |
-| Work | W1-1 (monorepo, CI, schemas), W1-2 (DB, state machine, events), PR 01–06 |
+| Work | W1-1 (monorepo, type checks, CI), W1-2 (schema-generated types, DB, state machine, events), PR 01–06 |
 | Tests | O-01–07, NFR-02, NFR-07, Appendix E.6 DDL and concurrency checkers |
 | Prerequisites | DS-05 (schemas, checkers) |
 | Followed by | DS-11–19, DS-22 (all use this document's DB, sockets, and events) |
@@ -306,7 +306,7 @@ Commands (§8.6): `fw task create|ready|resume|cancel|stop`, `fw run`, `fw statu
 
 | Path | Role |
 |---|---|
-| `pnpm-workspace.yaml`, root `package.json`, `tsconfig.base.json` | Monorepo (W1-1) |
+| `pnpm-workspace.yaml`, root `package.json`, `tsconfig.json` | Monorepo and type checks (W1-1) |
 | `packages/db/migrations/*.sql`, `packages/db/src/{migrate,connect}.ts` | Migrations, connection rules |
 | `packages/core/src/domain/**` | States, transitions, error codes |
 | `packages/core/src/usecases/{tasks,leases,gateway,recovery,events}.ts` | Use cases |
@@ -324,7 +324,7 @@ Commands (§8.6): `fw task create|ready|resume|cancel|stop`, `fw run`, `fw statu
 
 | Step | Verification |
 |---|---|
-| 1. Monorepo, CI, schema-generated types (PR 01, 02) | → verify: install, test, build pass in a fresh clone |
+| 1. Monorepo, CI (PR 01, W1-1), schema-generated types (PR 02, W1-2) | → verify: install, test, type check pass in a fresh clone |
 | 2. Migrations, connection rules, single-writer lock (PR 03) | → verify: Extra-1, `foreign_keys` check test |
 | 3. Transitions, triggers, event chain (PR 04) | → verify: O-01, O-02, O-07, NFR-02, Extra-2 |
 | 4. outbox, recovery (PR 05) | → verify: O-03, NFR-07 |

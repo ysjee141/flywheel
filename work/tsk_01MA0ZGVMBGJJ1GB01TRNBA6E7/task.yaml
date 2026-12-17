@@ -1,0 +1,89 @@
+id: tsk_01MA0ZGVMBGJJ1GB01TRNBA6E7
+title: "W1-1: 모노레포 작업 공간, 타입 검사, CI"
+project: flywheel
+goal: >-
+  새 clone에서 명령 하나로 설치하고 시험과 타입 검사가 통과하는 모노레포 바탕을 만든다(부록 F.3 W1-1).
+  리더 결정(Q-19)을 계획서에 적고, W0-16 회고의 금지어를 기준선에 등록한다.
+risk: R2
+kind: feature
+workflow: fwb/build
+acceptance:
+  - id: AC-1
+    given: "이 브랜치의 새 clone. node_modules가 없고 잠금 파일은 루트의 하나뿐이다"
+    when: "루트에서 pnpm install --frozen-lockfile --ignore-scripts를 한 번 실행하고 checks.yml의 시험 명령을 실행한다"
+    then: "설치가 성공하고, 의존성이 없다는 이유로 건너뛴 시험이 없으며, 실패가 없다"
+    verify: { kind: command, ref: "새 clone의 설치와 시험 출력(리뷰 note), PR의 checks 실행" }
+  - id: AC-2
+    given: "apps, packages, tools, evals의 모든 TypeScript 파일과 strict가 켜진 루트 tsconfig.json"
+    when: pnpm typecheck를 실행한다
+    then: "오류가 0개다. 고친 파일에 @ts-ignore, @ts-expect-error, any를 새로 쓰지 않았다"
+    verify: { kind: command, ref: "pnpm typecheck 출력(리뷰 note), patch.diff" }
+  - id: AC-3
+    given: "타입 오류가 하나 있는 TypeScript 파일"
+    when: "checks.yml의 타입 검사 단계와 같은 명령을 실행한다"
+    then: "0이 아닌 종료 코드로 끝난다. checks.yml에서 이 단계는 실패를 무시하지 않는다"
+    verify: { kind: command, ref: "오류를 넣고 실행한 출력(리뷰 note), patch.diff의 .github/workflows/checks.yml" }
+  - id: AC-4
+    given: "타입 오류를 고친 파일들"
+    when: 시험을 실행한다
+    then: "모두 통과한다. 앵커와 별칭이 있는 YAML은 계속 거부되고, 데코레이터가 있는 함수의 시작 줄은 그대로다"
+    verify: { kind: test, ref: "tools/checks/test/, packages/schemas/test/, tools/fwb/test/" }
+  - id: AC-5
+    given: "W0-16 회고의 금지어가 기준선에 있고, tools/checks/waivers.yaml은 main과 같다"
+    when: "node tools/checks/src/cli.ts all을 실행한다. 또 checks.yml의 Lint 단계를 main을 기준 커밋으로 실행하고, 면제를 지운 다음 PR을 흉내 내 다시 실행한다"
+    then: "종료 코드가 모두 0이다. all에는 새 위반이 없다. 기준선에서 빠진 지문은 지금 위반이 없는 낡은 항목(9adc8792fd95ba5e)뿐이다"
+    verify: { kind: command, ref: "검사 출력과 기준선 지문 비교(리뷰 note)" }
+  - id: AC-6
+    given: "계획서의 Q-19 행과 F.3의 W1-1·W1-2 행, DS-02, DS-06, DS-10(한국어와 영어), AGENTS.md, docs/runbooks/fwb.md"
+    when: 읽는다
+    then: "Q-19는 허용 결정, 근거, 약관 원문을 확인하지 않은 사실, R-24 대비책 유지를 적는다. 스키마 타입 생성은 W1-2, 검증 상자의 의존성은 W1-1b로 적혀 있다. 설치 안내는 루트 설치 하나다. 한국어판과 영어판의 내용이 같다"
+    verify: { kind: manual, ref: "patch.diff의 문서 변경" }
+verify:
+  - - node
+    - --test
+    - tools/fwb/test/
+    - tools/launch/test/
+    - tools/verify/github/test/
+    - packages/approval-verify/test/
+    - apps/approval-web/test/
+    - packages/sandbox/test/
+    - tools/checks/test/
+    - packages/schemas/test/
+    - evals/baseline/test/
+change_scope:
+  modify:
+    - .github/workflows/checks.yml
+    - AGENTS.md
+    - plan-draft.md
+    - plan-draft.en.md
+    - docs/runbooks/fwb.md
+    - docs/design/DS-02-build-harness-fwb.md
+    - docs/design/en/DS-02-build-harness-fwb.md
+    - docs/design/DS-06-github-repository-setup.md
+    - docs/design/en/DS-06-github-repository-setup.md
+    - docs/design/DS-10-control-plane.md
+    - docs/design/en/DS-10-control-plane.md
+    - packages/sandbox/test/contract.test.ts
+    - packages/schemas/src/yaml.ts
+    - packages/schemas/pnpm-lock.yaml
+    - tools/checks/src/baseline.ts
+    - tools/checks/loc/ts.ts
+    - tools/checks/baseline/docs.json
+    - tools/checks/pnpm-lock.yaml
+    - tools/fwb/src/review/review.ts
+    - tools/fwb/test/helpers.ts
+    - tools/fwb/pnpm-lock.yaml
+    - tools/launch/fw-agent-launch.ts
+  create:
+    - { path: pnpm-workspace.yaml, role: "작업 공간의 패키지 목록" }
+    - { path: package.json, role: "루트 개발 의존성과 typecheck 명령" }
+    - { path: pnpm-lock.yaml, role: "하나뿐인 잠금 파일" }
+    - { path: tsconfig.json, role: "저장소 전체의 타입 검사 설정" }
+  allowed_dirs: []
+non_goals:
+  - "tools/checks/waivers.yaml의 면제를 지우는 일. W1-1b"
+  - "fwb verify 상자에 의존성을 넣는 일(FB-0008, DS-02 OQ-03). 다음 작업 W1-1b"
+  - "스키마에서 타입을 생성하는 일과 task.schema.json의 갱신. W1-2"
+  - ESLint 같은 일반 린터, 산출물을 만드는 빌드
+  - fw CLI, fw map, fw lint schema
+  - 상대 경로 import를 패키지 이름으로 바꾸는 일

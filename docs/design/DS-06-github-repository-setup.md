@@ -105,13 +105,13 @@ jobs:
       - uses: actions/setup-node@<커밋 SHA>
         with: { node-version-file: .nvmrc }
       - run: pnpm install --frozen-lockfile --ignore-scripts
-      - run: pnpm -r test
-      - run: pnpm fw lint all --changed-from "${{ github.event.pull_request.base.sha || github.event.before }}"
-      - run: pnpm fw map build --check
+      - run: node --test <시험 폴더 목록>
+      - run: pnpm typecheck
+      - run: node tools/checks/src/cli.ts ...    # Lint. PR에서는 기준 커밋의 검사기와 기준선을 쓴다
 ```
 
-**Phase 0 실제 파일(W0-4):** 위 형태의 Phase 0판이다. pnpm 작업 공간, `fw lint`, `fw map`은 W1-1에서 넣는다.
-- `tools/fwb`만 `pnpm install --frozen-lockfile --ignore-scripts`(잠금 파일 `tools/fwb/pnpm-lock.yaml`), Node는 `.nvmrc`의 26(Node 24의 `node --test`는 폴더 인자를 받지 않는다).
+**실제 파일(W0-4, W1-1):** 위 형태에 아래의 준비를 더한 것이다. `fw lint`는 `fw` CLI(`apps/cli`)가 생길 때, `fw map build --check`는 W1-15에서 넣는다.
+- 루트에서 한 번 설치한다(pnpm 작업 공간, 잠금 파일은 루트의 하나). 시험은 `pnpm -r test`를 쓰지 않는다. `evals`와 `tools/verify`의 시험이 빠지기 때문이다. Node는 `.nvmrc`의 26(Node 24의 `node --test`는 폴더 인자를 받지 않는다).
 - fwb verify 시험이 bwrap을 쓰므로 러너에 `bubblewrap`을 설치하고 `kernel.apparmor_restrict_unprivileged_userns=0`으로 바꾼다. 러너는 매번 새로 만들어지는 VM이다.
 - `packages/sandbox/test`도 CI에서 돈다(W0-9). SB-07이 dd 출력의 마지막 줄만 보던 결함을 고쳐 출력 전체와 쓴 파일 크기로 판정한다. 호스트 결과 표는 계속 `tools/verify/isolation/sb.sh`로 만든다.
 

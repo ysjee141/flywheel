@@ -1,0 +1,105 @@
+[
+  {
+    "schema": 1,
+    "task_id": "tsk_01MA0ZGVMBGJJ1GB01TRNBA6E7",
+    "head_sha": "1137434c39735247afc1f9ab1b60c4ba0d54d762",
+    "reviewer": {
+      "vendor": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "session_id": "unknown"
+    },
+    "verdict": "pass",
+    "checked": [
+      {
+        "criterion": "AC-1",
+        "result": "pass",
+        "evidence": "patch.diff에서 패키지별 잠금 파일 3개가 삭제되고 루트 pnpm-lock.yaml과 pnpm-workspace.yaml이 추가됐다. checks.yml은 루트 설치 한 번(`pnpm install --frozen-lockfile --ignore-scripts`)이다. 작성자 note의 새 clone 기록은 시험 210개 통과, skipped 0이다. 이 폴더에는 node_modules가 없어 재실행하지 못했고 기록으로 판단했다. verify.json의 commit(c2fe4dc)은 head(1137434)와 다르다."
+      },
+      {
+        "criterion": "AC-2",
+        "result": "pass",
+        "evidence": "tsconfig.json은 strict true이고 include가 apps, packages, tools, evals다. package.json의 typecheck는 `tsc -p tsconfig.json`이다. 고친 곳은 contract.test.ts:20(Omit), ts.ts의 캐스트, review.ts의 `AuthEntry[]` 타입, fw-agent-launch.ts의 `stderr!`다. @ts-ignore, @ts-expect-error, any는 새로 없다. 종료 코드 0은 note의 기록으로 판단했다."
+      },
+      {
+        "criterion": "AC-3",
+        "result": "pass",
+        "evidence": "checks.yml에 `pnpm typecheck` 단계가 시험 다음에 추가됐고 continue-on-error나 `|| true`가 없다. note의 bad.ts 기록은 TS2322 뒤 exit 2다."
+      },
+      {
+        "criterion": "AC-4",
+        "result": "pass",
+        "evidence": "yaml.ts와 baseline.ts는 효과가 없던 maxAliasCount: 0만 뺐다. 별칭, 앵커, 태그는 YAML.visit이 계속 거부한다. 시험 기록에 '앵커, 별칭, 태그' 거부와 데코레이터 시작 줄 시험이 ✔로 있다. 104개 시험 기록에 실패가 없다."
+      },
+      {
+        "criterion": "AC-5",
+        "result": "pass",
+        "evidence": "fix.diff는 tools/checks/waivers.yaml을 main과 같은 내용으로 되돌린다. 1라운드의 medium(PR CI가 base 기준선으로 돌 때 W0-16 금지어 위반이 걸릴 수 있음)은 이 면제로 풀린다. run.ts:29-33에서 면제가 기준선보다 먼저 적용되고 used로 기록되며, 만료일 2027-01-31은 아직 지나지 않았다. note의 Lint 단계 BASE=main 실행은 exit 0이다. 면제를 지운 뒤 PR을 흉내 낸 실행도 exit 0이고, 61줄 함수 실행은 exit 1이다. 기준선에서 빠진 지문은 9adc8792fd95ba5e뿐이다."
+      },
+      {
+        "criterion": "AC-6",
+        "result": "pass",
+        "evidence": "plan-draft.md와 plan-draft.en.md의 Q-19 행에 허용 결정(2026-12-17, 리더), 근거, 약관 원문을 확인하지 않은 사실, R-24 대비책 유지가 모두 있다. DS-02, DS-06, DS-10은 한국어판과 영어판이 같이 바뀌었다. AGENTS.md(patch.diff:32-34)와 fwb.md의 설치 안내는 루트 설치 하나다."
+      }
+    ],
+    "findings": [
+      {
+        "severity": "low",
+        "file": "tools/fwb/test/helpers.ts",
+        "line": 24,
+        "claim": "시험 도우미가 SRC_REPO의 tools/fwb/node_modules를 심볼릭 링크로 건다. 루트 설치 없이 실행하면 깨진 링크가 된다. fwb 시험은 설치가 필요하다는 안내 없이 yaml import 오류로 늦게 실패한다. 1라운드 지적이고 작성자는 skip이라고 답했지만, 이 폴더에서는 helpers.ts의 skip 처리를 확인하지 못했다.",
+        "reproduction": "새 clone에서 `pnpm install` 없이 `node --test tools/fwb/test/`를 실행해 'Cannot find package yaml' 오류와 skip 여부를 본다."
+      },
+      {
+        "severity": "low",
+        "file": ".github/workflows/checks.yml",
+        "line": 36,
+        "claim": "verify.json의 commit(c2fe4dc)이 head(1137434)와 다르다. fix.diff의 변경은 waivers.yaml 복원뿐이라 영향은 작아 보인다. 다만 head 기준의 verify 재실행 기록은 이 폴더에 없다.",
+        "reproduction": "head에서 `fwb verify`를 다시 실행해 verify.json의 commit이 1137434가 되는지 확인한다."
+      }
+    ]
+  },
+  {
+    "schema": 1,
+    "task_id": "tsk_01MA0ZGVMBGJJ1GB01TRNBA6E7",
+    "head_sha": "1137434c39735247afc1f9ab1b60c4ba0d54d762",
+    "reviewer": {
+      "vendor": "openai",
+      "model": "GPT-6",
+      "session_id": "unknown"
+    },
+    "verdict": "pass",
+    "checked": [
+      {
+        "criterion": "AC-1",
+        "result": "pass",
+        "evidence": "구현자가 새 clone에서 기록한 출력에 따르면 루트 잠금 파일로 `pnpm install --frozen-lockfile --ignore-scripts`가 성공했고, 지정 시험 210개가 모두 통과했다. CI도 루트 설치와 같은 시험 목록을 사용한다([checks.yml](/in/files/.github/workflows/checks.yml:26), [checks.yml](/in/files/.github/workflows/checks.yml:35)). 작업 공간과 루트 잠금 파일이 선언돼 있다([pnpm-workspace.yaml](/in/files/pnpm-workspace.yaml:1), [pnpm-lock.yaml](/in/files/pnpm-lock.yaml:1))."
+      },
+      {
+        "criterion": "AC-2",
+        "result": "pass",
+        "evidence": "기록된 `pnpm typecheck` 결과는 성공이며, 오류가 13개에서 0개로 줄었다. 루트 스크립트가 `tsc -p tsconfig.json`을 실행하고([package.json](/in/files/package.json:5)), 설정은 `strict`, `noEmit`, `erasableSyntaxOnly`를 켜고 네 지정 디렉터리를 포함한다([tsconfig.json](/in/files/tsconfig.json:2)). 수정된 코드에 새 `any`나 오류 무시 지시문은 확인되지 않았다."
+      },
+      {
+        "criterion": "AC-3",
+        "result": "pass",
+        "evidence": "잘못된 타입을 가진 파일을 추가한 재현 기록에서 TS2322와 종료 코드 2가 확인됐다. CI는 시험 다음 단계에서 `pnpm typecheck`를 직접 실행하며 오류를 무시하지 않는다([checks.yml](/in/files/.github/workflows/checks.yml:36))."
+      },
+      {
+        "criterion": "AC-4",
+        "result": "pass",
+        "evidence": "제공된 원시 시험 기록은 104개 통과, 실패·건너뜀 0개다. 별칭·앵커·태그 거부, 데코레이터 줄 계산, 타입 수정 관련 사례가 기록돼 있다. `maxAliasCount` 제거 뒤에도 `readStrictYaml`은 별칭·앵커·태그를 직접 검사한다([baseline.ts](/in/files/tools/checks/src/baseline.ts:23)); 기록된 스키마·체크 시험에는 각각 해당 거부 및 데코레이터 검사가 포함된다."
+      },
+      {
+        "criterion": "AC-5",
+        "result": "pass",
+        "evidence": "구현자 기록에서 `all` 및 기준 커밋 대비 Lint 단계가 종료 코드 0으로 완료됐고, 새 위반이 없었다. 기록된 기준선 변경은 지문 29개 추가와 이미 수정된 문서 지문 1개 제거다. 레포 전체 기준선 시험은 시험 코드에도 선언돼 있다([cli.test.ts](/in/files/tools/checks/test/cli.test.ts:130))."
+      },
+      {
+        "criterion": "AC-6",
+        "result": "pass",
+        "evidence": "한국어·영어 계획서 모두 Q-19의 허용 결정, 근거, 약관 원문 미확인, R-24 대비책 유지 사항을 담는다([plan-draft.md](/in/files/plan-draft.md:2672), [plan-draft.en.md](/in/files/plan-draft.en.md:2672)). 양쪽에 W1-1/W1-1b와 W1-2가 반영돼 있다([plan-draft.md](/in/files/plan-draft.md:3232), [plan-draft.en.md](/in/files/plan-draft.en.md:3232)). 설치 안내와 타입 검사 명령은 런북과 CI에 반영돼 있다([fwb.md](/in/files/docs/runbooks/fwb.md:7), [checks.yml](/in/files/.github/workflows/checks.yml:26)). PR checks는 아직 실행되지 않았다는 기록이 있으며, 이는 병합 전 확인 조건으로 제시됐다."
+      }
+    ],
+    "findings": []
+  }
+]

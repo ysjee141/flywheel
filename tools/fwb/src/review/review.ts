@@ -4,7 +4,7 @@ import path from "node:path";
 import { FwbError } from "../repo.ts";
 import { fileHash, MAX_ROUNDS, record, type Ctx } from "../stages.ts";
 import { loadTask } from "../task.ts";
-import { authEntries, findAuthLeak } from "./authscan.ts";
+import { authEntries, findAuthLeak, type AuthEntry } from "./authscan.ts";
 import { buildReviewInput, type Vendor } from "./input.ts";
 import { codexPaths, codexUsage, runClaude, runCodex, type Run } from "./runners.ts";
 
@@ -109,7 +109,7 @@ export async function review(c: Ctx, o: { context: string[]; note: string; codex
       const v = vendors[i], r = runs[i];
       try {
         if (v === "codex") {
-          let secrets;
+          let secrets: AuthEntry[];
           try { secrets = authEntries(JSON.parse(readFileSync(codexPaths().auth, "utf8"))); } catch { secrets = []; }
           // fail closed: without values to look for, the scan would pass anything
           if (!secrets.length) throw new FwbError("FWB-REVIEW-LEAK", "the Codex auth file has no recognizable secret to scan for; the verdict is discarded", 3);

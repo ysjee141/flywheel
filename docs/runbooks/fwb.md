@@ -5,8 +5,8 @@
 ## 준비
 
 ```sh
-cd tools/fwb && pnpm install --frozen-lockfile   # 의존성은 yaml 하나
-alias fwb="node $PWD/src/cli.ts"                  # Node 24 이상. 빌드 없음
+pnpm install --frozen-lockfile --ignore-scripts   # 저장소 루트에서 한 번. 잠금 파일이 바뀌면 다시 실행한다
+alias fwb="node $PWD/tools/fwb/src/cli.ts"        # Node 24 이상. 빌드 없음
 ```
 
 ## 작업 흐름

@@ -2669,7 +2669,7 @@ flowchart LR
 | Q-16 | When do we check trademarks and name conflicts for happlanet? | **Confirmed:** Before public launch |
 | Q-17 | Which payment provider? | **Confirmed:** Decided in the define stage of a service with payments. For Korean customers, consider Toss Payments first. |
 | Q-18 | Switch to the Max plan (USD 100/month)? | **Confirmed:** Plan changes are not considered by default. After measuring real throughput in Phase 1, only propose a change if needed. |
-| Q-19 | Does automating personal work with a subscription fit the terms? | **Confirmed:** Check the Anthropic terms text; if unclear, ask support. Decide in Phase 0. |
+| Q-19 | Does automating personal work with a subscription fit the terms? | **Confirmed:** Treat it as allowed and proceed (2026-12-17, leader). The basis is the leader's experience of using the Claude CLI the same way. The terms text was not checked. The R-24 mitigations stay. |
 | Q-20 | Use a stateless remote worker if Dreaming load grows? | **Confirmed:** Not now. Consider it when the idle-time batch is no longer enough. The store stays local. |
 | Q-21 | What if the second R2 review vendor runs short? | **Confirmed:** Leave it `blocked` and only propose switching to ChatGPT Pro (§9.6.2). The Gemini CLI fallback is on hold (D-30). |
 | Q-22 | What is the alert channel? | **Confirmed:** Discord private server webhook (§16.1) |
@@ -3229,8 +3229,8 @@ If W0-2 fails, no autonomous runs. Phase 1 starts when every Phase 0 exit criter
 
 | ID | Task | Hours | Acceptance |
 |---|---|---:|---|
-| W1-1 | Monorepo, CI, schema checks | 6 | Fresh clone passes |
-| W1-2 | DB, state machine, events | 15 | O-01, 02 |
+| W1-1 | Monorepo, type checks, CI. Dependencies in the verification box are split out to W1-1b (hours are added at the F.1 rule 2 re-estimate) | 4 | Fresh clone passes |
+| W1-2 | Schema-generated types (PR 02), DB, state machine, events | 17 | O-01, 02 |
 | W1-3 | Isolated verification, Claude adapter | 19 | S-03, S-08, V-01–04 |
 | W1-4 | Hook entry point, policy | 10 | P-01, 02, 06, 08, 09 |
 | W1-5 | Memory save, search, handoff | 10 | M-01–03, 06, 07, PL-03 |

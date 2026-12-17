@@ -391,7 +391,7 @@ export function buildReviewInput(task: TaskRecord, contextPaths: string[]): Resu
 | `tools/fwb/src/confirm.ts` | 설계·병합·판정 확인 | 내부 |
 | `tools/fwb/src/feedback.ts` | 피드백 대장(W0-8) | 내부 |
 | `tools/fwb/test/*.test.ts` | BH-01~17, 추가 사례 | - |
-| `tools/fwb/package.json`, `pnpm-lock.yaml` | 의존성은 `yaml`(버전 고정) 하나. 빌드 단계 없음(Node 24 이상의 타입 제거로 실행) | - |
+| `tools/fwb/package.json` | 의존성은 `yaml`(버전 고정) 하나. 잠금 파일은 루트의 `pnpm-lock.yaml`이다(W1-1). 빌드 단계 없음(Node 24 이상의 타입 제거로 실행) | - |
 | `docs/runbooks/fwb.md` | 리더 사용 안내 | - |
 
 **허용 디렉터리:** `tools/fwb/`, `docs/runbooks/`, `work/`.
@@ -433,7 +433,7 @@ export function buildReviewInput(task: TaskRecord, contextPaths: string[]): Resu
 |---|---|---|---|
 | OQ-01 | Claude Code가 Bash 도구 환경에 넣는 식별 변수 이름은 무엇인가? | 고정 버전에서 `env` 확인. **결과(W0-10, 2.1.332):** `CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `CLAUDE_CODE_SESSION_ID`, `AI_AGENT` 등 | W0-6, 해결 |
 | OQ-02 | 리더 쪽 clone과 diff에서 필터·diff 드라이버를 확실히 끄는 `git` 옵션 조합은? | **해결(W0-7):** 전역·시스템 설정 끊기(`GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`)와 `--no-textconv --no-ext-diff`, 파일은 `cat-file blob`. 본문 9절 2번 | W0-7 |
-| OQ-03 | 검증용 의존성 캐시를 잠금 파일 기준으로 미리 채우는 방법(네트워크 없는 검증) | pnpm `fetch`와 오프라인 설치로 확인. W0-6의 검증 명령은 의존성이 필요 없어 미뤘다 | W1-1 |
+| OQ-03 | 검증용 의존성 캐시를 잠금 파일 기준으로 미리 채우는 방법(네트워크 없는 검증) | pnpm `fetch`와 오프라인 설치로 확인. W0-6의 검증 명령은 의존성이 필요 없어 미뤘다. **결과(W1-1):** 된다. `pnpm fetch`로 채운 저장소로 네트워크 없는 상자에서 설치했다. 새 홈에서는 `minimum-release-age=0`이 필요했다. 상자 안에서 시험 210개 중 12개가 실패했다(`/etc/resolv.conf` 9, `.git` 2, 원인 모름 1). 구현은 W1-1b | W1-1b |
 | OQ-04 | `work/`를 저장소에 커밋할 때 기록이 너무 커지지 않는가? | Phase 0 종료 때 크기 측정. 크면 `retro.md`와 사슬만 남기고 나머지는 압축 보관. **W0-8 측정:** 작업 9개에 728KB(작업당 약 80KB, 대부분 리뷰 판정). **W0-16 측정:** 작업 22개에 1.9MB(파일 크기 합 약 1.2MB, 그중 약 40%가 리뷰 판정). 그대로 두고 보관 방식은 OQ-07에서 정한다 | W0-8 |
 | OQ-05 | 병합 뒤 단계(회고, 병합 SHA 기록)를 어디에 남기는가? `main`에 직접 쓸 수 없어 W0-6은 `confirm-merge` 기록까지만 PR에 넣는다 | **해결(W0-8):** 다음 작업 브랜치에서 `fwb retro <id>`로 회고를 쓰고 그 PR에 묶는다. 5.10절 W0-8 실제 구현 | W0-8 |
 | OQ-06 | 실험 모드 표시: 본문 6.1의 `kind`(task·experiment)가 부록 D.1의 `kind`(feature 등)와 이름이 겹친다 | **결정(W0-8):** 필드 이름 `mode`(`task`·`experiment`). W0-16에서 구현했다 | W0-8, 해결 |

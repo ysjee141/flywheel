@@ -391,7 +391,7 @@ Appendix E.5 of the plan defines BH as four groups (BH-01–04, 05–08, 09–12
 | `tools/fwb/src/confirm.ts` | Design, merge, verdict confirmation | Internal |
 | `tools/fwb/src/feedback.ts` | Feedback ledger (W0-8) | Internal |
 | `tools/fwb/test/*.test.ts` | BH-01–17, extra cases | - |
-| `tools/fwb/package.json`, `pnpm-lock.yaml` | One dependency, `yaml` (pinned). No build step (runs with Node 24+ type stripping) | - |
+| `tools/fwb/package.json` | One dependency, `yaml` (pinned). The lock file is the root `pnpm-lock.yaml` (W1-1). No build step (runs with Node 24+ type stripping) | - |
 | `docs/runbooks/fwb.md` | Guide for the Leader | - |
 
 **Allowed directories:** `tools/fwb/`, `docs/runbooks/`, `work/`.
@@ -433,7 +433,7 @@ Appendix E.5 of the plan defines BH as four groups (BH-01–04, 05–08, 09–12
 |---|---|---|---|
 | OQ-01 | Which identifying variables does Claude Code put in the Bash tool environment? | Check `env` in the pinned version. **Result (W0-10, 2.1.332):** `CLAUDECODE`, `CLAUDE_CODE_ENTRYPOINT`, `CLAUDE_CODE_SESSION_ID`, `AI_AGENT`, and others | W0-6, resolved |
 | OQ-02 | Which `git` option combination reliably turns off filter and diff drivers for Leader-side clones and diffs? | **Resolved (W0-7):** cut off the global and system config (`GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`), add `--no-textconv --no-ext-diff`, and read files with `cat-file blob`. Section 9 item 2 | W0-7 |
-| OQ-03 | How to pre-fill a verification dependency cache from the lock file (network-less verification) | Check pnpm `fetch` and offline install. Deferred because W0-6 verify commands need no dependencies | W1-1 |
+| OQ-03 | How to pre-fill a verification dependency cache from the lock file (network-less verification) | Check pnpm `fetch` and offline install. Deferred because W0-6 verify commands need no dependencies. **Result (W1-1):** it works. A store filled with `pnpm fetch` installed in a box with no network. A fresh home needed `minimum-release-age=0`. Inside the box 12 of 210 tests failed (`/etc/resolv.conf` 9, `.git` 2, unknown cause 1). Built in W1-1b | W1-1b |
 | OQ-04 | Does committing `work/` to the repository make records too large? | Measure size at the end of Phase 0. If large, keep only `retro.md` and the chain, and archive the rest compressed. **W0-8 measurement:** 728 KB for 9 tasks (about 80 KB each, mostly review verdicts). **W0-16 measurement:** 1.9 MB for 22 tasks (about 1.2 MB by file size, about 40% of it review verdicts). Leave as is; OQ-07 decides how to archive | W0-8 |
 | OQ-05 | Where are the post-merge stages (retro, merge SHA) recorded? Nothing can be written to `main` directly, so W0-6 puts records up to `confirm-merge` in the PR | **Resolved (W0-8):** write the retro on a later task's branch with `fwb retro <id>` and bundle it into that PR. See section 5.10, as built in W0-8 | W0-8 |
 | OQ-06 | Experiment mode flag: `kind` (task, experiment) in section 6.1 clashes with `kind` (feature, ...) in appendix D.1 | **Decided (W0-8):** field name `mode` (`task`, `experiment`). Built in W0-16 | W0-8, resolved |
