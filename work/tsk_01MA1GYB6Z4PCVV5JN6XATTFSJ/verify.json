@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01MA1GYB6Z4PCVV5JN6XATTFSJ",
+  "content_hash": "a0058b5b88bcf5cac094073c475f0946c0381d47aee18fefd87ac0633aaefae2",
+  "commit": "69acede1739102a9ba2f456a5d6aa73896ec29b7",
+  "backend": "bwrap",
+  "commands": [
+    {
+      "cmd": [
+        "fwb-selfcheck"
+      ],
+      "exit": 0,
+      "seconds": 0,
+      "stdout_sha256": "53454f3f3118fcbcc620f9faa12471de77cb57deb9a89c12a248addeea3323ab"
+    },
+    {
+      "cmd": [
+        "fwb-install"
+      ],
+      "exit": 0,
+      "seconds": 0,
+      "stdout_sha256": "0f7fe64cf9e7362a60b55ac1a16e5908d33c2fb11c120a7c52b4b2d127e7fdf1"
+    },
+    {
+      "cmd": [
+        "node",
+        "--test",
+        "tools/fwb/test/",
+        "tools/launch/test/",
+        "tools/verify/github/test/",
+        "packages/approval-verify/test/",
+        "apps/approval-web/test/",
+        "packages/sandbox/test/",
+        "tools/checks/test/",
+        "packages/schemas/test/",
+        "packages/db/test/",
+        "evals/baseline/test/"
+      ],
+      "exit": 0,
+      "seconds": 40,
+      "stdout_sha256": "5705ef99ed14761c9a4105f195c4655dbec633af69c9f9c26b1ea5692e0ae224"
+    },
+    {
+      "cmd": [
+        "node_modules/.bin/tsc",
+        "-p",
+        "tsconfig.json"
+      ],
+      "exit": 0,
+      "seconds": 1,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "ok": true,
+  "at": 1797545209346
+}
