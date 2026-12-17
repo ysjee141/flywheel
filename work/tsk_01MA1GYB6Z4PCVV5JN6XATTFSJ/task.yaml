@@ -1,21 +1,96 @@
 id: tsk_01MA1GYB6Z4PCVV5JN6XATTFSJ
 title: "W1-2: 스키마 생성 타입(PR 02), DB 이행과 단일 쓰기 잠금(PR 03)"
 project: flywheel
-goal: "TODO: what this task achieves (10-1000 chars)"
+goal: >-
+  작업 명세의 JSON Schema를 만들고 스키마에서 타입을 생성한다(PR 02). state.db의 연결 규칙, 이행 실행기,
+  단일 쓰기 잠금을 packages/db에 만든다(PR 03). 실제 표와 상태 전이는 W1-2b가 만든다.
 risk: R2
 kind: feature
 workflow: fwb/build
 acceptance:
   - id: AC-1
-    given: TODO
-    when: TODO
-    then: TODO
-    verify:
-      kind: test
-      ref: TODO
+    given: "부록 D.1의 유효 예제 2개와 무효 예제 12개"
+    when: validate("task", 값)을 실행한다
+    then: "유효 예제는 통과한다. 무효 예제는 SCHEMA 규칙으로 실패하고 오류 경로가 그 필드를 가리킨다. schema가 없는 명세, 정의되지 않은 필드, change_scope가 없는 R1, 절대 경로, 상위 폴더 경로를 거부한다"
+    verify: { kind: test, ref: "packages/schemas/test/schemas.test.ts의 valid·invalid task examples, schema issues point at the field" }
+  - id: AC-2
+    given: "packages/schemas의 스키마 3개와 커밋된 src/generated/*.ts"
+    when: 타입을 다시 생성한다
+    then: "결과가 커밋된 파일과 글자까지 같다. 생성 목록에 없는 스키마가 있으면 실패한다. 기존 의미 검사는 생성된 타입으로 타입 검사를 통과한다"
+    verify: { kind: test, ref: "packages/schemas/test/generate.test.ts, tsc -p tsconfig.json" }
+  - id: AC-3
+    given: "새 데이터베이스 파일과, WAL을 쓸 수 없는 메모리 데이터베이스"
+    when: openDb로 연다
+    then: "journal_mode는 wal, foreign_keys는 1, busy_timeout은 5000, synchronous는 2다. 다시 읽은 값이 다르면 연결을 닫고 오류를 던진다"
+    verify: { kind: test, ref: "packages/db/test/db.test.ts의 AC-3" }
+  - id: AC-4
+    given: "번호가 붙은 SQL 파일의 폴더"
+    when: migrate를 실행한다
+    then: "새 파일만 번호 순으로 한 번 적용하고 version, applied_at, sha256을 기록한다. 적용된 파일이 바뀌거나 없어지면 아무것도 적용하지 않고 거부한다. 번호가 비거나 겹치거나 이름이 틀리면 거부한다. 실패한 파일은 흔적을 남기지 않는다. 파일 안의 COMMIT도 거부한다"
+    verify: { kind: test, ref: "packages/db/test/db.test.ts의 AC-4" }
+  - id: AC-5
+    given: "acquireLock으로 잠금을 얻은 프로세스"
+    when: "다른 프로세스와 같은 프로세스가 같은 파일의 잠금을 요청한다"
+    then: "둘 다 null을 받는다. 첫 프로세스를 SIGKILL하거나 잠금을 놓으면 다시 얻을 수 있다. 잠금을 얻은 쪽이 반환값을 버려도 잠금은 유지된다. 잠금이 아닌 오류는 그대로 던진다"
+    verify: { kind: test, ref: "packages/db/test/db.test.ts의 AC-5" }
+  - id: AC-6
+    given: ".github/workflows/checks.yml"
+    when: 읽는다
+    then: "시험 단계에 packages/db/test/가 있다"
+    verify: { kind: manual, ref: "patch.diff의 checks.yml 변경, PR의 checks 실행" }
+  - id: AC-7
+    given: "계획서(D.1, F.1, F.3), DS-05, DS-10의 한국어판과 영어판, AGENTS.md"
+    when: 읽는다
+    then: "D.1 표에 schema 행이 있다. F.3에 W1-2 6시간, W1-2b 6시간, W1-2c 5시간과 시간이 미정인 W1-2d(소켓, CLI, Gateway) 행이 있고 Phase 1 합계는 229시간 그대로다. DS-10은 flock 대신 SQLite 파일 잠금을 적고 OQ-01을 W1-2d로 옮기고 OQ-02의 결과를 적는다. DS-05는 task 스키마와 타입 생성 방법을 적는다. AGENTS.md의 packages 행에 db가 있다. 한국어판과 영어판의 내용이 같다"
+    verify: { kind: manual, ref: "patch.diff의 문서 변경" }
 verify:
-  - - TODO
+  - - node
+    - --test
+    - tools/fwb/test/
+    - tools/launch/test/
+    - tools/verify/github/test/
+    - packages/approval-verify/test/
+    - apps/approval-web/test/
+    - packages/sandbox/test/
+    - tools/checks/test/
+    - packages/schemas/test/
+    - packages/db/test/
+    - evals/baseline/test/
+  - [node_modules/.bin/tsc, -p, tsconfig.json]
 change_scope:
-  modify: []
-  create: []
-  allowed_dirs: []
+  modify:
+    - .github/workflows/checks.yml
+    - AGENTS.md
+    - pnpm-lock.yaml
+    - packages/schemas/package.json
+    - packages/schemas/src/index.ts
+    - packages/schemas/src/types.ts
+    - packages/schemas/test/schemas.test.ts
+    - plan-draft.md
+    - plan-draft.en.md
+    - docs/design/DS-05-check-tools-and-schemas.md
+    - docs/design/en/DS-05-check-tools-and-schemas.md
+    - docs/design/DS-10-control-plane.md
+    - docs/design/en/DS-10-control-plane.md
+    - work/feedback.jsonl
+    - work/tsk_01MA17T4W1W75H45TBV9YWWJE0/retro.md
+    - work/tsk_01MA17T4W1W75H45TBV9YWWJE0/chain.jsonl
+  create:
+    - { path: packages/schemas/task.schema.json, role: "부록 D.1의 JSON Schema" }
+    - { path: packages/schemas/src/generate.ts, role: "스키마에서 타입 파일을 만든다", interface: "typesFor(kind: string): Promise<string>" }
+    - { path: packages/schemas/test/generate.test.ts, role: "커밋된 타입과 다시 생성한 타입의 비교" }
+    - { path: packages/db/package.json, role: "패키지 정의" }
+    - { path: packages/db/src/connect.ts, role: "연결 규칙", interface: "openDb(file: string): DatabaseSync" }
+    - { path: packages/db/src/migrate.ts, role: "이행 실행기", interface: "migrate(db: DatabaseSync, dir: string): number[]" }
+    - { path: packages/db/src/lock.ts, role: "단일 쓰기 잠금", interface: "acquireLock(file: string): (() => void) | null" }
+    - { path: packages/db/test/db.test.ts, role: "연결, 이행, 잠금의 시험" }
+  allowed_dirs:
+    - packages/schemas/src/generated
+    - packages/schemas/examples/task
+non_goals:
+  - "실제 표를 만드는 이행 파일, 상태 전이, 이벤트, REPLACE 방어. W1-2b"
+  - "outbox, 시작 복구, 임대. W1-2c"
+  - "fw-core 진입점과 종료 코드 4. 진입점을 만드는 작업이 acquireLock의 null을 종료 코드로 바꾼다"
+  - "이행 전 백업. W1-10"
+  - "fwb의 task.yaml을 task.schema.json으로 검사하는 일"
+  - "수용 기준 ID의 중복, plan_id의 조건부 필수, Workflow의 applies_to 대조. 작업을 만드는 코드(W1-2b 이후)가 검사한다"
