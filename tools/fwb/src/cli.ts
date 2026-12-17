@@ -53,7 +53,7 @@ async function main(argv: string[]): Promise<number> {
         for (const f of x.findings) console.log(`  ${f.severity} ${f.file ?? ""}:${f.line ?? ""} ${f.claim ?? ""}`);
       }
       for (const e of r.errors) console.error(e);
-      console.log(r.complete ? "review.json written. Commit work/; if every verdict passes run fwb advance, else fwb back --to build"
+      console.log(r.complete ? "review.json written. Commit work/; if every verdict passes run fwb advance, else follow the review table in docs/runbooks/fwb.md"
         : "review incomplete: rerun fwb review after fixing the errors above");
       return r.errors.length ? 3 : 0;
     }

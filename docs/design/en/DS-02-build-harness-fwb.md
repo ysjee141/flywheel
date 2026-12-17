@@ -67,7 +67,7 @@ stateDiagram-v2
   review --> cancelled: fwb cancel
 ```
 
-- Rollbacks and reviews are each limited to 3 (§11.6 rule 2). If a fourth is needed, cancel the task and create a new one (`--supersedes`).
+- Fixes after a review and other rollbacks are each limited to 3. So there are at most 4 reviews unless a review sends the task back to design (§11.6 rule 2). If a fourth fix or rollback is needed, cancel the task and create a new one (`--supersedes`).
 - R3 never runs through `fwb` (§11.6 rule 1). `fwb new --risk R3` is rejected.
 
 ### 4.1 Where Tasks Run
@@ -199,6 +199,7 @@ In Phase 1, the patch import (DS-12, §5.5.3) replaces this procedure.
 5. R2 adds a Codex review, run in a minimal wrapper (bwrap; input folder read-only; `/home`, `/tmp`, `CODEX_HOME` empty tmpfs). If output or verdicts contain auth values (raw, escaped, base64, fragments of 12+ characters), the verdict is dropped (BH-14, §9.6.2 rule 5). DS-13 sets the detailed isolation.
 6. If Codex limits run short, the R2 review is `blocked`. The Gemini CLI fallback is on hold (D-30).
 7. Check verdicts against the Appendix D.4 schema and the content hash. Pass: every acceptance criterion is in `checked` with `pass`, 0 critical or high findings, and for R2 two verdicts from different vendors (BH-05, BH-06).
+8. After reading the result, follow the "리뷰 결과별 할 일" (what to do per review result) table in `docs/runbooks/fwb.md` (W0-17). `fwb` does not check this table. Running `fwb review` again in the review stage stays in the same round.
 
 **As built in W0-7 (`tools/fwb/src/review/`):**
 
@@ -335,7 +336,7 @@ export function buildReviewInput(task: TaskRecord, contextPaths: string[]): Resu
 | Harness, instruction, or schema change not at R2 | Rejected | `FWB-RISK` |
 | Hash chain mismatch | All commands rejected. `fwb doctor` reports | `FWB-CHAIN` |
 | Content hash changed after verify or review | Verify and review void; back to the verify stage | `FWB-STALE` |
-| Fourth rollback or review | Rejected. Guidance to cancel and create a new task | `FWB-LIMIT` |
+| Fourth fix after a review, or fourth other rollback | Rejected. Guidance to cancel and create a new task | `FWB-LIMIT` |
 | `confirm` run in an AI session, without a terminal, or as `fw-agent` | Rejected | `FWB-CONFIRM-ENV` |
 | `confirm merge` not from `main`'s `fwb` | Rejected | `FWB-CONFIRM-SOURCE` |
 | Base changed (merge API 409), PR head SHA mismatch | Rejected. Re-verification guidance | `FWB-STALE-BASE` |

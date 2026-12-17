@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01MA0DTGEMFXK3VKKVCDNPA56Y",
+  "head_sha": "1d78a5e614d618f1da735d6d4581da66508bac74",
+  "reviewer": {
+    "vendor": "openai",
+    "model": "GPT-6",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "[fwb.test.ts](/in/files/tools/fwb/test/fwb.test.ts:258)는 low·medium에서 advance 성공, high·critical에서 FWB-REVIEW를 확인한다. 기존 심각도 판정 로직은 변경 범위 밖이다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "[review.test.ts](/in/files/tools/fwb/test/review.test.ts:152)는 not_checked 뒤 back 없이 --context로 재리뷰하고, 라운드가 1회차로 유지되며 advance되는 경로를 확인한다. [review.ts](/in/files/tools/fwb/src/review/review.ts:32)의 reviewRound는 review에서 back한 횟수로 라운드를 계산한다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "[review.ts](/in/files/tools/fwb/src/review/review.ts:40)는 최대 라운드 수를 MAX_ROUNDS + 1로 표시하고, 46행은 not_checked에 필요한 파일·기록을 evidence에 적도록 한다. 48행은 medium·low만으로 fail 또는 inconclusive가 되지 않는다고 알린다. [cli.ts](/in/files/tools/fwb/src/cli.ts:56)는 종료 안내에서 문서의 리뷰 표를 안내한다. [review.test.ts](/in/files/tools/fwb/test/review.test.ts:135)는 두 리뷰어 프롬프트와 종료 문구를 검사한다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "[fwb.md](/in/files/docs/runbooks/fwb.md:70)는 리뷰 결과별 다섯 행동과 리뷰 전 근거 점검을 추가했다. [한국어 DS-02](/in/files/docs/design/DS-02-build-harness-fwb.md:70), [영어 DS-02](/in/files/docs/design/en/DS-02-build-harness-fwb.md:70), [한국어 계획서](/in/files/plan-draft.md:1795), [영어 계획서](/in/files/plan-draft.en.md:1795)는 리뷰 최대 4회와 수정·되돌리기 최대 3회를 일치시킨다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "[waivers.yaml](/in/files/tools/checks/waivers.yaml:2)는 DOC-BANNED 한 규칙, 해당 회고 파일, 해당 문장 심볼(등@9fc7a12a), 사유, 기한 2027-01-31로 면제를 한 건만 지정한다. 제공된 원문을 checker의 문장 해시 방식으로 계산하면 9fc7a12a와 일치한다. verify.json은 의존성 없는 복제본의 성공을 기록하며, 작성자 노트는 의존성 설치 환경에서 시험 전체와 기준선 비교 검사 결과를 제시한다."
+    }
+  ],
+  "findings": []
+}

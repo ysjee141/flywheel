@@ -41,6 +41,7 @@ function fakes(s: Sandbox) {
   writeFileSync(path.join(home, "auth.json"), JSON.stringify(AUTH));
   writeFileSync(path.join(d, "claude"), `#!/bin/bash
 { pwd; find . -type f | sort; } > "${d}/claude-seen"
+printf '%s\\n' "$@" > "${d}/claude-args"
 printf '{"structured_output":%s}' "$(cat "${d}/claude-verdict.json")"
 `);
   writeFileSync(path.join(cx, "codex"), `#!/bin/bash
@@ -52,7 +53,9 @@ fi
 probe="home=$(ls -A /home | tr '\\n' ' ')tmp=$(ls -A /tmp | wc -l)repo=$(test -e ${s.root} && echo seen || echo hidden)in=$(find /in -type f | sort | tr '\\n' ' ')"
 [ -f /opt/codex/leak ] && echo "{\\"type\\":\\"debug\\",\\"text\\":\\"$(cat /opt/codex/leak)\\"}"
 v=$(sed "s|__PROBE__|$probe|" /opt/codex/verdict.json)
-python3 -c 'import json,sys; print(json.dumps({"type":"item.completed","item":{"type":"agent_message","text":sys.argv[1]}}))' "$v"
+python3 -c 'import json,sys
+v=json.loads(sys.argv[1]); v["reviewer"]["session_id"]=sys.argv[-1]   # the prompt it was given
+print(json.dumps({"type":"item.completed","item":{"type":"agent_message","text":json.dumps(v)}}))' "$v" "$@"
 `);
   chmodSync(path.join(d, "claude"), 0o755); chmodSync(path.join(cx, "codex"), 0o755);
   writeFileSync(path.join(cx, "pct"), "40");
@@ -127,6 +130,41 @@ test("BH-13 round 2: prev/ holds only the reviewer's own verdict, fix.diff shows
   assert.ok(!seen.some((x) => x.includes("codex")), "other reviewer's verdict visible");
   assert.ok(existsSync(path.join(s.root, `work/${id}/review-round2-codex.json`)));
   assert.match(JSON.parse(s.read(`work/${id}/review-round2-codex.json`)).checked[0].evidence, /\/in\/prev\/review-round1-codex\.json/);
+});
+
+test("both reviewers are told what blocks, what not_checked needs and the round limit; the closing hint does not force fwb back", { skip }, () => {
+  const s = new Sandbox();
+  const f = fakes(s);
+  const id = toReview(s);
+  f.verdicts(id, s.git("rev-parse", "HEAD"));
+  const r = s.fwb(["review"], { env: f.env });
+  ok(r);
+  const prompts = [readFileSync(path.join(f.d, "claude-args"), "utf8"), JSON.parse(s.read(`work/${id}/review-round1-codex.json`)).reviewer.session_id];
+  for (const p of prompts) {
+    assert.match(p, /review round 1; at most 4 unless the task went back to design\)/);
+    assert.match(p, /Medium and low findings alone never make the verdict fail or inconclusive; still list them/);
+    assert.match(p, /not_checked[^\n]*name the file or record you need in evidence/);
+  }
+  assert.match(r.out, /if every verdict passes run fwb advance, else follow the review table in docs\/runbooks\/fwb\.md/);
+  assert.doesNotMatch(r.out, /else fwb back/);
+});
+
+test("a not_checked criterion is settled by reviewing again with --context, without fwb back", { skip }, () => {
+  const s = new Sandbox();
+  const f = fakes(s);
+  const id = toReview(s, "R1");
+  const verdict = (result: string) => writeFileSync(path.join(f.d, "claude-verdict.json"), JSON.stringify({ schema: 1, task_id: id,
+    head_sha: s.git("rev-parse", "HEAD"), reviewer: { vendor: "x", model: "m", session_id: "s" },
+    verdict: result === "pass" ? "pass" : "inconclusive", checked: [{ criterion: "AC-1", result, evidence: "needs docs/ref.md" }], findings: [] }));
+  verdict("not_checked");
+  ok(s.fwb(["review"], { env: f.env })); s.commit("review");
+  assert.match(s.fwb(["advance"]).out, /FWB-REVIEW: anthropic: verdict is inconclusive/);
+  verdict("pass");
+  const again = s.fwb(["review", "--context", "docs/ref.md"], { env: f.env });
+  ok(again); assert.match(again.out, /round 1 claude: pass/);
+  assert.match(readFileSync(path.join(f.d, "claude-seen"), "utf8"), /^\.\/context\/docs\/ref\.md$/m);
+  s.commit("review again");
+  ok(s.fwb(["advance"]));
 });
 
 test("BH-13: --context outside the repository, an instruction file, work/ or 400 KB is refused", { skip }, () => {

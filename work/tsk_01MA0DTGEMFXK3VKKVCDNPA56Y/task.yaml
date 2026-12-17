@@ -1,0 +1,69 @@
+id: tsk_01MA0DTGEMFXK3VKKVCDNPA56Y
+title: "W0-17: 구축 하네스 개선(FB-0019 리뷰 멈춤 기준 먼저)"
+project: flywheel
+goal: >-
+  리뷰 결과를 읽은 뒤 무엇을 할지 정하는 규칙을 안내서와 리뷰 프롬프트에 넣는다(FB-0019, FB-0013).
+  근거만 빠진 막힘은 되돌리지 않고 다시 리뷰하고, 같은 범주가 반복되면 리더가 범위를 정하고,
+  모두 pass이고 low만 남으면 멈춘다. 리뷰 횟수 문구를 코드의 동작(수정 3회, 리뷰 4회)에 맞춘다.
+risk: R2
+kind: feature
+workflow: fwb/build
+acceptance:
+  - id: AC-1
+    given: "모든 기준이 pass이고 지적이 low만, medium만, high 하나, critical 하나인 리뷰 판정"
+    when: fwb advance를 실행한다
+    then: "low만 있거나 medium만 있으면 병합 단계로 간다. high나 critical이 있으면 FWB-REVIEW다"
+    verify: &t
+      kind: test
+      ref: tools/fwb/test/
+  - id: AC-2
+    given: "1회차에서 기준 하나가 not_checked인 리뷰 단계의 작업"
+    when: "fwb back 없이 fwb review --context를 다시 실행하고 새 판정이 pass다"
+    then: "다시 리뷰하기 전의 advance는 FWB-REVIEW다. 다시 리뷰한 뒤에도 1회차이고, 리뷰어는 그 참고 파일을 받으며, advance가 통과한다"
+    verify: *t
+  - id: AC-3
+    given: "가짜 리뷰어"
+    when: fwb review를 실행한다
+    then: "두 리뷰어가 받은 프롬프트에 세 가지가 있다: medium과 low만으로는 fail로 판정하지 않는다, not_checked에는 필요한 파일이나 기록을 evidence에 적는다, 리뷰는 최대 4회다. 끝난 뒤의 안내 문구는 pass가 아니면 무조건 되돌리라고 하지 않고 안내서를 가리킨다"
+    verify: *t
+  - id: AC-4
+    given: "docs/runbooks/fwb.md와 DS-02, 계획서 §11.6(한국어와 영어)"
+    when: 읽는다
+    then: "안내서에 리뷰 결과별 할 일 다섯 줄과 리뷰 전 근거 점검이 있다. 계획서 §11.6과 DS-02 4절의 횟수는 수정 3회, 리뷰 4회이고 한국어판과 영어판이 같다"
+    verify:
+      kind: manual
+      ref: "patch.diff의 docs/runbooks/fwb.md, docs/design/DS-02-build-harness-fwb.md, plan-draft.md와 영어판"
+  - id: AC-5
+    given: "완료된 W0-16 회고(retro.md 22행)의 금지어 한 건과 tools/checks/waivers.yaml의 면제 한 건"
+    when: "tools/checks의 시험을 실행하고, main의 검사기와 기준선으로 이 브랜치를 검사한다"
+    then: "둘 다 통과한다. 면제는 그 파일의 그 금지어 한 건에만 맞고, 이유와 기한(2027-01-31)이 있다"
+    verify:
+      kind: test
+      ref: tools/checks/test/
+verify:
+  - - node
+    - --test
+    - tools/fwb/test/
+    - tools/checks/test/
+change_scope:
+  modify:
+    - tools/fwb/src/cli.ts
+    - tools/fwb/src/stages.ts
+    - tools/fwb/src/review/review.ts
+    - tools/fwb/test/fwb.test.ts
+    - tools/fwb/test/review.test.ts
+    - docs/runbooks/fwb.md
+    - docs/design/DS-02-build-harness-fwb.md
+    - docs/design/en/DS-02-build-harness-fwb.md
+    - plan-draft.md
+    - plan-draft.en.md
+  create:
+    - { path: tools/checks/waivers.yaml, role: "W0-16 회고의 금지어 한 건 면제(AC-5)" }
+  allowed_dirs: []
+non_goals:
+  - fwb back이 같은 범주의 지적을 감지해 막는 기능과 지적의 category 필드(리더 결정)
+  - 되돌리기 상한 숫자의 변경
+  - 검증 복제본에 의존성을 넣는 일(FB-0008)과 FB-0030의 확인. 이 설계 뒤에 리더가 따로 정한다
+  - 공급자 하나만 다시 리뷰하는 옵션(FB-0025)
+  - 완료된 W0-16 회고의 수정과, 회고 완료 전에 문서 검사를 하는 기능(회고의 개선 후보)
+  - Platform의 리뷰 라운드 규칙(계획서 §8.3)

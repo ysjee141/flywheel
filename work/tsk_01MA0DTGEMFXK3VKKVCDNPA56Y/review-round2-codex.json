@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01MA0DTGEMFXK3VKKVCDNPA56Y",
+  "head_sha": "a12f6aa3057d6efcd5060383055dad3b00230644",
+  "reviewer": {
+    "vendor": "openai",
+    "model": "GPT-6",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "[fwb.test.ts](/in/files/tools/fwb/test/fwb.test.ts:258)의 시험은 low·medium 단독 지적에서 advance가 통과하고 high·critical 지적에서는 FWB-REVIEW가 발생하는지 확인한다. 작성자 제공 결과에선 전체 210개 시험이 통과했다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "[review.test.ts](/in/files/tools/fwb/test/review.test.ts:155)의 시험은 not_checked 뒤 `--context`로 다시 리뷰해도 1회차를 유지하고, advance가 통과하는 경로를 확인한다. 기준 없는 advance가 차단되는 경우도 확인한다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "[review.ts](/in/files/tools/fwb/src/review/review.ts:40)는 not_checked 근거에 필요한 파일·기록을 쓰게 하고, medium·low만으로 verdict를 fail 또는 inconclusive로 만들지 않는다고 명시한다. 라운드 문구는 [review.ts](/in/files/tools/fwb/src/review/review.ts:40)에 있고 종료 안내 변경은 [cli.ts](/in/files/tools/fwb/src/cli.ts:56)에 있다. 두 리뷰어 프롬프트 시험은 [review.test.ts](/in/files/tools/fwb/test/review.test.ts:135)에 있다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "[fwb.md](/in/files/docs/runbooks/fwb.md:70)에 결과별 다섯 행동과 리뷰 전 근거 점검 항목이 있다. [한국어 DS-02](/in/files/docs/design/DS-02-build-harness-fwb.md:67), [영어 DS-02](/in/files/docs/design/en/DS-02-build-harness-fwb.md:67), [한국어 계획서](/in/files/plan-draft.md:1795), [영어 계획서](/in/files/plan-draft.en.md:1795)는 설계로 되돌리지 않는 경우 리뷰 최대 4회, 리뷰 뒤 수정·기타 되돌리기 최대 3회로 설명을 맞췄다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "[waivers.yaml](/in/files/tools/checks/waivers.yaml:2)는 DOC-BANNED 한 건을 지정 파일과 심볼 `등@9fc7a12a`에만 적용하고 사유와 만료일 2027-01-31을 적었다. verify.json은 깨끗한 복제본의 실행 성공을 기록한다. 의존성 설치 환경에서 전체 시험 및 main 기준선 비교 검사가 통과했다는 작성자 노트도 제공됐다."
+    }
+  ],
+  "findings": []
+}
