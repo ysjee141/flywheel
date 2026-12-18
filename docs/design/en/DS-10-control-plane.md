@@ -111,7 +111,7 @@ PRAGMA synchronous = FULL;
 ```
 
 - Every table is `STRICT`. SQLite 3.45 or later (Node built-in `node:sqlite`; 3.53.4 confirmed in Appendix E.1).
-- Code checks (DS-05 extension): `INSERT OR REPLACE`, `UPDATE OR REPLACE`, and `REPLACE INTO` are banned. `ON CONFLICT ... DO UPDATE` is allowed only on allowlisted tables.
+- Code checks (DS-05 extension): `INSERT OR REPLACE`, `UPDATE OR REPLACE`, `REPLACE INTO`, and a constraint's `ON CONFLICT REPLACE` are banned (`tools/checks/sql/check.ts`, W1-2b). `ON CONFLICT ... DO UPDATE` is allowed only on allowlisted tables.
 
 ### 5.3 State Transitions
 
@@ -146,14 +146,22 @@ WHEN OLD.tainted = 1 AND NEW.tainted = 0 BEGIN SELECT RAISE(ABORT, 'FW-E-TAINT')
 - Taint propagation: an insert trigger on child tasks copies the parent's `tainted`. If a parent becomes tainted later, a recursive CTE updates all descendants (§5.5.4 rule 2).
 - Inserts happen only as `draft` (Appendix D.2). An insert trigger checks it.
 
+- **W1-2b implementation:** `packages/db/migrations/0001_init.sql` and `packages/core/src/usecases/tasks.ts`.
+  - The idempotency key is checked inside `BEGIN IMMEDIATE`, so no other write comes between the check and the record. Only a success is recorded: recording a failure would make a retry with the same key after `FW-E-CONFLICT` conflict again. The request hash is the canonical form of the whole request except the key (the operation name is included). A stored response is replayed as the result, so an insert over the same key and any update are refused. Only deletion after 30 days is allowed.
+  - `task_resume_guard`: the resume state cannot be ahead of the state the task stopped in. `running` allows only `ready`, `verifying` allows `ready` and `verifying`, `reviewing` three, the rest four. It cannot change while `blocked` (§8.3 rule 1).
+  - Deleting a `task`, changing its `id`, `parent_id`, or `spec_json`, and any change to the transition table are refused. Tables with a text key are `WITHOUT ROWID`, so a hidden `rowid` cannot overwrite another row.
+  - The `NOT NULL` columns of `task` have no default. `REPLACE` turns a NULL into the default after the triggers ran. Without a default it is refused. So `version`, `tainted`, `attempt`, `review_round`, and `budget_micro_usd` cannot be reset. The inserting code supplies every value.
+  - A trigger's error string is the bare error code. `transition` and `createTask` return rule violations as a `Result` and throw other errors.
+  - There is no `project` table yet, so `project_id` has no foreign key. W1-2c adds the outbox.
+
 ### 5.4 Events and Hash Chain
 
 ```text
 hash = SHA256(prev_hash || canonical_json(type, actor, task_id, payload, at))
 ```
 
-- `canonical_json` is DS-04's `canonicalize`.
-- The `event` table is append-only. `UPDATE` and `DELETE` triggers reject changes.
+- `canonical_json` is the canonical form of the object `{type, actor, task_id, payload, at}`. DS-04's `canonicalize` makes it. The first event's `prev_hash` is 64 `0`s. `payload_json` is stored in canonical form (W1-2b).
+- The `event` table is append-only. `UPDATE` and `DELETE` triggers reject changes. `REPLACE` does not fire delete triggers, so an insert trigger refuses a row when any of `seq`, `idempotency_key`, or `hash` already exists.
 - Every day at midnight (Asia/Seoul), the last hash is sent to both a Discord record channel and the backup target (DS-19). This detects forgery by the DB owner after the fact (§8.3 rule 13, R-20).
 - Events hold no personal data, only artifact IDs (§10.11 rule 5).
 
@@ -232,6 +240,7 @@ Follows Appendix D.2. This document adds:
 | `task_transition` | `from_state`, `to_state` primary key | 27 rows: the 31 allowed transitions minus the `blocked` resumes |
 | `idempotency` | `key` (primary key), `request_sha256`, `response_json`, `created_at` | Deleted after 30 days |
 | `task` | Adds `run_id`, `pid`, `pid_started_at` | PID reuse detection during recovery |
+| `task` | `spec_json` | Canonical form of the whole task spec. Immutable. Replaces the `goal` and `acceptance_json` columns |
 | `schema_migrations` | `version`, `applied_at`, `sha256` | Migration records |
 
 Migration rules:
@@ -272,7 +281,7 @@ Commands (§8.6): `fw task create|ready|resume|cancel|stop`, `fw run`, `fw statu
 | Situation | Behavior |
 |---|---|
 | `SQLITE_BUSY` | Retry 3 times after `busy_timeout`; then `FW-E-CONFLICT` |
-| Trigger rejection | Roll back with the matching error code. Treated as a code bug and recorded as an event |
+| Trigger rejection | Roll back with the matching error code. Treated as a code bug and recorded as an event. Recording starts in W1-2d, which adds the calling socket layer |
 | `quick_check` failure | Start read-only, alert at once, DB corruption runbook (§16.3) |
 | Socket message over 1 MiB | Close the connection |
 | Task token mismatch | Reject, event `agent.auth_failed`; after 3 on the same task, task `blocked` |
@@ -316,7 +325,7 @@ Commands (§8.6): `fw task create|ready|resume|cancel|stop`, `fw run`, `fw statu
 | `apps/cli/src/**` | `fw` CLI |
 | `apps/core/src/main.ts` | `fw-core` entry point |
 | `tools/install/fw-core.service`, `com.flywheel.core.plist` | Service definitions |
-| `tools/checks/sql/no-replace.ts` | Code check (DS-05 extension) |
+| `tools/checks/sql/check.ts` | Code check (DS-05 extension) |
 | `packages/core/test/**`, `tools/verify/ddl/**`, `tools/verify/concurrency/**` | Section 10 |
 
 **Allowed directories:** root config files, `packages/db/`, `packages/core/`, `apps/cli/`, `apps/core/`, `tools/install/`, `tools/checks/sql/`, `tools/verify/ddl/`, `tools/verify/concurrency/`.
@@ -327,8 +336,8 @@ Commands (§8.6): `fw task create|ready|resume|cancel|stop`, `fw run`, `fw statu
 |---|---|
 | 1. Monorepo, CI (PR 01, W1-1), schema-generated types (PR 02, W1-2) | → verify: install, test, type check pass in a fresh clone |
 | 2. Migrations, connection rules, single-writer lock (PR 03, W1-2) | → verify: a second process is refused the lock, `foreign_keys` check test. The exit code of Extra-1 is checked when the `fw-core` entry point is built |
-| 3. Transitions, triggers, event chain (PR 04, W1-2b) | → verify: O-01, O-02, O-07, NFR-02, Extra-2 |
-| 4. outbox, recovery (PR 05, W1-2c) | → verify: O-03, NFR-07 |
+| 3. Transitions, triggers, event chain (PR 04, W1-2b) | → verify: O-01, O-02, O-07 (events, taint), NFR-02, NFR-07, Extra-2 |
+| 4. outbox, recovery (PR 05, W1-2c) | → verify: O-03 |
 | 5. Leases (PR 06, W1-2c) | → verify: O-04; 1 of 50 concurrent leases succeeds as in Appendix E.4 |
 | 6. Sockets and task tokens (W1-2d) | → verify: Extra-4, message size and rate limits |
 | 7. Gateway (W1-2d) | → verify: Extra-3; approval files match the DS-04 format |

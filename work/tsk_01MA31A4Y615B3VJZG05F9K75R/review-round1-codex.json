@@ -1,0 +1,74 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01MA31A4Y615B3VJZG05F9K75R",
+  "head_sha": "26a32b7214065a1b88ec100135ad6a85c373184a",
+  "reviewer": {
+    "vendor": "openai",
+    "model": "GPT-6",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "`files/packages/db/migrations/0001_init.sql:64-97`에 27개 고정 전이와 blocked 재개 전이 가드가 있고, `files/packages/core/test/tasks.test.ts:19-44`가 110개 상태 쌍에서 31개만 허용되는지와 동일 상태 전이 거부를 확인한다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "`files/packages/db/migrations/0001_init.sql:89-97`이 출발 상태별 재개 허용 범위와 blocked 중 재개 상태 변경 금지를 강제한다. `files/packages/core/test/tasks.test.ts:46-58`에서 허용·거부 사례와 직접 SQL 변경을 확인한다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "`files/packages/core/src/adapters/sqlite/store.ts:27-33,63-67`은 쓰기 잠금 재시도와 조건부 상태·버전 갱신을 처리한다. `files/packages/core/test/tasks.test.ts:60-79`가 충돌, 잘못된 페이로드, 잠금 중 요청, 거부된 키 재사용을 검증한다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "`files/packages/core/src/adapters/sqlite/store.ts:11-23`은 정규 요청 해시를 비교해 동일 요청은 저장된 응답을 돌려주고 다른 요청은 충돌 처리한다. `files/packages/core/test/tasks.test.ts:81-94`가 키 순서 차이와 내용 차이를 검증한다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "`files/packages/core/src/usecases/tasks.ts:17-32`에서 명세와 중복 기준 ID를 확인하고, 작업·의존성·생성 이벤트를 기록한다. `files/packages/core/src/adapters/sqlite/store.ts:53-61` 및 `files/packages/core/test/tasks.test.ts:96-112`가 잘못된 입력의 무기록과 성공 생성 결과를 확인한다."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "pass",
+      "evidence": "`files/packages/core/src/domain/event.ts:8-18`이 0으로 된 초기 해시와 해시 공식을 구현하고, `files/packages/core/src/adapters/sqlite/store.ts:74-82`가 첫 깨진 순번을 반환한다. `files/packages/core/test/tasks.test.ts:114-137`에서 변경·삭제 사례와 공식을 확인한다."
+    },
+    {
+      "criterion": "AC-7",
+      "result": "pass",
+      "evidence": "`files/packages/db/migrations/0001_init.sql:79-127`이 전이 표·이벤트·작업 변경을 트리거로 제한한다. `files/tools/checks/sql/check.ts:8-24`는 명시된 REPLACE 형태를 줄바꿈·대소문자 무관하게 검사하고 테스트 폴더를 제외한다. `files/packages/core/test/triggers.test.ts:11-27`와 `files/tools/checks/test/sql.test.ts:18-36`에 대응 검증이 있다."
+    },
+    {
+      "criterion": "AC-8",
+      "result": "pass",
+      "evidence": "`files/packages/db/migrations/0001_init.sql:99-113,120-122`가 위험 하향, 오염 해제, 비초안 삽입을 막고 오염을 후손 및 이후 자식으로 전파한다. `files/packages/core/test/triggers.test.ts:29-49`가 해당 동작을 확인한다."
+    },
+    {
+      "criterion": "AC-9",
+      "result": "pass",
+      "evidence": "`files/packages/core/test/kill.test.ts`에 AC-9 종료 지점별 SIGKILL 검증이 포함되어 있으며, `verify.json`의 clean-clone 테스트 명령에 `packages/core/test/`가 포함되고 전체 테스트 종료 코드가 0이다."
+    },
+    {
+      "criterion": "AC-10",
+      "result": "pass",
+      "evidence": "`files/packages/core/test/kill.test.ts`에 AC-10 100회 SIGKILL 검증이 포함되어 있으며, `verify.json`의 clean-clone 테스트 명령에 해당 테스트가 포함되고 전체 테스트 종료 코드가 0이다."
+    },
+    {
+      "criterion": "AC-11",
+      "result": "pass",
+      "evidence": "`files/.github/workflows/checks.yml:35`에 `packages/core/test/`가 포함되고, `:47-57`의 Lint 검사기 목록에 `sql`이 포함된다. PR 확인 이후 검사 실행이라는 조건은 범위에 포함되지 않는다."
+    },
+    {
+      "criterion": "AC-12",
+      "result": "pass",
+      "evidence": "`patch.diff:23-34`에서 AGENTS.md의 packages 행에 core가 있고, `:39-54` 및 `:143-158`에서 DS-05 한국어·영어 SQL 검사기 내용을 확인했다. `:68-138` 및 `:172-242`에는 DS-10 양 언어의 트리거·초기 해시·멱등성 관련 규칙과 `spec_json` 설명이 있다. 계획서 한국어·영어 변경은 `:964-1040`에 있고, 확인 가능한 변경 내용이 기준과 부합한다."
+    }
+  ],
+  "findings": []
+}

@@ -1,0 +1,14 @@
+{
+ "schema": 1,
+ "checker": "sql",
+ "fingerprints": [
+  "0fc9799fe61a88bc",
+  "254bce16ed0218cb",
+  "3374d7c2357e7bc0",
+  "4cd9949a9912cfc5",
+  "6d94862f2ebcb970",
+  "935d898d6eb9ed27",
+  "af116f3349bc50ea",
+  "c6432e6eed6827c2"
+ ]
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// fw lint for Phase 0 (DS-05 7): node tools/checks/src/cli.ts <loc|mermaid|docs|all> [--changed-from <sha>] [--json] [--write-baseline] [--root <dir>] [--baseline <file>]
+// fw lint for Phase 0 (DS-05 7): node tools/checks/src/cli.ts <loc|mermaid|docs|sql|all> [--changed-from <sha>] [--json] [--write-baseline] [--root <dir>] [--baseline <file>]
 // CI passes --baseline from the base commit, so a PR cannot quiet its own finding by baselining it. Waivers are read
 // from the checked tree: they are the reviewed way to allow one (R2, reason, expiry; DS-05 5.1).
 // Exit codes: 0 pass, 1 new findings, 2 input error, 70 internal error; with several checkers, the largest.
@@ -13,9 +13,10 @@ import type { Checker } from "./types.ts";
 import { locChecker } from "../loc/check.ts";
 import { mermaidChecker } from "../mermaid/check.ts";
 import { docsChecker } from "../docs/check.ts";
+import { sqlChecker } from "../sql/check.ts";
 
-const CHECKERS: Checker[] = [locChecker, mermaidChecker, docsChecker];
-const USAGE = "usage: cli.ts <loc|mermaid|docs|all> [--changed-from <sha>] [--json] [--write-baseline] [--root <dir>] [--baseline <file>]";
+const CHECKERS: Checker[] = [locChecker, mermaidChecker, docsChecker, sqlChecker];
+const USAGE = "usage: cli.ts <loc|mermaid|docs|sql|all> [--changed-from <sha>] [--json] [--write-baseline] [--root <dir>] [--baseline <file>]";
 type Opts = { "changed-from"?: string; json?: boolean; "write-baseline"?: boolean; root?: string; baseline?: string };
 const git = (root: string, args: string[]) =>
   execFileSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", ...args], { cwd: root, encoding: "utf8", maxBuffer: 64 << 20 });

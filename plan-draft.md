@@ -907,7 +907,7 @@ stateDiagram-v2
 
 규칙은 다음과 같다.
 
-1. `blocked`는 `resume_state`를 가진다. 재개할 때 그 상태의 진입 조건을 다시 검사한다. 재개 대상은 `ready`, `verifying`, `reviewing`, `awaiting_approval`이다.
+1. `blocked`는 `resume_state`를 가진다. 재개할 때 그 상태의 진입 조건을 다시 검사한다. 재개 대상은 `ready`, `verifying`, `reviewing`, `awaiting_approval`이다. 재개 상태는 멈추기 전 상태보다 앞설 수 없다(`running`은 `ready`로 본다). `blocked`인 동안 바꿀 수 없다. DB 트리거가 강제한다. 앞선 상태로 재개하면 검증과 리뷰를 건너뛰기 때문이다.
 2. 끝 상태는 `done`, `failed`, `cancelled`다. `merging`에서 취소하려면 먼저 원격 병합 여부를 확인한다.
 3. 구현 시도 최대 3회와 리뷰 라운드 최대 3회는 따로 센다.
 4. 결정적 검증을 리뷰보다 먼저 한다. 실패할 코드를 비싼 모델로 리뷰하지 않기 위해서다.
@@ -2792,7 +2792,7 @@ flowchart LR
 
 ### D.2 제어 평면 (`state.db`)
 
-**task**: `id`, `project_id`, `parent_id`(변경 불가), `plan_id`(산출물 작업은 비어 있음), `kind`(feature·bugfix·docs·research·prd·design·plan·decision), `workflow_id`, `step_id`(현재 단계), `envelope_approval_id`(산출물 작업만, §8.10 규칙 12), `state`(11종), `resume_state`(`blocked`일 때만 필수), `risk`(낮출 수 없음), `tainted`(1→0 불가, 후손으로 전파), `goal`, `acceptance_json`, `base_sha`, `head_sha`, `vault_version`, `attempt`, `review_round`(≤3), `budget_micro_usd`, `version`, 시각. 삽입은 `draft`로만 한다. 오염 작업의 자식은 오염으로만 삽입한다.
+**task**: `id`, `project_id`, `parent_id`(변경 불가), `plan_id`(산출물 작업은 비어 있음), `kind`(feature·bugfix·docs·research·prd·design·plan·decision), `workflow_id`, `step_id`(현재 단계), `envelope_approval_id`(산출물 작업만, §8.10 규칙 12), `state`(11종), `resume_state`(`blocked`일 때만 필수), `risk`(낮출 수 없음), `tainted`(1→0 불가, 후손으로 전파), `goal`, `acceptance_json`, `base_sha`, `head_sha`, `vault_version`, `attempt`, `review_round`(≤3), `budget_micro_usd`, `version`, 시각. 삽입은 `draft`로만 한다. 오염 작업의 자식은 오염으로만 삽입한다. `goal`과 `acceptance_json`은 따로 저장하지 않는다. D.1 작업 명세 전체를 정규형으로 `spec_json`에 넣고 거기서 읽는다. `spec_json`은 바꿀 수 없다.
 
 허용 전이 31쌍:
 
@@ -3235,8 +3235,8 @@ W0-2가 실패하면 자율 실행을 하지 않는다. Phase 1은 §20의 Phase
 | W1-1 | 모노레포, 타입 검사, CI | 4 | 새 clone 통과 |
 | W1-1b | `fwb verify` 상자의 의존성 설치 | 3 | 상자에서 시험과 타입 검사 통과 |
 | W1-2 | 스키마 생성 타입(PR 02), DB 이행과 단일 쓰기 잠금(PR 03) | 6 | 예제, 중복 잠금 거부 |
-| W1-2b | 상태 전이, 이벤트 사슬(PR 04) | 6 | O-01, 02, 07, NFR-02 |
-| W1-2c | outbox, 시작 복구(PR 05), 임대(PR 06의 임대 부분) | 5 | O-03, 04, NFR-07 |
+| W1-2b | 상태 전이, 이벤트 사슬(PR 04) | 6 | O-01, 02, 07, NFR-02, 07 |
+| W1-2c | outbox, 시작 복구(PR 05), 임대(PR 06의 임대 부분) | 5 | O-03, 04 |
 | W1-2d | 소켓, 작업 토큰, `fw` CLI, HITL Gateway. W1-4 전에 완료 | 미정 | DS-10의 추가-3, 추가-4 |
 | W1-3 | 검증 격리, Claude 어댑터 | 19 | S-03, S-08, V-01~04 |
 | W1-4 | Hook 진입점, 정책 | 10 | P-01, 02, 06, 08, 09 |
@@ -3279,8 +3279,8 @@ PR 분해(28개):
 | 01 | workspace, 린트, 타입, CI | 새 clone 빌드 | 4 |
 | 02 | 스키마 생성 타입, 검사 | 예제 8개 | 2 |
 | 03 | DB 이행, 단일 쓰기 잠금 | 중복 실행 거부 | 4 |
-| 04 | 상태 전이, 이벤트 사슬 | O-01, 02, 07, NFR-02 | 6 |
-| 05 | outbox, 시작 복구 | O-03, NFR-07 | 4 |
+| 04 | 상태 전이, 이벤트 사슬 | O-01, 02, 07, NFR-02, 07 | 6 |
+| 05 | outbox, 시작 복구 | O-03 | 4 |
 | 06 | 임대, 예산 | O-04, PL-01, 02 | 5 |
 | 07 | bwrap, cgroup 실행기 | SB-01~10, V-01~04 | 8 |
 | 09 | Claude 어댑터 | 가짜 CLI 이벤트 12종 | 6 |

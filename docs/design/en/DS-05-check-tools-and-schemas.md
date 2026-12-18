@@ -21,6 +21,7 @@ Phase 0 builds four checkers and a schema bundle. All checkers use the same outp
 | LOC checker | `fw lint loc` | Functions of 51+ lines; 26–50-line functions without a reason |
 | Document checker | `fw lint docs` | Broken links and references, undefined IDs, long sentences, banned words, glossary violations, injection caps exceeded |
 | Mermaid checker | `fw lint mermaid` | Diagrams with syntax errors |
+| SQL checker | `fw lint sql` | `REPLACE`-family statements, which delete a row past its triggers (DS-10 section 5.2). Added in W1-2b. It searches with a regular expression, so SQL assembled from pieces is not found. It skips `test/` folders |
 | Schema checker | `fw lint schema` | Malformed manifests, Workflows, task specs, policies. Built in Phase 1 once module files exist (DS-21); W0-14 builds the library only |
 
 Checkers count only violations "new in this PR" as failures (§12.6 rule 3). Existing violations are kept in baseline files.
@@ -38,7 +39,7 @@ Checkers count only violations "new in this PR" as failures (§12.6 rule 3). Exi
 | In scope | Out of scope (owner) |
 |---|---|
 | Rules, output, and baselines of the four checkers | Design gate checks (Phase 2) |
-| First edition of `docs/ste-ko.md` | DDL and concurrency checkers (DS-10) |
+| First edition of `docs/ste-ko.md` | DDL and concurrency checkers (DS-10). The SQL checker was added to this runner in W1-2b |
 | JSON Schema bundle (`packages/schemas`) | Content of the policy file schema (owned by DS-03; only the file location is here) |
 | `AGENTS.md` draft and Skill eval baseline | Skill eval runner (DS-17) |
 
@@ -248,6 +249,7 @@ export function validateSemantic(kind: Exclude<SchemaKind, "task">, value: unkno
 | `tools/checks/loc/{count,ts,python,treesitter}.ts`, `exclude.txt` | LOC checker |
 | `tools/checks/docs/{links,secref,ids,sentences,banned,terms,nounchain,inject}.ts` | Document checker |
 | `tools/checks/mermaid/check.mjs` | Mermaid checker |
+| `tools/checks/sql/check.ts` | SQL checker (W1-2b) |
 | `tools/checks/baseline/*.json`, `tools/checks/waivers.yaml` | Baselines, waivers |
 | `tools/checks/test/**` | Cases in section 10 |
 | `packages/schemas/*.schema.json`, `packages/schemas/examples/**`, `packages/schemas/src/**` | Schemas and semantic checks |

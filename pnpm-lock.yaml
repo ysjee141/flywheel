@@ -22,6 +22,8 @@ importers:
 
   packages/approval-verify: {}
 
+  packages/core: {}
+
   packages/db: {}
 
   packages/sandbox: {}

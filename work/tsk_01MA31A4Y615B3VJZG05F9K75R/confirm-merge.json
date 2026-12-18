@@ -1,0 +1,10 @@
+{
+  "content_hash": "f693a7fcdc70cc8a79a5f4a493b6395f81bcb8ce067928db30140a3ea20defb2",
+  "reverify_sha256": "f717dd03cafb988ffec9df882209adbde6887035385e2d13ba244a17978d6e91",
+  "typed_prefix": "f693a7fcdc70",
+  "confirmed_by": "ysjee",
+  "at": 1797554055651,
+  "fwb_blob": "ef6ea6a26fb323c18090c1e37e1492b3ad534d32a78917f257477c73edc8e371",
+  "commit": "daf36fe9d188f02770512282dd786af780456cec",
+  "pr": "https://github.com/ysjee141/flywheel/pull/39"
+}

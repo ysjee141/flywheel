@@ -907,7 +907,7 @@ There are 11 states: `draft`, `ready`, `running`, `verifying`, `reviewing`, `awa
 
 Rules:
 
-1. `blocked` has a `resume_state`. On resume, recheck the entry conditions of that state. Resume targets are `ready`, `verifying`, `reviewing`, and `awaiting_approval`.
+1. `blocked` has a `resume_state`. On resume, recheck the entry conditions of that state. Resume targets are `ready`, `verifying`, `reviewing`, and `awaiting_approval`. The resume state cannot be ahead of the state the task stopped in (`running` counts as `ready`). It cannot change while the task is `blocked`. A DB trigger enforces this, because resuming to a later state would skip verification and review.
 2. End states are `done`, `failed`, and `cancelled`. To cancel from `merging`, first check whether the remote merge happened.
 3. Up to 3 implementation attempts and up to 3 review rounds are counted separately.
 4. Deterministic checks run before review, so expensive models do not review code that will fail.
@@ -2792,7 +2792,7 @@ Every JSON contract has `schema: 1` and rejects undefined fields. Times are stor
 
 ### D.2 Control Plane (`state.db`)
 
-**task**: `id`, `project_id`, `parent_id` (immutable), `plan_id` (empty for artifact tasks), `kind` (feature·bugfix·docs·research·prd·design·plan·decision), `workflow_id`, `step_id` (current step), `envelope_approval_id` (artifact tasks only, §8.10 rule 12), `state` (11 values), `resume_state` (required only when `blocked`), `risk` (cannot be lowered), `tainted` (no 1→0; propagates to descendants), `goal`, `acceptance_json`, `base_sha`, `head_sha`, `vault_version`, `attempt`, `review_round` (≤3), `budget_micro_usd`, `version`, timestamps. Insert only as `draft`. Children of tainted tasks are inserted tainted.
+**task**: `id`, `project_id`, `parent_id` (immutable), `plan_id` (empty for artifact tasks), `kind` (feature·bugfix·docs·research·prd·design·plan·decision), `workflow_id`, `step_id` (current step), `envelope_approval_id` (artifact tasks only, §8.10 rule 12), `state` (11 values), `resume_state` (required only when `blocked`), `risk` (cannot be lowered), `tainted` (no 1→0; propagates to descendants), `goal`, `acceptance_json`, `base_sha`, `head_sha`, `vault_version`, `attempt`, `review_round` (≤3), `budget_micro_usd`, `version`, timestamps. Insert only as `draft`. Children of tainted tasks are inserted tainted. `goal` and `acceptance_json` are not stored on their own. The whole D.1 task spec goes into `spec_json` in canonical form, and they are read from there. `spec_json` cannot change.
 
 The 31 allowed transitions:
 
@@ -3235,8 +3235,8 @@ If W0-2 fails, no autonomous runs. Phase 1 starts when every Phase 0 exit criter
 | W1-1 | Monorepo, type checks, CI | 4 | Fresh clone passes |
 | W1-1b | Dependency install in the `fwb verify` box | 3 | Tests and type checks pass in the box |
 | W1-2 | Schema-generated types (PR 02), DB migrations and single-writer lock (PR 03) | 6 | Examples, duplicate lock refused |
-| W1-2b | State transitions, event chain (PR 04) | 6 | O-01, 02, 07, NFR-02 |
-| W1-2c | outbox, startup recovery (PR 05), leases (the lease part of PR 06) | 5 | O-03, 04, NFR-07 |
+| W1-2b | State transitions, event chain (PR 04) | 6 | O-01, 02, 07, NFR-02, 07 |
+| W1-2c | outbox, startup recovery (PR 05), leases (the lease part of PR 06) | 5 | O-03, 04 |
 | W1-2d | Sockets, task tokens, `fw` CLI, HITL Gateway. Done before W1-4 | TBD | Extra-3 and Extra-4 in DS-10 |
 | W1-3 | Isolated verification, Claude adapter | 19 | S-03, S-08, V-01–04 |
 | W1-4 | Hook entry point, policy | 10 | P-01, 02, 06, 08, 09 |
@@ -3279,8 +3279,8 @@ PR breakdown (28):
 | 01 | workspace, lint, types, CI | Fresh clone build | 4 |
 | 02 | Schema-generated types, checks | 8 examples | 2 |
 | 03 | DB migrations, single writer lock | Duplicate run rejected | 4 |
-| 04 | State transitions, event chain | O-01, 02, 07, NFR-02 | 6 |
-| 05 | outbox, startup recovery | O-03, NFR-07 | 4 |
+| 04 | State transitions, event chain | O-01, 02, 07, NFR-02, 07 | 6 |
+| 05 | outbox, startup recovery | O-03 | 4 |
 | 06 | Leases, budget | O-04, PL-01, 02 | 5 |
 | 07 | bwrap and cgroup runner | SB-01–10, V-01–04 | 8 |
 | 09 | Claude adapter | 12 fake CLI events | 6 |
