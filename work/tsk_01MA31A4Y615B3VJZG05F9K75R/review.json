@@ -2,124 +2,89 @@
   {
     "schema": 1,
     "task_id": "tsk_01MA31A4Y615B3VJZG05F9K75R",
-    "head_sha": "26a32b7214065a1b88ec100135ad6a85c373184a",
+    "head_sha": "8c28d7ff48e961c833108ae7effaaa5e6a470471",
     "reviewer": {
       "vendor": "anthropic",
       "model": "claude-sonnet-5-5",
       "session_id": "unknown"
     },
-    "verdict": "fail",
+    "verdict": "pass",
     "checked": [
       {
         "criterion": "AC-1",
         "result": "pass",
-        "evidence": "tasks.test.ts:19-32가 110쌍을 실제 전이로 만든 작업에 시험한다. 허용 31개만 ok이고 나머지는 FW-E-TRANSITION이며 작업 행이 그대로임을 확인한다. 0001_init.sql:65-86의 전이 표 27행과 task_state_guard가 이를 뒷받침한다. 같은 상태로의 전이는 tasks.test.ts:40-43에서 거부된다. 시험을 직접 실행하지는 않았고 verify.json의 exit 0에 기댄다."
+        "evidence": "0001_init.sql:71-79의 고정 27쌍과 task_state_guard(84-87)의 blocked→resume_state 예외가 합쳐 31개를 만든다. 같은 상태로의 전이는 표에 없어 거부된다. 1라운드에서 통과했고 이번 변경(fix.diff)은 이 부분을 건드리지 않았다. 시험은 verify.json의 node --test 통과(exit 0)에 기댔다. 직접 실행하지는 않았다."
       },
       {
         "criterion": "AC-2",
         "result": "pass",
-        "evidence": "0001_init.sql:89-97 task_resume_guard가 출발 상태별 재개 상태를 제한하고, blocked 동안 resume_state 변경을 막는다. tasks.test.ts:46-58이 5개 출발 상태와 resume_state의 모든 조합, 직접 UPDATE, draft에 resume_state를 준 경우를 시험한다."
+        "evidence": "0001_init.sql:90-98 task_resume_guard가 출발 상태별 재개 상태를 제한하고 blocked 동안 변경을 막는다. 재개 상태와 blocked 여부가 어긋나는 경우는 같은 트리거와 33행의 CHECK가 거부한다."
       },
       {
         "criterion": "AC-3",
         "result": "pass",
-        "evidence": "tasks.test.ts:60-69가 틀린 version, 틀린 출발 상태, 없는 ID는 FW-E-CONFLICT로, 정수가 아닌 페이로드는 FW-E-INPUT으로 확인하고 행 수가 그대로인지 본다. 거부된 키는 다시 쓸 수 있다. tasks.test.ts:71-79가 잠금 충돌을 확인한다. store.ts:11-33는 성공만 기록한다."
+        "evidence": "tasks.ts:39가 version이나 출발 상태가 틀리면 FW-E-CONFLICT를 던진다. store.ts:11-24 once()는 성공만 기록하고 실패 시 ROLLBACK한다. 잠금은 begin()(27-34)이 FW-E-CONFLICT로 바꾼다. 정수가 아닌 페이로드는 canonical에서 FW-E-INPUT이 된다."
       },
       {
         "criterion": "AC-4",
         "result": "pass",
-        "evidence": "store.ts:13-18이 정규형 요청 해시로 멱등을 판정한다. 해시에는 op가 들어간다(tasks.ts:27,37). tasks.test.ts:81-94가 키 순서가 달라도 같은 요청으로 보고, 페이로드·행위자·version·도착 상태·연산이 다르면 FW-E-CONFLICT임을 확인한다."
+        "evidence": "tasks.ts:27,37이 op를 요청 해시에 넣고 store.ts:16이 해시가 다르면 FW-E-CONFLICT를 낸다. 같은 요청은 17행에서 저장된 응답을 돌려주고 아무것도 쓰지 않는다. canonical이 객체 키 순서를 정규화한다. 이번 라운드의 DS-10 수정으로 문서와 코드가 맞는다."
       },
       {
         "criterion": "AC-5",
         "result": "pass",
-        "evidence": "tasks.ts:17-32가 스키마, 중복 수용 기준 ID, 없는 depends_on을 FW-E-INPUT으로 거부한다. 서로게이트는 canonicalize에서 거부된다. tasks.test.ts:96-112가 거부 뒤 task와 event가 0건인지, 통과 시 tsk_ ULID, spec_json, 의존 행을 확인한다. 모두 once()의 한 트랜잭션 안이다."
+        "evidence": "tasks.ts:17-24가 스키마와 수용 기준 ID 중복을 FW-E-INPUT으로 거부한다. store.ts:58이 없는 depends_on을 거부한다. 서로게이트는 canonical이 거부한다. 모두 once()의 한 트랜잭션 안이라 거부 시 롤백된다. 성공하면 task, spec_json, task_dependency, task.created 이벤트가 생기고 id는 tsk_ULID다(tasks.ts:11-15). tasks.test.ts의 AC-5는 fix.diff에서 attempt와 review_round까지 확인하도록 늘었다."
       },
       {
         "criterion": "AC-6",
         "result": "pass",
-        "evidence": "event.ts:17-18과 GENESIS가 공식과 첫 값을 구현한다. store.ts:75-83의 firstBrokenEvent가 prev_hash와 hash를 대조한다. tasks.test.ts:114-137이 payload, actor, at, task_id, type, prev_hash 변경과 지운 행 바로 뒤 seq를 시험하고 공식을 직접 재계산한다. 마지막 행을 지우면 찾지 못하는데 이는 문서화돼 있다(store.ts:74)."
+        "evidence": "store.ts:75-83 firstBrokenEvent가 prev_hash와 hash를 GENESIS부터 다시 계산해 첫 깨진 seq를 돌려준다. appendEvent(45-49)가 해시 사슬을 만든다. 1라운드에서 통과했고 이번 변경은 이 부분을 건드리지 않았다."
       },
       {
         "criterion": "AC-7",
         "result": "pass",
-        "evidence": "0001_init.sql:115-127의 삽입·갱신·삭제 트리거와 WITHOUT ROWID가 이벤트, 오염, task 삭제, 전이 표를 막는다. triggers.test.ts:11-27이 REPLACE 계열 문 24개 이상을 시험하고 세 표 덤프가 그대로인지 본다. sql.test.ts:18-36과 check.ts:8,23이 검사기 규칙을 시험한다. 다만 version 같은 기본값 있는 열의 REPLACE 문제는 findings에 적었다."
+        "evidence": "1라운드의 medium(기본값 있는 열의 REPLACE)이 고쳐졌다. 0001_init.sql:19,24-26,30에서 tainted, attempt, review_round, budget_micro_usd, version의 DEFAULT가 사라졌다. STRICT이고 NOT NULL이므로 UPDATE OR REPLACE ... = NULL은 기본값으로 바뀌지 않고 abort된다. triggers.test.ts는 이 열들과 idempotency를 시험에 더했고 dump에 idempotency를 넣었다. 1라운드의 idempotency low도 128-130행의 삽입·갱신 트리거로 고쳐졌다. SQL 검사기는 이번 변경 밖이다."
       },
       {
         "criterion": "AC-8",
         "result": "pass",
-        "evidence": "0001_init.sql:99-113이 risk, taint, 상속, 전파를 구현한다. 삽입은 task_insert_guard(120-122)가 막는다. triggers.test.ts:29-49가 FW-E-RISK-LOWER, FW-E-TAINT, FW-E-CONFLICT, 후손과 나중에 더한 자식으로의 전파, 다른 작업으로 퍼지지 않음을 시험한다."
+        "evidence": "0001_init.sql:100-113이 risk 하향 거부, taint 해제 거부, 상속, 재귀 전파를 구현한다. 120-122 task_insert_guard가 draft가 아닌 삽입을 FW-E-CONFLICT로 거부한다. task_taint_guard를 `NEW.tainted = 0`으로 되돌려도 NULL은 NOT NULL 제약이 막는다."
       },
       {
         "criterion": "AC-9",
         "result": "pass",
-        "evidence": "kill-child.ts가 TEMP 트리거로 갱신·이벤트·멱등 기록 직후와 호출 전·반환 후에 SIGKILL한다. kill.test.ts:21-52가 31전이와 createTask를 시험하고, 각 지점마다 assertConsistent로 사슬과 작업 행을 확인하며 재시도가 한 번만 적용되는지 본다. 이 시험은 verify.json의 샌드박스 실행(exit 0)에 기댄다."
+        "evidence": "kill.test.ts와 kill-child.ts가 갱신·이벤트·멱등 기록 직후와 호출 전·반환 후에 SIGKILL하고 일관성을 확인한다. 이 시험은 verify.json의 샌드박스 실행(exit 0, packages/core/test/ 포함)에 기댔다. 직접 실행하지는 않았다."
       },
       {
         "criterion": "AC-10",
         "result": "pass",
-        "evidence": "kill.test.ts:54-73이 4개 작성자 x 25회 = 100번 SIGKILL하고 보고된 version이 DB에 있는지(version === done 또는 done+1), 일관성을 확인한다. 이 시험은 verify.json의 샌드박스 실행에 기댄다."
+        "evidence": "kill.test.ts의 AC-10이 100번 SIGKILL 뒤 보고된 version과 일관성을 확인한다. 이 시험은 verify.json의 샌드박스 실행(exit 0)에 기댔다. 직접 실행하지는 않았다."
       },
       {
         "criterion": "AC-11",
         "result": "pass",
-        "evidence": "checks.yml:35에 packages/core/test/가 있고 checks.yml:47의 Lint 목록에 sql이 있다. PR checks 실행은 이 폴더만으로 볼 수 없다."
+        "evidence": "checks.yml:35에 packages/core/test/가 있고 47행의 Lint 목록에 sql이 있다. PR checks 실행은 작성자 노트대로 병합 확인 뒤에 일어나므로 이 폴더로 볼 수 없다."
       },
       {
         "criterion": "AC-12",
-        "result": "fail",
-        "evidence": "§8.3 규칙 1, D.2 spec_json, F.3 NFR-07 이동, AGENTS.md core 행, DS-05 SQL 검사기, 한국어판과 영어판 대응은 patch.diff에 있다. 그러나 DS-10 5.3의 멱등 규칙(patch.diff 86행 한국어, 190행 영어)은 요청 해시가 연산 이름을 뺀다고 쓴다. 코드는 op를 해시에 넣고(tasks.ts:27,37) AC-4와 tasks.test.ts:92도 연산 차이를 충돌로 요구한다. 문서가 구현과 AC-4에 어긋난다."
+        "result": "pass",
+        "evidence": "1라운드의 fail이 해결됐다. fix.diff가 DS-10 한국어판과 영어판의 멱등 규칙을 '키를 뺀 요청 전체(연산 이름 포함)'로 고쳤다. plan-draft.md:910에 §8.3 규칙 1의 재개 상태 제한이 있다. patch.diff에서 AGENTS.md packages 행에 core가 있고, 한국어판과 영어판 문장이 서로 대응한다. DS-10에 NOT NULL 기본값 없음과 멱등 삽입·변경 거부를 새로 적은 부분도 두 판이 같다."
       }
     ],
     "findings": [
       {
-        "severity": "medium",
-        "file": "docs/design/DS-10-control-plane.md",
-        "line": 86,
-        "claim": "DS-10의 멱등 규칙이 '요청 해시는 연산 이름과 키를 뺀 요청 전체의 정규형'이라고 쓴다. 실제 코드는 op(연산 이름)를 해시에 넣는다. 영어판도 같다. 이 문서를 따라 구현하면 AC-4가 요구하는 '연산이 다르면 충돌'이 깨진다.",
-        "reproduction": "tasks.ts:27은 once(db, key, {op:'createTask', spec, actor}, ...)이고 tasks.ts:37은 {op:'transition', id, ...}다. tasks.test.ts:92는 createTask(db, SPEC, 't', 'r')를 transition에 쓴 키 'r'로 보내 FW-E-CONFLICT를 기대한다. 문서대로 연산 이름을 빼면 이 입력의 판정이 문서와 시험 사이에서 갈린다. 두 판의 해당 문장을 '키를 뺀 요청 전체(연산 이름 포함)'로 고쳐야 한다."
-      },
-      {
-        "severity": "medium",
-        "file": "packages/db/migrations/0001_init.sql",
-        "line": 29,
-        "claim": "기본값이 있는 열(version DEFAULT 1, attempt, review_round, budget_micro_usd)에는 REPLACE 대응이 없다. UPDATE OR REPLACE로 NULL을 넣으면 트리거 뒤에 기본값으로 바뀌어 version이 1로 되돌아간다. 작성자는 tainted에만 이 대응(IS NOT 1)을 했다. 낡은 version으로 전이를 다시 받을 수 있고, version과 마지막 이벤트가 어긋난다.",
-        "reproduction": "작업을 taskIn(db,'ready')로 만든다(version 2). db.exec(\"UPDATE OR REPLACE task SET version = NULL WHERE id = '<id>'\")를 실행한다. 거부되지 않고 version이 1이 된다. assertConsistent는 version 불일치로 실패한다. 이어서 transition(db,id,{from:'draft',...})처럼 낡은 version을 쓰는 요청이 맞는 행을 찾을 수 있다. triggers.test.ts는 tainted=NULL만 시험해서 이 경우를 놓친다."
-      },
-      {
         "severity": "low",
-        "file": "packages/db/migrations/0001_init.sql",
-        "line": 57,
-        "claim": "idempotency 표에는 UPDATE/DELETE/REPLACE를 막는 트리거가 없다. INSERT OR REPLACE로 저장된 첫 응답이나 request_sha256을 바꿔 재시도 응답을 위조할 수 있다. 이 표는 triggers.test.ts의 덤프 대상(task, event, task_transition)에도 없다.",
-        "reproduction": "createTask(db,SPEC,'t','c') 뒤 db.exec(\"INSERT OR REPLACE INTO idempotency(key,request_sha256,response_json,created_at) SELECT key,request_sha256,'{\\\"id\\\":\\\"x\\\",\\\"state\\\":\\\"done\\\",\\\"resume_state\\\":null,\\\"version\\\":9}',created_at FROM idempotency\")를 실행한다. 같은 키로 createTask를 다시 부르면 위조된 응답이 돌아온다."
-      },
-      {
-        "severity": "low",
-        "file": "packages/core/src/adapters/sqlite/store.ts",
-        "line": 22,
-        "claim": "once()는 호출자가 이미 연 트랜잭션 안에서 불리면 BEGIN IMMEDIATE가 실패하고, catch에서 db.isTransaction이 참이므로 호출자의 트랜잭션을 ROLLBACK해 버린다. 호출 쪽 상태를 몰래 버리는 오류 처리다.",
-        "reproduction": "db.exec('BEGIN'); db.exec(INSERT ...); createTask(db, SPEC, 't', 'k')를 부른다. 중첩 BEGIN 오류가 나고 catch가 ROLLBACK을 실행해서 앞의 INSERT가 사라진다. 이어서 오류가 그대로 던져진다."
-      },
-      {
-        "severity": "low",
-        "file": "verify.json",
-        "line": 5,
-        "claim": "verify.json의 commit(28e777393a39b505d19dc9bee4a487bc508b9169)이 검토 대상 head(26a32b7214065a1b88ec100135ad6a85c373184a)와 다르다. work/ 기록 제외 때문일 수 있지만, 이 폴더만으로는 검증된 내용이 head와 같은지 확인할 수 없다. 이 검토는 시험 통과를 이 기록에 기댄다.",
-        "reproduction": "verify.json의 commit과 요청의 head_sha를 비교한다. content_hash c99bbe4d...가 head의 내용 해시와 같은지는 폴더 안 정보로 계산할 수 없다. 두 값을 맞추는 기록이 필요하다."
-      },
-      {
-        "severity": "low",
-        "file": "tools/checks/sql/check.ts",
-        "line": 8,
-        "claim": "검사기는 주석과 문자열도 정규식으로 센다. 설명 글의 'replace into'는 오탐이 되고, 'INSERT OR /* c */ REPLACE'나 조각을 이은 SQL은 놓친다(후자는 문서화됨). 파일 안의 번호(~i)가 지문에 들어가서 앞 문이 지워지면 뒤 문의 기준선 지문이 모두 바뀐다.",
-        "reproduction": "a.ts에 '// replace into the cache'만 넣고 검사하면 SQL-REPLACE가 나온다. a.sql에 'INSERT OR /* x */ REPLACE INTO t VALUES (1)'을 넣으면 나오지 않는다. 같은 파일에 REPLACE INTO가 두 문 있고 기준선에 둘 다 있을 때 첫 문을 지우면, 남은 문의 지문이 ~2에서 ~1로 바뀌어 새 위반으로 잡힌다."
+        "file": "design.md",
+        "line": 37,
+        "claim": "동결된 design.md에 '요청 해시는 연산 이름을 뺀다'는 옛 문구가 남아 있다. 기록 문서는 DS-10이라는 작성자 설명을 따랐고 코드와 DS-10은 맞다. 다만 design.md만 읽은 사람은 구현과 반대로 이해한다.",
+        "reproduction": "design.md 37행을 읽는다. tasks.ts:27,37은 op를 해시에 넣는다. createTask에 쓴 키를 transition에 보내면 FW-E-CONFLICT가 난다. 이 입력의 결과가 design.md와 코드에서 다르다."
       }
     ]
   },
   {
     "schema": 1,
     "task_id": "tsk_01MA31A4Y615B3VJZG05F9K75R",
-    "head_sha": "26a32b7214065a1b88ec100135ad6a85c373184a",
+    "head_sha": "8c28d7ff48e961c833108ae7effaaa5e6a470471",
     "reviewer": {
       "vendor": "openai",
       "model": "GPT-6",
@@ -130,62 +95,62 @@
       {
         "criterion": "AC-1",
         "result": "pass",
-        "evidence": "`files/packages/db/migrations/0001_init.sql:64-97`에 27개 고정 전이와 blocked 재개 전이 가드가 있고, `files/packages/core/test/tasks.test.ts:19-44`가 110개 상태 쌍에서 31개만 허용되는지와 동일 상태 전이 거부를 확인한다."
+        "evidence": "`files/packages/db/migrations/0001_init.sql:64-97`이 고정 전이와 blocked 재개 규칙을 강제한다. `files/packages/core/test/tasks.test.ts:19-44`가 110개 상태 쌍 중 31개 허용 및 자기 전이 거부를 확인한다."
       },
       {
         "criterion": "AC-2",
         "result": "pass",
-        "evidence": "`files/packages/db/migrations/0001_init.sql:89-97`이 출발 상태별 재개 허용 범위와 blocked 중 재개 상태 변경 금지를 강제한다. `files/packages/core/test/tasks.test.ts:46-58`에서 허용·거부 사례와 직접 SQL 변경을 확인한다."
+        "evidence": "`files/packages/db/migrations/0001_init.sql:89-97`이 상태별 재개 범위와 blocked 중 변경 금지를 강제한다. `files/packages/core/test/tasks.test.ts:46-58`이 허용·거부 사례와 직접 SQL 변경을 확인한다."
       },
       {
         "criterion": "AC-3",
         "result": "pass",
-        "evidence": "`files/packages/core/src/adapters/sqlite/store.ts:27-33,63-67`은 쓰기 잠금 재시도와 조건부 상태·버전 갱신을 처리한다. `files/packages/core/test/tasks.test.ts:60-79`가 충돌, 잘못된 페이로드, 잠금 중 요청, 거부된 키 재사용을 검증한다."
+        "evidence": "`files/packages/core/src/adapters/sqlite/store.ts:27-47,67-68`이 쓰기 잠금 충돌 및 조건부 상태·버전 갱신을 처리한다. `files/packages/core/test/tasks.test.ts:60-79`가 충돌, 잘못된 페이로드, 잠금, 거부된 키 재사용을 확인한다."
       },
       {
         "criterion": "AC-4",
         "result": "pass",
-        "evidence": "`files/packages/core/src/adapters/sqlite/store.ts:11-23`은 정규 요청 해시를 비교해 동일 요청은 저장된 응답을 돌려주고 다른 요청은 충돌 처리한다. `files/packages/core/test/tasks.test.ts:81-94`가 키 순서 차이와 내용 차이를 검증한다."
+        "evidence": "`files/packages/core/src/usecases/tasks.ts:26-28,37-39`가 연산 이름을 포함해 요청을 구분한다. `files/packages/core/src/adapters/sqlite/store.ts:11-23`은 동일 요청에 저장된 응답을 돌려주고 다른 요청은 거부한다. `files/packages/core/test/tasks.test.ts:81-94`가 키 순서 및 요청 내용 차이를 확인한다."
       },
       {
         "criterion": "AC-5",
         "result": "pass",
-        "evidence": "`files/packages/core/src/usecases/tasks.ts:17-32`에서 명세와 중복 기준 ID를 확인하고, 작업·의존성·생성 이벤트를 기록한다. `files/packages/core/src/adapters/sqlite/store.ts:53-61` 및 `files/packages/core/test/tasks.test.ts:96-112`가 잘못된 입력의 무기록과 성공 생성 결과를 확인한다."
+        "evidence": "`files/packages/core/src/usecases/tasks.ts:17-24,26-31`이 명세와 중복 기준 ID를 검사하고 작업·의존성·생성 이벤트를 구성한다. `files/packages/core/src/adapters/sqlite/store.ts:53-61` 및 `files/packages/core/test/tasks.test.ts:96-112`가 실패 시 무기록과 성공 생성을 확인한다."
       },
       {
         "criterion": "AC-6",
         "result": "pass",
-        "evidence": "`files/packages/core/src/domain/event.ts:8-18`이 0으로 된 초기 해시와 해시 공식을 구현하고, `files/packages/core/src/adapters/sqlite/store.ts:74-82`가 첫 깨진 순번을 반환한다. `files/packages/core/test/tasks.test.ts:114-137`에서 변경·삭제 사례와 공식을 확인한다."
+        "evidence": "`files/packages/core/src/domain/event.ts:9-19`이 초기 해시와 해시 공식을 구현하고, `files/packages/core/src/adapters/sqlite/store.ts:74-82`가 첫 깨진 순번을 반환한다. `files/packages/core/test/tasks.test.ts:114-137`이 변경·삭제된 이벤트 및 해시 공식을 확인한다."
       },
       {
         "criterion": "AC-7",
         "result": "pass",
-        "evidence": "`files/packages/db/migrations/0001_init.sql:79-127`이 전이 표·이벤트·작업 변경을 트리거로 제한한다. `files/tools/checks/sql/check.ts:8-24`는 명시된 REPLACE 형태를 줄바꿈·대소문자 무관하게 검사하고 테스트 폴더를 제외한다. `files/packages/core/test/triggers.test.ts:11-27`와 `files/tools/checks/test/sql.test.ts:18-36`에 대응 검증이 있다."
+        "evidence": "`files/packages/db/migrations/0001_init.sql:79-127`이 작업·이벤트·전이 표 변경을 제한한다. `files/tools/checks/sql/check.ts:8-24`가 REPLACE 구문을 검사하고 테스트 폴더를 제외한다. `files/packages/core/test/triggers.test.ts:11-27` 및 `files/tools/checks/test/sql.test.ts:12-36`이 트리거와 검사기 사례를 검증한다. Round 1 지적대로 NOT NULL 카운터 열의 DEFAULT도 제거됐다(`0001_init.sql:17-30`)."
       },
       {
         "criterion": "AC-8",
         "result": "pass",
-        "evidence": "`files/packages/db/migrations/0001_init.sql:99-113,120-122`가 위험 하향, 오염 해제, 비초안 삽입을 막고 오염을 후손 및 이후 자식으로 전파한다. `files/packages/core/test/triggers.test.ts:29-49`가 해당 동작을 확인한다."
+        "evidence": "`files/packages/db/migrations/0001_init.sql:99-113,120-122`가 위험 하향·오염 해제·비초안 삽입을 막고 오염을 후손 및 나중에 추가된 자식에 전파한다. `files/packages/core/test/triggers.test.ts:29-49`가 해당 입력을 검증한다."
       },
       {
         "criterion": "AC-9",
         "result": "pass",
-        "evidence": "`files/packages/core/test/kill.test.ts`에 AC-9 종료 지점별 SIGKILL 검증이 포함되어 있으며, `verify.json`의 clean-clone 테스트 명령에 `packages/core/test/`가 포함되고 전체 테스트 종료 코드가 0이다."
+        "evidence": "`files/packages/core/test/kill.test.ts`가 전이와 생성의 호출 전·갱신·이벤트·멱등 기록·반환 지점에서 SIGKILL 후 DB 일관성과 재시도를 확인한다. `verify.json`의 테스트 명령에 core 테스트가 포함되고 종료 코드가 0이다."
       },
       {
         "criterion": "AC-10",
         "result": "pass",
-        "evidence": "`files/packages/core/test/kill.test.ts`에 AC-10 100회 SIGKILL 검증이 포함되어 있으며, `verify.json`의 clean-clone 테스트 명령에 해당 테스트가 포함되고 전체 테스트 종료 코드가 0이다."
+        "evidence": "`files/packages/core/test/kill.test.ts`의 AC-10 테스트가 실행 중 100회 SIGKILL 후 보고된 version, 저장 상태, 이벤트 사슬을 확인한다. `verify.json`에서 해당 테스트를 포함한 명령이 종료 코드 0으로 완료됐다."
       },
       {
         "criterion": "AC-11",
         "result": "pass",
-        "evidence": "`files/.github/workflows/checks.yml:35`에 `packages/core/test/`가 포함되고, `:47-57`의 Lint 검사기 목록에 `sql`이 포함된다. PR 확인 이후 검사 실행이라는 조건은 범위에 포함되지 않는다."
+        "evidence": "`patch.diff:1-21`에 checks 워크플로 변경이 있다. `files/.github/workflows/checks.yml`의 테스트 대상과 Lint 검사기 목록에 각각 `packages/core/test/`, `sql`이 포함된다. PR 생성 뒤 검사 실행 여부는 명시된 범위 밖이다."
       },
       {
         "criterion": "AC-12",
         "result": "pass",
-        "evidence": "`patch.diff:23-34`에서 AGENTS.md의 packages 행에 core가 있고, `:39-54` 및 `:143-158`에서 DS-05 한국어·영어 SQL 검사기 내용을 확인했다. `:68-138` 및 `:172-242`에는 DS-10 양 언어의 트리거·초기 해시·멱등성 관련 규칙과 `spec_json` 설명이 있다. 계획서 한국어·영어 변경은 `:964-1040`에 있고, 확인 가능한 변경 내용이 기준과 부합한다."
+        "evidence": "`files/plan-draft.md:910,2795`와 영어판 대응 위치에 재개 상태 제한 및 `spec_json` 명세가 있다. `patch.diff:23-34,39-54,68-138,143-158,172-242`에서 AGENTS의 core 경로, DS-05 양 언어의 SQL 검사기, DS-10 양 언어의 트리거·해시·멱등성 규칙을 확인했다. 계획서 §8.3, D.2, F.3의 한국어·영어 변경은 `patch.diff:964-1040`에 있다."
       }
     ],
     "findings": []
