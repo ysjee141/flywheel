@@ -51,8 +51,8 @@ export function appendEvent(db: DatabaseSync, key: string, e: EventBody) {
 export interface NewTask { id: string; project: string; plan_id?: string; kind: string; workflow: string; risk: string; budget_micro_usd?: number; spec_json: string; depends_on?: string[] }
 
 export function insertTask(db: DatabaseSync, t: NewTask, at: number) {
-  db.prepare(`INSERT INTO task(id, project_id, plan_id, kind, workflow_id, state, risk, budget_micro_usd, spec_json, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?)`)
+  db.prepare(`INSERT INTO task(id, project_id, plan_id, kind, workflow_id, state, risk, tainted, budget_micro_usd, spec_json, attempt, review_round, version, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, 'draft', ?, 0, ?, ?, 0, 0, 1, ?, ?)`)
     .run(t.id, t.project, t.plan_id ?? null, t.kind, t.workflow, t.risk, t.budget_micro_usd ?? 0, t.spec_json, at, at);
   for (const d of new Set(t.depends_on)) {
     if (!db.prepare("SELECT 1 FROM task WHERE id = ?").get(d)) throw new FwError("FW-E-INPUT", `depends_on names no task: ${d}`);

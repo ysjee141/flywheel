@@ -1,6 +1,7 @@
 -- Task state machine, event chain, idempotency (DS-10 5.3, 5.4, 6; plan 8.3, appendix D.2).
 -- Triggers catch code mistakes. They are no boundary against the database owner (plan 8.3 rule 8).
 -- Tables with a text key are WITHOUT ROWID: a hidden rowid would be one more key to overwrite a row through.
+-- NOT NULL columns have no DEFAULT: REPLACE resolution turns a NULL into the default past every trigger; without one it aborts.
 
 CREATE TABLE task (
   id TEXT PRIMARY KEY,
@@ -15,18 +16,18 @@ CREATE TABLE task (
     'done','failed','cancelled','blocked')),
   resume_state TEXT CHECK (resume_state IN ('ready','verifying','reviewing','awaiting_approval')),
   risk TEXT NOT NULL CHECK (risk IN ('R0','R1','R2','R3')),
-  tainted INTEGER NOT NULL DEFAULT 0 CHECK (tainted IN (0,1)),
+  tainted INTEGER NOT NULL CHECK (tainted IN (0,1)),
   spec_json TEXT NOT NULL CHECK (json_valid(spec_json)),
   base_sha TEXT,
   head_sha TEXT,
   vault_version TEXT,
-  attempt INTEGER NOT NULL DEFAULT 0 CHECK (attempt >= 0),
-  review_round INTEGER NOT NULL DEFAULT 0 CHECK (review_round BETWEEN 0 AND 3),
-  budget_micro_usd INTEGER NOT NULL DEFAULT 0 CHECK (budget_micro_usd >= 0),
+  attempt INTEGER NOT NULL CHECK (attempt >= 0),
+  review_round INTEGER NOT NULL CHECK (review_round BETWEEN 0 AND 3),
+  budget_micro_usd INTEGER NOT NULL CHECK (budget_micro_usd >= 0),
   run_id TEXT,
   pid INTEGER,
   pid_started_at INTEGER,
-  version INTEGER NOT NULL DEFAULT 1,
+  version INTEGER NOT NULL,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
   CHECK ((state = 'blocked') = (resume_state IS NOT NULL))
@@ -99,9 +100,8 @@ BEGIN SELECT RAISE(ABORT, 'FW-E-TRANSITION'); END;
 CREATE TRIGGER task_risk_guard BEFORE UPDATE OF risk ON task
 WHEN NEW.risk < OLD.risk BEGIN SELECT RAISE(ABORT, 'FW-E-RISK-LOWER'); END;
 
--- IS NOT 1, not = 0: an update with REPLACE resolution turns a NULL into the column default, 0, after this trigger ran.
 CREATE TRIGGER task_taint_guard BEFORE UPDATE OF tainted ON task
-WHEN OLD.tainted = 1 AND NEW.tainted IS NOT 1 BEGIN SELECT RAISE(ABORT, 'FW-E-TAINT'); END;
+WHEN OLD.tainted = 1 AND NEW.tainted = 0 BEGIN SELECT RAISE(ABORT, 'FW-E-TAINT'); END;
 CREATE TRIGGER task_taint_inherit AFTER INSERT ON task
 WHEN NEW.tainted = 0 AND (SELECT tainted FROM task WHERE id = NEW.parent_id) = 1
 BEGIN UPDATE task SET tainted = 1 WHERE id = NEW.id; END;
@@ -124,4 +124,8 @@ CREATE TRIGGER event_insert_guard BEFORE INSERT ON event
 WHEN EXISTS (SELECT 1 FROM event WHERE seq = NEW.seq OR idempotency_key = NEW.idempotency_key OR hash = NEW.hash)
 BEGIN SELECT RAISE(ABORT, 'FW-E-CONFLICT'); END;
 CREATE TRIGGER event_no_update BEFORE UPDATE ON event BEGIN SELECT RAISE(ABORT, 'FW-E-CONFLICT'); END;
+-- a stored response is replayed as the result; rows may only be deleted, after 30 days (DS-10 6)
+CREATE TRIGGER idempotency_insert_guard BEFORE INSERT ON idempotency
+WHEN EXISTS (SELECT 1 FROM idempotency WHERE key = NEW.key) BEGIN SELECT RAISE(ABORT, 'FW-E-CONFLICT'); END;
+CREATE TRIGGER idempotency_no_update BEFORE UPDATE ON idempotency BEGIN SELECT RAISE(ABORT, 'FW-E-CONFLICT'); END;
 CREATE TRIGGER event_no_delete BEFORE DELETE ON event BEGIN SELECT RAISE(ABORT, 'FW-E-CONFLICT'); END;

@@ -147,10 +147,10 @@ WHEN OLD.tainted = 1 AND NEW.tainted = 0 BEGIN SELECT RAISE(ABORT, 'FW-E-TAINT')
 - 삽입은 `draft`로만 한다(부록 D.2). 삽입 트리거가 확인한다.
 
 - **W1-2b 구현:** `packages/db/migrations/0001_init.sql`과 `packages/core/src/usecases/tasks.ts`.
-  - 멱등 키는 `BEGIN IMMEDIATE` 안에서 확인한다. 확인과 기록 사이에 다른 쓰기가 끼지 않는다. 성공한 결과만 기록한다. 실패를 기록하면 `FW-E-CONFLICT` 뒤 같은 키의 재시도가 또 충돌한다. 요청 해시는 연산 이름과 키를 뺀 요청 전체의 정규형이다.
+  - 멱등 키는 `BEGIN IMMEDIATE` 안에서 확인한다. 확인과 기록 사이에 다른 쓰기가 끼지 않는다. 성공한 결과만 기록한다. 실패를 기록하면 `FW-E-CONFLICT` 뒤 같은 키의 재시도가 또 충돌한다. 요청 해시는 키를 뺀 요청 전체(연산 이름 포함)의 정규형이다. 저장된 응답은 다시 돌려주는 결과이므로 같은 키의 삽입과 변경을 거부한다. 30일 뒤 삭제만 허용한다.
   - `task_resume_guard`: 재개 상태는 멈추기 전 상태보다 앞설 수 없다(`running`은 `ready`만, `verifying`은 `ready`·`verifying`, `reviewing`은 셋, 나머지는 넷). `blocked`인 동안 바꿀 수 없다(§8.3 규칙 1).
   - `task`의 삭제, `id`·`parent_id`·`spec_json` 변경, 전이 표의 모든 변경을 거부한다. 키가 문자열인 표는 `WITHOUT ROWID`다. 숨은 `rowid`로 다른 행을 덮어쓰지 못한다.
-  - 오염 검사는 `NEW.tainted IS NOT 1`이다. `UPDATE OR REPLACE`는 빈 값을 트리거 뒤에 기본값 0으로 바꾼다.
+  - `task`의 `NOT NULL` 칸에는 기본값이 없다. `REPLACE`는 빈 값을 트리거 뒤에 기본값으로 바꾼다. 기본값이 없으면 거부된다. 그래서 `version`, `tainted`, `attempt`, `review_round`, `budget_micro_usd`를 되돌릴 수 없다. 삽입하는 코드가 모든 값을 넣는다.
   - 트리거의 오류 문자열은 오류 코드 그대로다. `transition`과 `createTask`는 규칙 위반을 `Result`로 돌려주고 그 밖의 오류는 던진다.
   - `project` 표가 아직 없어 `project_id`에 외래 키가 없다. outbox는 W1-2c가 더한다.
 

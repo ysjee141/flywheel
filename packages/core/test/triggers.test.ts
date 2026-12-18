@@ -4,11 +4,11 @@ import type { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { open, taskIn, tmpDb } from "./helpers.ts";
 
-const dump = (db: DatabaseSync) => JSON.stringify(["task", "event", "task_transition"].map((x) => db.prepare(`SELECT * FROM ${x}`).all()));
-const NEW_TASK = "(id, project_id, kind, workflow_id, state, risk, tainted, spec_json, created_at, updated_at)";
-const row = (id: string, rest = "'draft', 'R0', 0") => `('${id}', 'p', 'docs', 'w', ${rest}, '{}', 1, 1)`;
+const dump = (db: DatabaseSync) => JSON.stringify(["task", "event", "task_transition", "idempotency"].map((x) => db.prepare(`SELECT * FROM ${x}`).all()));
+const NEW_TASK = "(id, project_id, kind, workflow_id, state, risk, tainted, spec_json, attempt, review_round, budget_micro_usd, version, created_at, updated_at)";
+const row = (id: string, rest = "'draft', 'R0', 0") => `('${id}', 'p', 'docs', 'w', ${rest}, '{}', 0, 0, 0, 1, 1, 1)`;
 
-test("AC-7 O-07: REPLACE, UPDATE and DELETE cannot change an event, the taint mark or the transition table", (t) => {
+test("AC-7 O-07: REPLACE, UPDATE and DELETE cannot change an event, the taint mark, a task's counters, the transition table or a stored response", (t) => {
   const db = open(tmpDb(t));
   t.after(() => db.close());
   const a = taskIn(db, "ready"), b = taskIn(db, "draft");
@@ -20,10 +20,12 @@ test("AC-7 O-07: REPLACE, UPDATE and DELETE cannot change an event, the taint ma
     "UPDATE event SET type = 'x'", "UPDATE OR REPLACE event SET seq = 1 WHERE seq = 2", "DELETE FROM event",
     `INSERT OR REPLACE INTO task${NEW_TASK} VALUES ${row(a.id)}`, `INSERT INTO task${NEW_TASK} VALUES ${row(a.id)} ON CONFLICT DO UPDATE SET tainted = 0`,
     `UPDATE OR REPLACE task SET id = '${a.id}' WHERE id = '${b.id}'`, `UPDATE OR REPLACE task SET rowid = 1 WHERE id = '${b.id}'`, "DELETE FROM task",
-    "UPDATE task SET tainted = 0", "UPDATE OR REPLACE task SET tainted = NULL", "UPDATE task SET spec_json = '{\"a\":1}'", `UPDATE task SET parent_id = '${a.id}' WHERE id = '${b.id}'`,
+    "UPDATE task SET tainted = 0", "UPDATE OR REPLACE task SET tainted = NULL",
+    ...["version", "attempt", "review_round", "budget_micro_usd"].map((c) => `UPDATE OR REPLACE task SET ${c} = NULL`), "UPDATE task SET spec_json = '{\"a\":1}'", `UPDATE task SET parent_id = '${a.id}' WHERE id = '${b.id}'`,
     "INSERT INTO task_transition VALUES ('draft', 'merging')", "REPLACE INTO task_transition VALUES ('draft', 'ready')", "UPDATE task_transition SET to_state = 'merging' WHERE from_state = 'draft' AND to_state = 'ready'", "DELETE FROM task_transition",
+    "INSERT OR REPLACE INTO idempotency SELECT key, request_sha256, '{}', created_at FROM idempotency LIMIT 1", "UPDATE idempotency SET response_json = '{}'",
   ];
-  for (const sql of sqls) { assert.throws(() => db.exec(sql), /FW-E-|no such column: rowid/, sql); assert.equal(dump(db), before, sql); }
+  for (const sql of sqls) { assert.throws(() => db.exec(sql), /FW-E-|no such column: rowid|NOT NULL constraint failed/, sql); assert.equal(dump(db), before, sql); }
 });
 
 test("AC-8 extra-2: risk only goes up, taint only goes on, a task starts as a draft", (t) => {

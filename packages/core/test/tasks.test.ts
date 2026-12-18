@@ -105,7 +105,7 @@ test("AC-5: createTask checks the spec, and starts the task's events", (t) => {
   const a = value(createTask(db, { ...SPEC, plan_id: "plan_x", budget_micro_usd: 5 }, "t", "a")), b = value(createTask(db, { ...SPEC, depends_on: [a.id, a.id] }, "t", "b"));
   assert.match(a.id, /^tsk_0[0-9A-HJKMNP-TV-Z]{25}$/);
   const row = db.prepare("SELECT * FROM task WHERE id = ?").get(a.id)!;
-  assert.deepEqual([row.state, row.version, row.project_id, row.plan_id, row.kind, row.workflow_id, row.risk, row.budget_micro_usd, row.tainted], ["draft", 1, "flywheel", "plan_x", "docs", "project.docs/write", "R0", 5, 0]);
+  assert.deepEqual([row.state, row.version, row.project_id, row.plan_id, row.kind, row.workflow_id, row.risk, row.budget_micro_usd, row.tainted, row.attempt, row.review_round], ["draft", 1, "flywheel", "plan_x", "docs", "project.docs/write", "R0", 5, 0, 0, 0]);
   assert.deepEqual(JSON.parse(String(row.spec_json)), { ...SPEC, plan_id: "plan_x", budget_micro_usd: 5 });
   assert.deepEqual(db.prepare("SELECT * FROM task_dependency").all().map((r) => ({ ...r })), [{ task_id: b.id, depends_on: a.id }]);
   assertConsistent(db);

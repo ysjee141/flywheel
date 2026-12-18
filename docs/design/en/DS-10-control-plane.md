@@ -147,10 +147,10 @@ WHEN OLD.tainted = 1 AND NEW.tainted = 0 BEGIN SELECT RAISE(ABORT, 'FW-E-TAINT')
 - Inserts happen only as `draft` (Appendix D.2). An insert trigger checks it.
 
 - **W1-2b implementation:** `packages/db/migrations/0001_init.sql` and `packages/core/src/usecases/tasks.ts`.
-  - The idempotency key is checked inside `BEGIN IMMEDIATE`, so no other write comes between the check and the record. Only a success is recorded: recording a failure would make a retry with the same key after `FW-E-CONFLICT` conflict again. The request hash is the canonical form of the whole request except the operation name and the key.
+  - The idempotency key is checked inside `BEGIN IMMEDIATE`, so no other write comes between the check and the record. Only a success is recorded: recording a failure would make a retry with the same key after `FW-E-CONFLICT` conflict again. The request hash is the canonical form of the whole request except the key (the operation name is included). A stored response is replayed as the result, so an insert over the same key and any update are refused. Only deletion after 30 days is allowed.
   - `task_resume_guard`: the resume state cannot be ahead of the state the task stopped in. `running` allows only `ready`, `verifying` allows `ready` and `verifying`, `reviewing` three, the rest four. It cannot change while `blocked` (§8.3 rule 1).
   - Deleting a `task`, changing its `id`, `parent_id`, or `spec_json`, and any change to the transition table are refused. Tables with a text key are `WITHOUT ROWID`, so a hidden `rowid` cannot overwrite another row.
-  - The taint check is `NEW.tainted IS NOT 1`. `UPDATE OR REPLACE` turns a NULL into the default 0 after the trigger ran.
+  - The `NOT NULL` columns of `task` have no default. `REPLACE` turns a NULL into the default after the triggers ran. Without a default it is refused. So `version`, `tainted`, `attempt`, `review_round`, and `budget_micro_usd` cannot be reset. The inserting code supplies every value.
   - A trigger's error string is the bare error code. `transition` and `createTask` return rule violations as a `Result` and throw other errors.
   - There is no `project` table yet, so `project_id` has no foreign key. W1-2c adds the outbox.
 
