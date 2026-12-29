@@ -179,7 +179,7 @@ hash = SHA256(prev_hash || canonical_json(type, actor, task_id, payload, at))
 - 5회 실패하면 `dead`다. `dead`는 하루 요약과 즉시 알림(실행 관련 종류만)에 올린다.
 - `fw freeze` 중에는 작업자가 멈춘다(§15.5).
 - **W1-2c 구현:** `packages/db/migrations/0002_outbox_lease.sql`과 `packages/core/src/outbox/worker.ts`.
-  - 트리거가 상태를 `pending → sending`, `sending → pending·sent·dead`로만 바꾸게 한다. `sent`와 `dead`는 끝 상태다. 같은 키의 삽입과 `pending`이 아니거나 시도가 0이 아닌 삽입을 거부한다. 상태를 바꾸지 않는 변경과 삭제도 거부한다. 그래서 재시도 시각, 받는 쪽 참조, 내용을 따로 바꿀 수 없다. 시도 횟수는 그대로이거나 1만 오른다.
+  - 트리거가 상태를 `pending → sending`, `sending → pending·sent·dead`로만 바꾸게 한다. `sent`와 `dead`는 끝 상태다. 같은 키의 삽입과 `pending`이 아니거나 시도가 0이 아닌 삽입을 거부한다. 상태를 바꾸지 않는 변경과 삭제도 거부한다. 그래서 재시도 시각, 받는 쪽 참조, 내용을 따로 바꿀 수 없다. 시도 횟수는 보내기 실패(`sending → pending·dead`)에서만 1 오른다. 복구의 `sending → pending`은 올리지 않는다. `pending`과 `sending`은 시도가 5 미만이고, `dead`는 정확히 5다.
   - 작업자는 쓰기 트랜잭션 밖에서 보낸다. 보내는 동안 쓰기 잠금을 쥐지 않는다. 종류별 보내기 함수에 페이로드와 멱등 키를 준다. 종류에 맞는 함수가 없으면 실패로 센다.
   - 5번째 실패는 같은 트랜잭션에서 `outbox.dead` 이벤트(`{outbox_id, kind}`)를 남긴다. 알림은 Discord 어댑터 작업이 보낸다.
   - 반복 실행과 `fw freeze` 중 멈춤은 `fw-core`(W1-2d)가 한다.

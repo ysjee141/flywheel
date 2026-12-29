@@ -116,3 +116,23 @@ test("AC-7: REPLACE, UPDATE and DELETE cannot resend, revive, hurry or rewrite a
   assert.equal(JSON.stringify(rows(db)), before);
   db.close();
 });
+
+test("AC-7: tries only go up on a failure, a live row has fewer than 5 and a dead one exactly 5", async (t) => {
+  const db = open(tmpDb(t));
+  queue(db, 1, "k");
+  for (const sql of [
+    "UPDATE outbox SET status = 'sending', attempts = 1", // a claim is no try
+    "UPDATE outbox SET status = 'sending'; UPDATE outbox SET status = 'sent', attempts = 1",
+    "UPDATE outbox SET status = 'sending'; UPDATE outbox SET status = 'dead'",
+  ]) {
+    assert.throws(() => db.exec(`BEGIN; ${sql}`), /FW-E-CONFLICT/, sql);
+    db.exec("ROLLBACK");
+  }
+  db.exec("BEGIN");
+  for (let i = 0; i < 4; i++) db.exec("UPDATE outbox SET status = 'sending'; UPDATE outbox SET status = 'pending', attempts = attempts + 1");
+  db.exec("UPDATE outbox SET status = 'sending'");
+  assert.throws(() => db.exec("UPDATE outbox SET status = 'pending', attempts = 5"), /FW-E-CONFLICT/, "the 5th failure is dead");
+  db.exec("ROLLBACK");
+  assert.deepEqual({ ...rows(db)[0] }.status, "pending");
+  db.close();
+});

@@ -27,9 +27,12 @@ CREATE TRIGGER outbox_status_guard BEFORE UPDATE OF status ON outbox
 WHEN NOT ((OLD.status = 'pending' AND NEW.status = 'sending')
   OR (OLD.status = 'sending' AND NEW.status IN ('pending','sent','dead')))
 BEGIN SELECT RAISE(ABORT, 'FW-E-CONFLICT'); END;
--- every change comes with a status change, so a row is not hurried, relabelled or given extra tries in place
+-- Every change comes with a status change, so a row is not hurried, relabelled or given extra tries in place.
+-- A try is counted only when a send fails (recovery returns sending to pending without one); the 5th failure is dead.
 CREATE TRIGGER outbox_update_guard BEFORE UPDATE ON outbox
-WHEN NEW.status = OLD.status OR NEW.attempts NOT IN (OLD.attempts, OLD.attempts + 1)
+WHEN NEW.status = OLD.status
+  OR NOT (NEW.attempts = OLD.attempts OR (NEW.attempts = OLD.attempts + 1 AND OLD.status = 'sending' AND NEW.status IN ('pending','dead')))
+  OR (NEW.status = 'dead') <> (NEW.attempts = 5)
 BEGIN SELECT RAISE(ABORT, 'FW-E-CONFLICT'); END;
 CREATE TRIGGER outbox_no_delete BEFORE DELETE ON outbox BEGIN SELECT RAISE(ABORT, 'FW-E-CONFLICT'); END;
 
