@@ -31,7 +31,12 @@ export async function startAgentSocket(o: AgentSocketOptions): Promise<AgentSock
   const s = new Session(o), server = net.createServer((c) => s.serve(c));
   server.maxConnections = AGENT_LIMITS.connections;
   await listenPrivate(server, o.path);
-  if (o.gid !== undefined) { chownSync(o.path, process.getuid!(), o.gid); chmodSync(o.path, 0o660); }
+  if (o.gid !== undefined) {
+    try { chownSync(o.path, process.getuid!(), o.gid); chmodSync(o.path, 0o660); } catch (e) {
+      await new Promise((res) => server.close(res)); // removes the file; a server left open would keep the process alive
+      throw e;
+    }
+  }
   let closing: Promise<void> | undefined;
   const close = () => closing ??= new Promise<void>((res) => {
     server.close(() => res());

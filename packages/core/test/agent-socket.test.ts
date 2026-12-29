@@ -78,9 +78,17 @@ test("AC-3: the socket is 0600 when created, 0660 with group fw-sock, and gone w
   await plain.sock.close();
   assert.equal(existsSync(plain.sock.path), false);
   assert.equal(plain.db.prepare("SELECT count(*) AS n FROM task_token WHERE task_id = ? AND revoked_at IS NULL").get(plain.a.id)!.n, 0);
-  if (Number.isNaN(FW_SOCK)) return t.skip("no fw-sock group on this host");
+  // a sandbox may list the group in /etc/group without the process being in it
+  if (!process.getgroups!().includes(FW_SOCK)) return t.skip("this process is not in group fw-sock");
   const grouped = await setup(t, { gid: FW_SOCK }), st = statSync(grouped.sock.path);
   assert.deepEqual([st.mode & 0o777, st.gid], [0o660, FW_SOCK]);
+});
+
+test("AC-3: a group the process cannot give the socket refuses the start and leaves no socket behind", async (t) => {
+  if (process.getuid!() === 0) return t.skip("root can give any group");
+  const { db, a, dir } = await setup(t), p = path.join(dir, "nogroup.sock");
+  await assert.rejects(startAgentSocket({ db, task: a.id, path: p, gid: 0 }));
+  assert.equal(existsSync(p), false);
 });
 
 test("AC-3: a socket left by a killed process is replaced; any other file at the path is refused", async (t) => {
