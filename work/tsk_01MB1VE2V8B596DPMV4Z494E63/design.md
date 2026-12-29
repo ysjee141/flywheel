@@ -134,3 +134,13 @@ packages/core/src/usecases/tokens.ts → adapters/sqlite/store.ts
 - `agent.sock`에 상태 전이, 승인 결정, 위험 등급을 바꾸는 메서드를 더하지 않는다(DS-10 본문 9절).
 - 응답에 다른 작업, 경로, 정책 원문을 넣지 않는다.
 - `0001`, `0002`를 바꾸지 않는다.
+
+## 설계 확인 뒤 바뀐 점
+
+리뷰 2회차 뒤에 설계로 되돌렸다(2026-12-30, 리더 결정). 그 전까지 바뀐 점도 함께 적는다.
+
+- 첫 `fwb verify`가 상자 안에서 멈췄다. 상자의 프로세스는 `fw-sock` 그룹으로 `chown`할 수 없는데, 그때 `startAgentSocket`이 서버를 연 채로 던졌다. 지금은 서버를 닫고 다시 던진다. 그룹 시험은 프로세스가 그 그룹의 구성원일 때만 한다.
+- 리뷰 1회차 medium 2건을 고쳤다. 남은 소켓을 지우기 전에 접속해 보고, 잘못된 UTF-8은 `FW-E-INPUT`이다.
+- 리뷰 2회차 medium 1건과 low 2건을 고쳤다(리더가 범위를 정했다). 접속이 거부될 때(`ECONNREFUSED`)만 남은 소켓으로 본다. 차단된 뒤에 온 요청은 처리하지 않고 연결을 끊는다.
+- **이 되돌림의 이유:** W1-2c의 `recovery.test.ts` AC-8이 `main`에서 40번 중 11번 실패한다. `recover()`가 `running` 작업을 순서 없이 읽는다. 그래서 `task_by_state(state, updated_at)` 색인 순서로 나온다. 같은 밀리초에 만든 작업은 ID 순서와 `updated_at` 순서가 다를 수 있다. 시험은 ID 순서를 기대한다. `recover()`의 조회에 `ORDER BY id`를 더한다. `restart` 목록은 이미 ID 순서다. AC-9의 재현 시험은 `updated_at`을 직접 바꿔 순서를 정한다. 그래서 무작위에 기대지 않는다.
+

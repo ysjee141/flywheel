@@ -50,6 +50,11 @@ acceptance:
     when: 읽는다
     then: "F.3이 W1-2d를 W1-2d, W1-2e, W1-2f(각 6시간)로 나누고 F.1 규칙 11이 합계를 고친다(Phase 1 247시간, 전체 557시간). DS-10이 작업 토큰 표와 트리거, 메시지 형식과 응답, 오류 코드 FW-E-AUTH·FW-E-RATE·FW-E-UNSUPPORTED, 인증 실패 처리, 제한의 세부, 처리 함수가 없는 메서드, 7절 시그니처, 10절·12절의 W1-2d 상태, 작업 나누기를 적는다. DS-03의 hook.event 예시가 params 안에 내용을 둔다. 한국어판과 영어판의 내용이 같다"
     verify: { kind: manual, ref: "patch.diff의 문서 변경" }
+  - id: AC-9
+    given: "프로세스가 없는 running 작업 둘. ID가 큰 작업의 updated_at이 더 이르다"
+    when: recover를 실행한다
+    then: "requeued가 ID 순서다. W1-2c의 recovery 시험 AC-8이 순서 때문에 무작위로 실패하지 않는다(main에서 40번 중 11번 실패)"
+    verify: { kind: test, ref: "packages/core/test/recovery.test.ts의 AC-9" }
 verify:
   - - node
     - --test
@@ -72,6 +77,8 @@ change_scope:
     - packages/core/test/helpers.ts
     - packages/core/test/outbox.test.ts
     - packages/core/test/race-child.ts
+    - packages/core/src/usecases/recovery.ts
+    - packages/core/test/recovery.test.ts
     - plan-draft.md
     - plan-draft.en.md
     - docs/design/DS-10-control-plane.md
