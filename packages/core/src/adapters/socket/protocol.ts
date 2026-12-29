@@ -52,7 +52,8 @@ const FIELDS: Record<string, [required: boolean, test: (v: unknown) => boolean]>
 /** FW-E-INPUT for anything but a request object with only the defined fields. */
 export function parseRequest(body: Buffer): Result<Request> {
   let msg: unknown;
-  try { msg = JSON.parse(body.toString("utf8")); } catch { return { ok: false, code: "FW-E-INPUT", message: "the message is not JSON" }; }
+  // fatal: invalid UTF-8 is refused, not turned into U+FFFD
+  try { msg = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(body)); } catch { return { ok: false, code: "FW-E-INPUT", message: "the message is not UTF-8 JSON" }; }
   if (!isObj(msg)) return { ok: false, code: "FW-E-INPUT", message: "the message is not an object" };
   for (const k of Object.keys(msg)) if (!Object.hasOwn(FIELDS, k)) return { ok: false, code: "FW-E-INPUT", message: `undefined field ${k}` };
   for (const [k, [req, test]] of Object.entries(FIELDS))

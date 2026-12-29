@@ -242,10 +242,10 @@ SELECT resource, :task, value, :now + 60000 FROM fence_counter WHERE resource = 
 - 작업이 끝나면 소켓 파일을 지우고 작업 토큰을 폐기한다.
 - **W1-2d 구현:** `packages/db/migrations/0003_task_token.sql`, `packages/core/src/adapters/socket/{protocol,agent-server}.ts`, `packages/core/src/usecases/tokens.ts`. 리더 결정으로 W1-2d를 셋으로 나눴다. `fw-core` 진입점, `control.sock`, `fw` CLI는 W1-2e, Gateway(본문 5.9절)는 W1-2f다.
   - 작업 토큰은 32바이트 난수(base64url)다. `task_token` 표에는 SHA-256만 둔다. 작업은 실행마다 새 토큰을 받고, 새 토큰을 발급하면 이전 토큰이 폐기된다. 원문은 발급 때 한 번만 돌려준다. 트리거가 이미 있는 해시의 삽입, 폐기된 채로 넣기, 작업당 살아 있는 토큰 둘, 해시·작업·발급 시각의 변경, 폐기된 행의 변경, 삭제를 거부한다. 발급은 `agent.token_issued` 이벤트를 남긴다.
-  - 요청은 `{id, method, params, idempotency_key?, task_token?}`이다. 정의되지 않은 필드, JSON이 아닌 본문, 필수 필드가 없는 요청은 `FW-E-INPUT`이고 연결은 유지한다. 응답의 `retryable`과 `next`는 오류 코드마다 고정이다.
+  - 요청은 `{id, method, params, idempotency_key?, task_token?}`이다. 정의되지 않은 필드, UTF-8 JSON이 아닌 본문, 필수 필드가 없는 요청은 `FW-E-INPUT`이고 연결은 유지한다. 잘못된 UTF-8 바이트는 대체 문자로 바꾸지 않고 거부한다. 응답의 `retryable`과 `next`는 오류 코드마다 고정이다.
   - 검사 순서: 토큰 → 메서드 목록 → 속도 → 제안 수 → 처리 함수. 토큰이 이 소켓의 작업의 살아 있는 토큰이 아니면 `FW-E-AUTH`다. 목록 밖의 메서드는 `FW-E-INPUT`이다. 속도는 메서드마다 1초 고정 창이고, 넘으면 `FW-E-RATE`다. 제안 수는 `memory.propose`와 `approval.propose`의 합이다. 처리 함수가 없는 메서드는 `FW-E-UNSUPPORTED`다. 각 메서드의 처리와 그 입력 제한(`memory.search` ≤10, `artifact.put` ≤50MiB)은 주인 작업이 만든다: `hook.event` W1-4, `memory.*` W1-5, `checkpoint.put`·`artifact.put` DS-11·DS-12, `approval.propose` W1-2f.
   - 처리 함수가 예외를 던지면 그 연결만 끊는다.
-  - 소켓 파일은 `umask(0o177)`로 만들어 생길 때부터 0600이다. 그룹을 주면 그 그룹(`fw-sock`)의 0660으로 바꾼다. 그룹을 바꾸지 못하면 서버를 닫고 시작을 거부한다. 경로에 남은 소켓 파일은 지우고 시작한다. 소켓이 아닌 파일이면 시작을 거부한다. 작업 폴더와 마운트는 실행 코드(W1-3)가 한다.
+  - 소켓 파일은 `umask(0o177)`로 만들어 생길 때부터 0600이다. 그룹을 주면 그 그룹(`fw-sock`)의 0660으로 바꾼다. 그룹을 바꾸지 못하면 서버를 닫고 시작을 거부한다. 경로에 남은 소켓 파일은 접속해 보고 받는 서버가 없으면 지운다. 받는 서버가 있거나 소켓이 아닌 파일이면 시작을 거부한다. 작업 폴더와 마운트는 실행 코드(W1-3)가 한다.
   - 속도 창과 제안 수는 서버 안에만 있어서 `fw-core`를 다시 시작하면 처음부터 센다. 제안 수를 DB에 둘지는 제안 메서드의 주인 작업이 정한다.
 
 ### 5.9 HITL Gateway

@@ -27,7 +27,7 @@ const fail = (code: "FW-E-AUTH" | "FW-E-RATE" | "FW-E-INPUT" | "FW-E-UNSUPPORTED
 
 /** Listens on o.path. close() stops it, removes the file and revokes the task's token: call it when the run ends. */
 export async function startAgentSocket(o: AgentSocketOptions): Promise<AgentSocket> {
-  removeStaleSocket(o.path);
+  await removeStaleSocket(o.path);
   const s = new Session(o), server = net.createServer((c) => s.serve(c));
   server.maxConnections = AGENT_LIMITS.connections;
   await listenPrivate(server, o.path);
@@ -47,11 +47,15 @@ export async function startAgentSocket(o: AgentSocketOptions): Promise<AgentSock
   return { path: o.path, close };
 }
 
-/** A socket left by a crash is removed; any other file at the path is refused. */
-function removeStaleSocket(path: string) {
+/** A socket left by a crash is removed. A socket a server still answers on, or any other file, is refused. */
+async function removeStaleSocket(path: string) {
   let st;
   try { st = lstatSync(path); } catch { return; }
   if (!st.isSocket()) throw new Error(`${path} exists and is not a socket`);
+  const live = await new Promise<boolean>((res) => {
+    const c = net.connect(path).once("connect", () => { c.destroy(); res(true); }).once("error", () => res(false));
+  });
+  if (live) throw new Error(`${path} is in use`);
   unlinkSync(path);
 }
 

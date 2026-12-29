@@ -63,7 +63,8 @@ test("AC-2: messages split across or packed into chunks are each answered; malfo
   const k = await client(sock.path), two = Buffer.concat([frame(req(tokenA, "hook.event", "a")), frame(req(tokenA, "memory.search", "b"))]);
   k.c.write(two.subarray(0, 3)); k.c.write(two.subarray(3, 40)); k.c.write(two.subarray(40));
   assert.deepEqual((await k.next(2)).map((r) => (r as { id: string }).id), ["a", "b"]);
-  for (const bad of [Buffer.from("{"), Buffer.from("[]"), Buffer.from(JSON.stringify({ ...req(tokenA), extra: 1 })), Buffer.from(JSON.stringify({ id: "1", method: "hook.event" }))]) {
+  const badUtf8 = Buffer.concat([Buffer.from(`{"id":"1","method":"hook.event","task_token":"${tokenA}","params":{"x":"`), Buffer.from([0xff, 0xfe]), Buffer.from('"}}')]);
+  for (const bad of [badUtf8, Buffer.from("{"), Buffer.from("[]"), Buffer.from(JSON.stringify({ ...req(tokenA), extra: 1 })), Buffer.from(JSON.stringify({ id: "1", method: "hook.event" }))]) {
     const head = Buffer.alloc(4); head.writeUInt32BE(bad.length);
     const before = k.got.length;
     k.c.write(Buffer.concat([head, bad]));
@@ -82,6 +83,12 @@ test("AC-3: the socket is 0600 when created, 0660 with group fw-sock, and gone w
   if (!process.getgroups!().includes(FW_SOCK)) return t.skip("this process is not in group fw-sock");
   const grouped = await setup(t, { gid: FW_SOCK }), st = statSync(grouped.sock.path);
   assert.deepEqual([st.mode & 0o777, st.gid], [0o660, FW_SOCK]);
+});
+
+test("AC-3: a second start on a live socket's path is refused and the live socket keeps working", async (t) => {
+  const { db, a, sock, tokenA } = await setup(t);
+  await assert.rejects(startAgentSocket({ db, task: a.id, path: sock.path }), /in use/);
+  assert.equal((await (await client(sock.path)).call(req(tokenA))).code, "FW-E-UNSUPPORTED");
 });
 
 test("AC-3: a group the process cannot give the socket refuses the start and leaves no socket behind", async (t) => {
