@@ -1,0 +1,86 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01MA3J81KETGFBVTM2Y11X99JR",
+  "head_sha": "9e1a9e1ccff138c349a49633ab31323c604ad8ed",
+  "reviewer": {
+    "vendor": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "store.ts:120-127 insertLease는 만료 삭제, 카운터 증가, 일반 삽입 순서다. leases.ts:10-16은 키 정렬·중복 제거 후 한 트랜잭션으로 얻는다. LEASE_MS는 60000이다. 1회차와 같고 fix.diff에서 바뀐 곳이 없다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "store.ts:130-133 extendLease는 expires_at > now, task_id, fence 일치를 조건으로 건다. 이전 토큰이나 만료 시각이면 changes가 0이라 leases.ts:21이 CONFLICT를 던지고 트랜잭션이 되돌려진다. 받는 쪽은 시험 안의 가짜이며 non_goal로 합의됐다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "0002_outbox_lease.sql:41-47 카운터 트리거(삽입은 값 1만, 갱신은 +1만, 삭제 금지), 57-62 임대 삽입은 fence가 카운터와 같아야 하고 고정 필드 갱신은 금지다. 50프로세스 시험은 변경이 없다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "outbox 삽입이 transition과 같은 트랜잭션이다(1회차 확인). 삽입 가드(sql:19-22)가 pending, 시도 0, 같은 키 삽입 거부를 강제한다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "worker.ts:11 backoff는 60000*2^(n-1)*(0.8~1.2)이다. worker.ts:27-29에서 5번째 실패는 dead가 되고 같은 트랜잭션에 outbox.dead 이벤트를 남긴다. 새 outbox_update_guard(sql:31-33)는 pending→sending(시도 동일), sending→pending/dead(시도+1), sending→sent(시도 동일)를 모두 허용하므로 정상 경로가 막히지 않는다."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "pass",
+      "evidence": "store.ts:105-110 claimOutbox는 조건부 UPDATE(status='pending')로 가져가고 write 트랜잭션 안에서 실행된다. 이번 변경은 이 경로에 영향이 없다. recovery.ts:48이 sending→pending(시도 불변)으로 되돌리는 것도 새 가드를 통과한다."
+    },
+    {
+      "criterion": "AC-7",
+      "result": "pass",
+      "evidence": "1회차 finding(next_at·remote_ref·last_error·attempts 단독 UPDATE)이 고쳐졌다. sql:31-33 outbox_update_guard는 상태가 같은 UPDATE와 시도가 0 또는 1 초과로 오르는 UPDATE를 거부한다. outbox.test.ts:107-110에 해당 문 5개가 추가됐다. 상태 전이 가드(sql:26-29)와 삭제 금지(sql:34)는 그대로다."
+    },
+    {
+      "criterion": "AC-8",
+      "result": "pass",
+      "evidence": "recovery.ts:39는 pid나 pid_started_at이 NULL이거나 시작 틱이 다르면 죽은 것으로 보고 retry 전이를 한다. 45행이 verifying·reviewing 목록을 돌려주고 47-49행이 만료 임대·sending·30일 지난 멱등 기록을 처리한다. processStart의 /proc stat 22번째 필드 인덱스(split[19])도 맞다."
+    },
+    {
+      "criterion": "AC-9",
+      "result": "pass",
+      "evidence": "1회차 finding(JSON이 아닌 payload에서 예외)이 고쳐졌다. store.ts:89는 JSON.parse 실패 시 그 seq를 돌려주고, recovery.ts:35는 쓰기 전에 readonly와 brokenEvent를 반환한다. recovery.test.ts:61-70에 재현 시험이 있다."
+    },
+    {
+      "criterion": "AC-10",
+      "result": "pass",
+      "evidence": "fix.diff가 DS-10 한국어판(179-184행, 218-222행)과 영어판의 같은 위치를 같은 내용으로 바꿨다. 새 트리거 규칙과 JSON이 아닌 페이로드 규칙이 양쪽에 있다. 1회차 문서 변경(§8.7 규칙 1, 5.6절 획득 방식)은 유지된다. 줄 단위 전체 대조는 하지 않았다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "low",
+      "file": "packages/db/migrations/0002_outbox_lease.sql",
+      "line": 31,
+      "claim": "outbox_update_guard는 '상태가 바뀌는 UPDATE'면 next_at·remote_ref·last_error 변경을 함께 허용한다. 그래서 sending→pending 전이에 next_at=0을 같이 넣어 재시도 간격을 건너뛸 수 있다. sending→sent에서 remote_ref를 임의로 쓰거나 sending→dead를 시도 0인 채로 만드는 것도 된다. 1회차의 단독 UPDATE 우회는 막혔지만, 전이와 함께 쓰는 우회는 남는다. 이 DB에 직접 쓸 수 있는 쪽이 이미 신뢰 경계 안이라 낮게 본다.",
+      "reproduction": "실패한 pending 행을 UPDATE outbox SET status='sending' WHERE id=? 로 가져간 뒤 UPDATE outbox SET status='pending', attempts=attempts+1, next_at=0 WHERE id=? 를 실행한다. 거부되지 않고 간격 없이 바로 다시 보낼 대상이 된다."
+    },
+    {
+      "severity": "low",
+      "file": "packages/core/src/adapters/sqlite/store.ts",
+      "line": 112,
+      "claim": "finishOutbox는 UPDATE의 changes를 확인하지 않는다. 행이 sending이 아니면(예: 다른 프로세스의 recover가 sending을 pending으로 되돌린 경우) 조용히 아무것도 하지 않는다. 그러면 worker는 sent로 기록했다고 여기지만 행은 pending으로 남아 다시 보내진다. 멱등 키가 있어 at-least-once 범위 안이다.",
+      "reproduction": "sender 실행 중에 같은 DB에 recover()를 호출해 sending을 pending으로 되돌린다. sender가 성공을 반환해도 행은 pending이고, 다음 drainOutbox가 같은 멱등 키로 다시 보낸다."
+    },
+    {
+      "severity": "low",
+      "file": "packages/core/src/usecases/recovery.ts",
+      "line": 37,
+      "claim": "running 작업의 재큐잉이 작업마다 따로 transition을 호출하고, 임대·outbox·멱등 정리는 마지막 write에서 따로 한다. 중간에 전이 하나가 실패하면 앞서 처리한 작업은 이미 ready인데 나머지 정리는 하지 않은 채 오류를 돌려준다. 다음 recover가 이어서 처리하므로 멱등이다.",
+      "reproduction": "running 작업 둘 중 두 번째의 version을 바꾸는 동시 쓰기를 recover 도중 끼워 넣으면 첫 작업만 ready가 되고 ok:false가 반환되며 만료 임대는 지워지지 않는다."
+    }
+  ]
+}
