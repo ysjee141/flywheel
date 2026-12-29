@@ -1007,7 +1007,7 @@ Worktrees split only files. DBs, ports, caches, and vault writes collide. So eac
 | Devices | Serialized | `device:<id>` |
 | Merge | One per project | `merge:<project>` |
 
-1. Acquire with two statements in `BEGIN IMMEDIATE`. (1) Increment `fence_counter` only if no valid lease exists; zero rows means failure. (2) Overwrite only expired leases. With 50 concurrent requests, exactly 1 succeeded (verified).
+1. Acquire in `BEGIN IMMEDIATE`. Delete expired leases. If a valid lease remains, fail. Increment `fence_counter` and insert the lease with that value. Triggers refuse an insert over an existing key, a lower counter, and a counter delete. So `REPLACE` cannot lower a fencing token. With 50 concurrent requests, exactly 1 succeeded (verified, W1-2c).
 2. Release deletes the lease row. `fence_counter` is never deleted.
 3. Leases last 60 seconds and renew every 20 seconds. Acquire multiple leases in key order to avoid deadlock.
 4. A task that fails to renew stops writing. Receivers check that the fencing token is current. A fencing token is an increasing number that rejects writes from stale tasks.

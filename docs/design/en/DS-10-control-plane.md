@@ -111,7 +111,7 @@ PRAGMA synchronous = FULL;
 ```
 
 - Every table is `STRICT`. SQLite 3.45 or later (Node built-in `node:sqlite`; 3.53.4 confirmed in Appendix E.1).
-- Code checks (DS-05 extension): `INSERT OR REPLACE`, `UPDATE OR REPLACE`, `REPLACE INTO`, and a constraint's `ON CONFLICT REPLACE` are banned (`tools/checks/sql/check.ts`, W1-2b). `ON CONFLICT ... DO UPDATE` is allowed only on allowlisted tables.
+- Code checks (DS-05 extension): `INSERT OR REPLACE`, `UPDATE OR REPLACE`, `REPLACE INTO`, and a constraint's `ON CONFLICT REPLACE` are banned (`tools/checks/sql/check.ts`, W1-2b). `ON CONFLICT ... DO UPDATE` is allowed only on allowlisted tables. Nothing uses it yet. The first task that uses it builds the allowlist check (W1-2c).
 
 ### 5.3 State Transitions
 
@@ -153,6 +153,7 @@ WHEN OLD.tainted = 1 AND NEW.tainted = 0 BEGIN SELECT RAISE(ABORT, 'FW-E-TAINT')
   - The `NOT NULL` columns of `task` have no default. `REPLACE` turns a NULL into the default after the triggers ran. Without a default it is refused. So `version`, `tainted`, `attempt`, `review_round`, and `budget_micro_usd` cannot be reset. The inserting code supplies every value.
   - A trigger's error string is the bare error code. `transition` and `createTask` return rule violations as a `Result` and throw other errors.
   - There is no `project` table yet, so `project_id` has no foreign key. W1-2c adds the outbox.
+- **W1-2c:** the request has `outbox` (a list of kinds and payloads) and `retry`. Each `outbox` item adds one row after the event. The row's idempotency key is `<transition key>#<index>`. `retry` adds 1 to `attempt` and puts `retry: true` in the event payload. Both are part of the request hash.
 
 ### 5.4 Events and Hash Chain
 
@@ -171,32 +172,38 @@ hash = SHA256(prev_hash || canonical_json(type, actor, task_id, payload, at))
 |---|---|
 | `kind` | `executor.merge`, `executor.deploy`, `notify.discord`, `github.pr.open`… |
 | `status` | pending → sending → sent, or dead |
-| `attempts`, `next_at` | Retries. `FW-E-RATE` uses 1, 2, 4, 8 minutes ±20% (§8.6) |
+| `attempts`, `next_at` | Retries. Every failure uses 1, 2, 4, 8 minutes ±20% (the `FW-E-RATE` intervals of §8.6) |
 | `idempotency_key` | Unique. Sent to the receiver too |
 
 - The worker takes one row at a time with `UPDATE outbox SET status='sending' WHERE id=? AND status='pending'`. It runs at least once, and receivers' idempotency keys stop duplicates (§8.3 rule 12, O-03).
 - After 5 failures the row is `dead`. `dead` rows go to the daily digest and, for execution-related kinds, an immediate alert.
 - During `fw freeze`, the worker stops (§15.5).
+- **W1-2c implementation:** `packages/db/migrations/0002_outbox_lease.sql` and `packages/core/src/outbox/worker.ts`.
+  - Triggers allow only the status changes `pending → sending` and `sending → pending, sent, dead`. `sent` and `dead` are final. They refuse an insert over an existing key and an insert that is not `pending` or has attempts other than 0. They also refuse a change without a status change, and a delete. So the retry time, the receiver reference, and the content cannot change on their own. The attempt count goes up by 1 only on a failed send (`sending → pending, dead`). Recovery's `sending → pending` does not add one. `pending` and `sending` rows have fewer than 5 attempts, and `dead` rows have exactly 5.
+  - The worker sends outside the write transaction. It holds no write lock while it sends. It gives the payload and the idempotency key to the sender for the kind. A kind with no sender counts as a failure.
+  - The 5th failure appends an `outbox.dead` event (`{outbox_id, kind}`) in the same transaction. The Discord adapter task sends the alert.
+  - `fw-core` (W1-2d) runs the worker repeatedly and stops it during `fw freeze`.
 
 ### 5.6 Leases and Fencing
 
-Uses the two-statement method confirmed in Appendix E.4 (§8.7).
+Acquire by deleting expired leases, incrementing the counter, and a plain insert (§8.7, W1-2c). The two-statement method of Appendix E.4 (`ON CONFLICT ... DO UPDATE`) is blocked by the trigger that refuses an insert over an existing key. Without that trigger, `REPLACE` can lower a token.
 
 ```sql
--- inside BEGIN IMMEDIATE
-UPDATE fence_counter SET value = value + 1
- WHERE resource = :r
-   AND NOT EXISTS (SELECT 1 FROM lease WHERE resource = :r AND expires_at > :now);
--- 0 rows changed → failure
+-- inside BEGIN IMMEDIATE, per resource in key order
+DELETE FROM lease WHERE resource = :r AND expires_at <= :now;
+-- a row remains → failure, roll back all
+UPDATE fence_counter SET value = value + 1 WHERE resource = :r;
+-- 0 rows changed → INSERT INTO fence_counter(resource, value) VALUES (:r, 1)
 INSERT INTO lease(resource, task_id, fence, expires_at)
-VALUES (:r, :task, (SELECT value FROM fence_counter WHERE resource = :r), :now + 60000)
-ON CONFLICT(resource) DO UPDATE SET task_id = excluded.task_id, fence = excluded.fence, expires_at = excluded.expires_at
- WHERE lease.expires_at <= :now;
+SELECT resource, :task, value, :now + 60000 FROM fence_counter WHERE resource = :r;
 ```
 
 - Leases last 60 seconds and renew every 20 seconds. Multiple leases are taken in key order.
 - Receivers of fencing tokens (Executor, per-task DBs, etc.) reject values smaller than the last one they saw (O-04).
 - Release deletes the row. `fence_counter` is never deleted.
+- Triggers: the counter starts at 1, only goes up by 1, and cannot be deleted. A lease insert over an existing key, or with a token other than the counter value, is refused. `resource`, `task_id`, and `fence` cannot change. Renewal changes only `expires_at`.
+- Renewal works only when the resource, task, and token match and the lease has not expired. If any fails, all are rolled back with `FW-E-CONFLICT`. That task stops writing.
+- Every error here is `FW-E-CONFLICT`. There is no new error code (W1-2c).
 
 ### 5.7 Startup Recovery (§8.8)
 
@@ -206,6 +213,20 @@ ON CONFLICT(resource) DO UPDATE SET task_id = excluded.task_id, fence = excluded
 4. Clean up expired approvals and leases.
 5. Resume the outbox.
 6. Ask the Executor for the remote state of `merging` tasks.
+
+**W1-2c implementation** (`packages/core/src/usecases/recovery.ts`):
+
+| Step | W1-2c | Handed to |
+|---|---|---|
+| 1 | On failure, return a read-only flag and the first broken event, and write nothing. A payload that is not JSON is a broken event too | `fw-core` (W1-2d) opens read-only and alerts |
+| 2 | Not done | DS-15 |
+| 3 | A `running` task with no `pid`, no recorded start tick, or a different start tick goes to `ready` and `attempt` goes up by 1. `verifying` and `reviewing` are only returned as a list | The code that runs tasks cleans cgroups and restarts |
+| 4 | Delete leases whose expiry is now or earlier | Approvals: W1-2d |
+| 5 | Return `sending` rows to `pending` | |
+| 6 | Not done | Executor |
+
+- Idempotency records older than 30 days are deleted in the same transaction as steps 4 and 5.
+- `pid_started_at` is field 22 of `/proc/<pid>/stat` (ticks after boot). It is not converted to a time. Only Linux is checked. On other systems every `running` task counts as dead.
 
 ### 5.8 Sockets
 
@@ -259,9 +280,13 @@ export function transition(id: TaskId, req: TransitionRequest): Result<TaskView>
 export function cancelTask(id: TaskId, actor: Actor, key: string): Result<TaskView>; // checks remote first when merging
 
 // packages/core/src/usecases/leases.ts
-export function acquireLeases(task: TaskId, resources: string[]): Result<Lease[]>;   // in key order
-export function renewLeases(task: TaskId): Result<void>;
-export function releaseLeases(task: TaskId): void;
+export function acquireLeases(db, task: TaskId, resources: string[], now?): Result<Lease[]>;   // in key order, all or none
+export function renewLeases(db, task: TaskId, leases: Lease[], now?): Result<Lease[]>;
+export function releaseLeases(db, task: TaskId): Result<void>;
+
+// packages/core/src/outbox/worker.ts, packages/core/src/usecases/recovery.ts (W1-2c)
+export function drainOutbox(db, senders: Record<string, Sender>, now?): Promise<number>;
+export function recover(db, now?, started?): Result<Recovery>;
 
 // packages/core/src/usecases/gateway.ts
 export function proposeApproval(task: TaskId, proposal: ApprovalProposal): Result<ApprovalId>;
@@ -300,8 +325,8 @@ Commands (§8.6): `fw task create|ready|resume|cancel|stop`, `fw run`, `fw statu
 |---|---|---|
 | O-01 | Try all 110 state pairs | Only the 31 allowed succeed; the rest give `FW-E-TRANSITION` |
 | O-02 | SIGKILL the process right before and after each transition | After restart, state and events agree |
-| O-03 | Two workers process the same outbox row | One PR (receiver's idempotency key) |
-| O-04 | Acquire a new lease after expiry, then write with the old fencing token | Rejected |
+| O-03 | Two workers process the same outbox row | One PR (receiver's idempotency key). W1-2c checks it with a fake receiver in the test |
+| O-04 | Acquire a new lease after expiry, then write with the old fencing token | Rejected. W1-2c checks the refused renewal of the old token and a fake receiver |
 | O-05 | (API mode) 100 concurrent reservations, cap 10 | Tested in DS-16. In subscription mode, PL-01 and 02 |
 | O-06 | Base branch changes | Earlier CI and reviews void; back to `verifying` (with DS-11 and DS-13) |
 | O-07 | Try changing events, approvals, budget, or taint with `REPLACE` statements | Code check fails. Even if run directly, triggers reject |
@@ -337,8 +362,8 @@ Commands (§8.6): `fw task create|ready|resume|cancel|stop`, `fw run`, `fw statu
 | 1. Monorepo, CI (PR 01, W1-1), schema-generated types (PR 02, W1-2) | → verify: install, test, type check pass in a fresh clone |
 | 2. Migrations, connection rules, single-writer lock (PR 03, W1-2) | → verify: a second process is refused the lock, `foreign_keys` check test. The exit code of Extra-1 is checked when the `fw-core` entry point is built |
 | 3. Transitions, triggers, event chain (PR 04, W1-2b) | → verify: O-01, O-02, O-07 (events, taint), NFR-02, NFR-07, Extra-2 |
-| 4. outbox, recovery (PR 05, W1-2c) | → verify: O-03 |
-| 5. Leases (PR 06, W1-2c) | → verify: O-04; 1 of 50 concurrent leases succeeds as in Appendix E.4 |
+| 4. outbox, recovery (PR 05, W1-2c) | → verify: O-03 (`packages/core/test/outbox.test.ts`, `recovery.test.ts`) |
+| 5. Leases (PR 06, W1-2c) | → verify: O-04; 1 of 50 concurrent leases succeeds as in Appendix E.4 (`packages/core/test/leases.test.ts`) |
 | 6. Sockets and task tokens (W1-2d) | → verify: Extra-4, message size and rate limits |
 | 7. Gateway (W1-2d) | → verify: Extra-3; approval files match the DS-04 format |
 

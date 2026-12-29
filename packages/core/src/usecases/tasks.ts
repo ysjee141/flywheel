@@ -2,16 +2,16 @@
 import { randomBytes } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { validate, type Task } from "../../../schemas/src/index.ts";
-import { appendEvent, insertTask, once, readTask, updateState } from "../adapters/sqlite/store.ts";
+import { appendEvent, insertOutbox, insertTask, once, readTask, updateState } from "../adapters/sqlite/store.ts";
 import { canonical, sha256 } from "../domain/event.ts";
 import { FwError, type Result, type TaskView, type TransitionRequest } from "../domain/task.ts";
 
 const B32 = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-/** tsk_ + ULID: 48 bits of time, 80 random bits. */
-function taskId(now: number): string {
+/** A prefix + ULID: 48 bits of time, 80 random bits. */
+export function newId(prefix: string, now: number): string {
   let n = (BigInt(now) << 80n) | BigInt(`0x${randomBytes(10).toString("hex")}`), s = "";
   for (let i = 0; i < 26; i++, n >>= 5n) s = B32[Number(n & 31n)] + s;
-  return `tsk_${s}`;
+  return `${prefix}_${s}`;
 }
 
 function checkSpec(spec: unknown): Task {
@@ -25,7 +25,7 @@ function checkSpec(spec: unknown): Task {
 
 export function createTask(db: DatabaseSync, spec: unknown, actor: string, key: string): Result<TaskView> {
   return once(db, key, { op: "createTask", spec, actor }, () => {
-    const t = checkSpec(spec), at = Date.now(), id = taskId(at), spec_json = canonical(t);
+    const t = checkSpec(spec), at = Date.now(), id = newId("tsk", at), spec_json = canonical(t);
     insertTask(db, { ...t, id, spec_json }, at);
     appendEvent(db, key, { type: "task.created", actor, task_id: id, payload: { version: 1, spec_sha256: sha256(spec_json) }, at });
     return readTask(db, id)!;
@@ -37,8 +37,9 @@ export function transition(db: DatabaseSync, id: string, req: TransitionRequest)
   return once(db, key, { op: "transition", id, ...rest, resumeState, payload }, () => {
     const at = Date.now();
     if (!updateState(db, id, req, at)) throw new FwError("FW-E-CONFLICT", `${id} is not ${req.from} at version ${req.version}`);
-    appendEvent(db, key, { type: "task.transition", actor: req.actor, task_id: id, at,
-      payload: { from: req.from, to: req.to, resume_state: resumeState, version: req.version + 1, data: payload } });
+    const seq = appendEvent(db, key, { type: "task.transition", actor: req.actor, task_id: id, at,
+      payload: { from: req.from, to: req.to, resume_state: resumeState, version: req.version + 1, data: payload, ...(req.retry && { retry: true }) } });
+    req.outbox?.forEach((o, i) => insertOutbox(db, { id: newId("obx", at), event_seq: seq, kind: o.kind, key: `${key}#${i}`, payload: o.payload }, at));
     return readTask(db, id)!;
   });
 }

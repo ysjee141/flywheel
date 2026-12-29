@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01MA3J81KETGFBVTM2Y11X99JR",
+  "head_sha": "9e1a9e1ccff138c349a49633ab31323c604ad8ed",
+  "reviewer": {
+    "vendor": "openai",
+    "model": "GPT-6",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "`packages/core/src/usecases/leases.ts`는 자원을 중복 제거·정렬하고 단일 `write` 트랜잭션 안에서 획득한다(패치 451–456행). 임대 구현과 만료·다중 자원 시험이 diff에 포함되어 있다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "`renewLeases`는 각 임대 갱신 실패 시 `FW-E-CONFLICT`를 던져 트랜잭션 전체를 되돌린다(패치 459–465행). AC-2 시험은 만료 시점과 구 토큰을 확인한다(패치 616–627행)."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "`0002_outbox_lease.sql`의 카운터·임대 트리거가 중복 삽입, 토큰 변경과 카운터 삭제를 막는다(패치 955–976행). 시험은 직접 SQL 변형과 50개 프로세스 경쟁을 반복 확인한다(패치 638–684행)."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "`transition`은 이벤트 seq를 받은 뒤 각 outbox 행을 같은 `once` 작업 안에서 삽입한다(패치 547–554행). 시험은 거부된 전이와 동일 키 재요청에서 행이 추가되지 않는지 확인한다(패치 698–719행)."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "작업자는 성공·실패를 기록하고 5회째 실패에 `outbox.dead` 이벤트를 추가한다(패치 421–434행). 시험은 재시도 간격, 기한 전 미전송, dead 전이를 확인한다(패치 721–747행)."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "pass",
+      "evidence": "행을 `sending`으로 가져오는 동작은 쓰기 트랜잭션에서 조건부 수행된다(패치 125–131행). 두 작업자의 200행 경쟁과 전송 뒤 SIGKILL 복구를 시험한다(패치 751–776행)."
+    },
+    {
+      "criterion": "AC-7",
+      "result": "pass",
+      "evidence": "삽입·상태 전이·업데이트·삭제 트리거가 outbox 행 재삽입, 상태 역행과 내용 변경을 거부한다(패치 933–948행). 업데이트 트리거는 상태 변경 없이 필드만 바꾸는 것도 거부하며 시험은 재시도 시각·참조·오류 필드도 검사한다(패치 745–748행)."
+    },
+    {
+      "criterion": "AC-8",
+      "result": "pass",
+      "evidence": "복구는 프로세스 시작 틱이 없거나 일치하지 않는 running 작업을 재대기시키고, 검토 상태 목록과 만료 임대·sending 행·오래된 멱등 기록을 처리한다(패치 492–521행). 시험은 두 번째 실행도 확인한다(패치 842–878행)."
+    },
+    {
+      "criterion": "AC-9",
+      "result": "pass",
+      "evidence": "`firstBrokenEvent`는 JSON 파싱 실패 시 해당 seq를 반환한다(패치 121–128행). `recover`는 빠른 검사 또는 이벤트 사슬 검사 실패 시 쓰기 전에 읽기 전용 결과를 반환한다(패치 487–491행). 이전 라운드의 비 JSON payload finding은 이 변경과 회귀 시험으로 수정됐다(패치 898–908행)."
+    },
+    {
+      "criterion": "AC-10",
+      "result": "pass",
+      "evidence": "계획서 한·영 §8.7과 DS-10 한·영판의 획득 방식, 상태 트리거, 복구 범위 및 W1-2c 범위 변경이 patch.diff에 포함되어 있다(패치 1–260행, 977–1015행). 한국어·영어 항목이 대응한다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "medium",
+      "file": "packages/db/migrations/0002_outbox_lease.sql",
+      "line": 46,
+      "claim": "업데이트 트리거가 허용 상태 전이마다 시도 횟수를 1씩 올리는 것도 허용한다. 따라서 DB에 직접 `pending → sending(attempts=1) → pending(attempts=2)`를 반복해 실제 전송 실패 없이 attempts를 5까지 올릴 수 있다. 그 뒤 작업자가 실패를 처리하면 attempts=6이 되어 테이블 CHECK 제약에 걸리고, 예외가 catch 블록 밖으로 전파되어 해당 행은 `sending`에 남는다.",
+      "reproduction": "outbox에 pending 행(attempts=0)을 둔 DB에서 아래 SQL을 5회 반복한다: `UPDATE outbox SET status='sending', attempts=attempts+1 WHERE id='<id>'; UPDATE outbox SET status='pending' WHERE id='<id>';`. 두 UPDATE는 허용 트리거를 통과한다. 이후 `drainOutbox(db, { '<kind>': async () => { throw new Error('fail'); } })`를 실행하면 attempts=6 저장이 CHECK 제약 위반으로 실패하고, 행은 `sending`에 고착된다."
+    }
+  ]
+}

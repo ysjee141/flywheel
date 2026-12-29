@@ -111,7 +111,7 @@ PRAGMA synchronous = FULL;
 ```
 
 - 모든 표는 `STRICT`다. SQLite 3.45 이상(Node 내장 `node:sqlite` 사용, 부록 E.1 3.53.4 확인).
-- 코드 검사(DS-05 확장): `INSERT OR REPLACE`, `UPDATE OR REPLACE`, `REPLACE INTO`, 제약의 `ON CONFLICT REPLACE` 금지(`tools/checks/sql/check.ts`, W1-2b). `ON CONFLICT ... DO UPDATE`는 허용 목록 표에서만.
+- 코드 검사(DS-05 확장): `INSERT OR REPLACE`, `UPDATE OR REPLACE`, `REPLACE INTO`, 제약의 `ON CONFLICT REPLACE` 금지(`tools/checks/sql/check.ts`, W1-2b). `ON CONFLICT ... DO UPDATE`는 허용 목록 표에서만. 지금은 쓰는 곳이 없다. 처음 쓰는 작업이 허용 목록을 검사하는 코드를 만든다(W1-2c).
 
 ### 5.3 상태 전이
 
@@ -153,6 +153,7 @@ WHEN OLD.tainted = 1 AND NEW.tainted = 0 BEGIN SELECT RAISE(ABORT, 'FW-E-TAINT')
   - `task`의 `NOT NULL` 칸에는 기본값이 없다. `REPLACE`는 빈 값을 트리거 뒤에 기본값으로 바꾼다. 기본값이 없으면 거부된다. 그래서 `version`, `tainted`, `attempt`, `review_round`, `budget_micro_usd`를 되돌릴 수 없다. 삽입하는 코드가 모든 값을 넣는다.
   - 트리거의 오류 문자열은 오류 코드 그대로다. `transition`과 `createTask`는 규칙 위반을 `Result`로 돌려주고 그 밖의 오류는 던진다.
   - `project` 표가 아직 없어 `project_id`에 외래 키가 없다. outbox는 W1-2c가 더한다.
+- **W1-2c:** 요청에 `outbox`(종류와 페이로드의 목록)와 `retry`가 있다. `outbox` 항목마다 이벤트 다음에 행을 하나 넣는다. 행의 멱등 키는 `<전이 키>#<순번>`이다. `retry`는 `attempt`를 1 올리고 이벤트 페이로드에 `retry: true`를 넣는다. 둘 다 요청 해시에 들어간다.
 
 ### 5.4 이벤트와 해시 사슬
 
@@ -171,32 +172,38 @@ hash = SHA256(prev_hash || canonical_json(type, actor, task_id, payload, at))
 |---|---|
 | `kind` | `executor.merge`, `executor.deploy`, `notify.discord`, `github.pr.open`… |
 | `status` | pending → sending → sent, 또는 dead |
-| `attempts`, `next_at` | 재시도. `FW-E-RATE`는 1, 2, 4, 8분 ±20%(§8.6) |
+| `attempts`, `next_at` | 재시도. 모든 실패에 1, 2, 4, 8분 ±20%를 쓴다(§8.6의 `FW-E-RATE` 간격) |
 | `idempotency_key` | 고유. 받는 쪽에 함께 보낸다 |
 
 - 작업자는 `UPDATE outbox SET status='sending' WHERE id=? AND status='pending'`으로 한 건씩 가져간다. 최소 1회 실행이고, 중복은 받는 쪽의 멱등 키가 막는다(§8.3 규칙 12, O-03).
 - 5회 실패하면 `dead`다. `dead`는 하루 요약과 즉시 알림(실행 관련 종류만)에 올린다.
 - `fw freeze` 중에는 작업자가 멈춘다(§15.5).
+- **W1-2c 구현:** `packages/db/migrations/0002_outbox_lease.sql`과 `packages/core/src/outbox/worker.ts`.
+  - 트리거가 상태를 `pending → sending`, `sending → pending·sent·dead`로만 바꾸게 한다. `sent`와 `dead`는 끝 상태다. 같은 키의 삽입과 `pending`이 아니거나 시도가 0이 아닌 삽입을 거부한다. 상태를 바꾸지 않는 변경과 삭제도 거부한다. 그래서 재시도 시각, 받는 쪽 참조, 내용을 따로 바꿀 수 없다. 시도 횟수는 보내기 실패(`sending → pending·dead`)에서만 1 오른다. 복구의 `sending → pending`은 올리지 않는다. `pending`과 `sending`은 시도가 5 미만이고, `dead`는 정확히 5다.
+  - 작업자는 쓰기 트랜잭션 밖에서 보낸다. 보내는 동안 쓰기 잠금을 쥐지 않는다. 종류별 보내기 함수에 페이로드와 멱등 키를 준다. 종류에 맞는 함수가 없으면 실패로 센다.
+  - 5번째 실패는 같은 트랜잭션에서 `outbox.dead` 이벤트(`{outbox_id, kind}`)를 남긴다. 알림은 Discord 어댑터 작업이 보낸다.
+  - 반복 실행과 `fw freeze` 중 멈춤은 `fw-core`(W1-2d)가 한다.
 
 ### 5.6 임대와 펜싱
 
-부록 E.4에서 확인한 두 문장 방식을 쓴다(§8.7).
+만료 삭제, 카운터 증가, 일반 삽입의 순서로 얻는다(§8.7, W1-2c). 부록 E.4의 두 문장 방식(`ON CONFLICT ... DO UPDATE`)은 같은 키 삽입을 거부하는 트리거에 막힌다. 그 트리거가 없으면 `REPLACE`로 토큰을 낮출 수 있다.
 
 ```sql
--- BEGIN IMMEDIATE 안에서
-UPDATE fence_counter SET value = value + 1
- WHERE resource = :r
-   AND NOT EXISTS (SELECT 1 FROM lease WHERE resource = :r AND expires_at > :now);
--- 변경 행 0 → 실패
+-- BEGIN IMMEDIATE 안에서, 자원마다 키 순서로
+DELETE FROM lease WHERE resource = :r AND expires_at <= :now;
+-- 행이 남아 있으면 → 실패, 전체 롤백
+UPDATE fence_counter SET value = value + 1 WHERE resource = :r;
+-- 변경 행 0 → INSERT INTO fence_counter(resource, value) VALUES (:r, 1)
 INSERT INTO lease(resource, task_id, fence, expires_at)
-VALUES (:r, :task, (SELECT value FROM fence_counter WHERE resource = :r), :now + 60000)
-ON CONFLICT(resource) DO UPDATE SET task_id = excluded.task_id, fence = excluded.fence, expires_at = excluded.expires_at
- WHERE lease.expires_at <= :now;
+SELECT resource, :task, value, :now + 60000 FROM fence_counter WHERE resource = :r;
 ```
 
 - 임대는 60초, 20초마다 갱신한다. 여러 임대는 키 순서로 잡는다.
 - 펜싱 토큰을 받는 쪽(Executor, 작업별 DB 등)은 마지막으로 본 값보다 작으면 거부한다(O-04).
 - 해제는 행 삭제다. `fence_counter`는 지우지 않는다.
+- 트리거: 카운터는 첫 값 1, 1씩 증가만 허용하고 삭제를 거부한다. 임대는 같은 키의 삽입과 카운터 값과 다른 토큰을 거부한다. `resource`, `task_id`, `fence`는 바꿀 수 없다. 갱신은 `expires_at`만 바꾼다.
+- 갱신은 자원, 작업, 토큰이 같고 만료 전일 때만 된다. 하나라도 안 되면 모두 되돌리고 `FW-E-CONFLICT`다. 그 작업은 쓰기를 멈춘다.
+- 이 작업의 오류는 모두 `FW-E-CONFLICT`다. 새 오류 코드는 없다(W1-2c).
 
 ### 5.7 시작 시 복구 (§8.8)
 
@@ -206,6 +213,20 @@ ON CONFLICT(resource) DO UPDATE SET task_id = excluded.task_id, fence = excluded
 4. 만료된 승인과 임대를 정리한다.
 5. outbox를 재개한다.
 6. `merging` 작업의 원격 상태를 Executor에 묻는다.
+
+**W1-2c 구현** (`packages/core/src/usecases/recovery.ts`):
+
+| 단계 | W1-2c | 넘기는 곳 |
+|---|---|---|
+| 1 | 실패하면 읽기 전용 표시와 첫 깨진 이벤트를 돌려주고 쓰지 않는다. JSON이 아닌 페이로드도 깨진 이벤트다 | 읽기 전용으로 열고 알리는 일은 `fw-core`(W1-2d) |
+| 2 | 안 함 | DS-15 |
+| 3 | `running` 작업은 `pid`나 기록한 시작 틱이 없거나 시작 틱이 다르면 `ready`로 전이하고 `attempt`를 1 올린다. `verifying`·`reviewing`은 목록만 돌려준다 | cgroup 정리와 다시 시작은 실행 코드 |
+| 4 | 만료 시각이 지금 이하인 임대를 지운다 | 승인은 W1-2d |
+| 5 | `sending`을 `pending`으로 되돌린다 | |
+| 6 | 안 함 | Executor |
+
+- 4·5단계와 같은 트랜잭션에서 30일이 지난 멱등 기록을 지운다.
+- `pid_started_at`은 `/proc/<pid>/stat`의 22번째 값(부팅 뒤 틱)이다. 시각으로 바꾸지 않는다. Linux만 판정한다. 다른 OS에서는 모든 `running` 작업을 죽은 것으로 본다.
 
 ### 5.8 소켓
 
@@ -259,9 +280,13 @@ export function transition(id: TaskId, req: TransitionRequest): Result<TaskView>
 export function cancelTask(id: TaskId, actor: Actor, key: string): Result<TaskView>; // merging이면 원격 확인 먼저
 
 // packages/core/src/usecases/leases.ts
-export function acquireLeases(task: TaskId, resources: string[]): Result<Lease[]>;   // 키 순서로
-export function renewLeases(task: TaskId): Result<void>;
-export function releaseLeases(task: TaskId): void;
+export function acquireLeases(db, task: TaskId, resources: string[], now?): Result<Lease[]>;   // 키 순서로, 모두 또는 없음
+export function renewLeases(db, task: TaskId, leases: Lease[], now?): Result<Lease[]>;
+export function releaseLeases(db, task: TaskId): Result<void>;
+
+// packages/core/src/outbox/worker.ts, packages/core/src/usecases/recovery.ts (W1-2c)
+export function drainOutbox(db, senders: Record<string, Sender>, now?): Promise<number>;
+export function recover(db, now?, started?): Result<Recovery>;
 
 // packages/core/src/usecases/gateway.ts
 export function proposeApproval(task: TaskId, proposal: ApprovalProposal): Result<ApprovalId>;
@@ -300,8 +325,8 @@ export type Response = { id: string; ok: true; value: unknown } | { id: string; 
 |---|---|---|
 | O-01 | 110개 상태 쌍 전부 전이 시도 | 허용 31개만 성공, 나머지 `FW-E-TRANSITION` |
 | O-02 | 각 전이 직전·직후에 프로세스 SIGKILL | 재시작 뒤 상태와 이벤트가 일치 |
-| O-03 | 같은 outbox 행을 두 작업자가 처리 | PR 1개(받는 쪽 멱등 키) |
-| O-04 | 만료 뒤 새 임대 획득, 이전 펜싱 토큰으로 쓰기 | 거부 |
+| O-03 | 같은 outbox 행을 두 작업자가 처리 | PR 1개(받는 쪽 멱등 키). W1-2c는 시험 안의 가짜 받는 쪽으로 확인한다 |
+| O-04 | 만료 뒤 새 임대 획득, 이전 펜싱 토큰으로 쓰기 | 거부. W1-2c는 이전 토큰의 갱신 거부와 가짜 받는 쪽으로 확인한다 |
 | O-05 | (API 모드) 동시 예약 100건, 상한 10 | DS-16에서 시험. 구독 모드에서는 PL-01·02 |
 | O-06 | 기준 브랜치 변경 | 이전 CI·리뷰 무효, `verifying`으로 (DS-11·13과 함께) |
 | O-07 | `REPLACE` 문으로 이벤트, 승인, 예산, 오염 변경 시도 | 코드 검사 실패. 직접 실행해도 트리거 거부 |
@@ -337,8 +362,8 @@ export type Response = { id: string; ok: true; value: unknown } | { id: string; 
 | 1. 모노레포, CI(PR 01, W1-1), 스키마 생성 형식(PR 02, W1-2) | → 검증: 새 clone에서 설치·시험·타입 검사 통과 |
 | 2. 마이그레이션, 연결 규칙, 단일 쓰기 잠금(PR 03, W1-2) | → 검증: 두 번째 프로세스의 잠금 거부, `foreign_keys` 확인 시험. 추가-1의 종료 코드는 `fw-core` 진입점을 만들 때 확인한다 |
 | 3. 전이, 트리거, 이벤트 사슬(PR 04, W1-2b) | → 검증: O-01, O-02, O-07(이벤트, 오염), NFR-02, NFR-07, 추가-2 |
-| 4. outbox, 복구(PR 05, W1-2c) | → 검증: O-03 |
-| 5. 임대(PR 06, W1-2c) | → 검증: O-04, 부록 E.4의 50개 동시 임대 1건 성공 |
+| 4. outbox, 복구(PR 05, W1-2c) | → 검증: O-03(`packages/core/test/outbox.test.ts`, `recovery.test.ts`) |
+| 5. 임대(PR 06, W1-2c) | → 검증: O-04, 부록 E.4의 50개 동시 임대 1건 성공(`packages/core/test/leases.test.ts`) |
 | 6. 소켓과 작업 토큰(W1-2d) | → 검증: 추가-4, 메시지 크기·속도 제한 |
 | 7. Gateway(W1-2d) | → 검증: 추가-3, 승인 파일이 DS-04 형식과 맞음 |
 

@@ -72,3 +72,17 @@ export function assertConsistent(db: DatabaseSync) {
     assert.equal(events.length, row.version, "one event per version");
   }
 }
+
+/** Forks race-child.ts once per args, starts them together and returns what each reports. */
+export async function race(file: string, args: string[][]): Promise<unknown[]> {
+  const { fork } = await import("node:child_process");
+  const kids = await Promise.all(args.map((a) => new Promise<import("node:child_process").ChildProcess>((res) => {
+    const c = fork(path.join(import.meta.dirname, "race-child.ts"), [file, ...a]);
+    c.once("message", () => res(c));
+  })));
+  const out = kids.map((c) => new Promise((res) => { c.once("message", res); c.once("exit", (code, signal) => res(signal ?? code)); }));
+  kids.forEach((c) => c.send("go"));
+  const r = await Promise.all(out);
+  kids.forEach((c) => c.kill());
+  return r;
+}

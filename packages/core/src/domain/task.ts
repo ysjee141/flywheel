@@ -18,4 +18,8 @@ export interface TransitionRequest {
   resumeState?: ResumeState;
   /** IDs and numbers only, no personal data (plan 10.11 rule 5). */
   payload?: Record<string, unknown>;
+  /** Adds one to the task's attempt count (start-up recovery of a dead run, plan 8.8). */
+  retry?: boolean;
+  /** External work, queued in the same transaction (DS-10 5.3 step 5, 5.5). */
+  outbox?: { kind: string; payload: Record<string, unknown> }[];
 }
