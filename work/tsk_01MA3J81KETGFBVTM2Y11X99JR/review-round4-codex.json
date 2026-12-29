@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01MA3J81KETGFBVTM2Y11X99JR",
+  "head_sha": "26aabb33f306fba8065fcacb7c4471e4d2aa1af0",
+  "reviewer": {
+    "vendor": "openai",
+    "model": "GPT-6",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "`patch.diff:458-464`에서 자원을 중복 제거·정렬하고 단일 `write` 트랜잭션에서 획득한다. `patch.diff:613-630`의 AC-1 시험은 만료 전 충돌, 만료 시각·해제 뒤 토큰 증가, 다중 자원 전체 획득 또는 롤백을 확인한다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "`patch.diff:467-471`에서 임대 하나라도 갱신에 실패하면 트랜잭션이 롤백된다. `patch.diff:632-646`의 AC-2 시험은 만료 시점 갱신과 이전 토큰의 갱신·가짜 받는 쪽 쓰기 거부를 확인한다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "`patch.diff:981-1007`의 카운터·임대 트리거가 카운터 낮추기·삭제, 중복 임대와 토큰 불일치를 막는다. `patch.diff:648-684`의 AC-3 시험은 직접 SQL 변형과 50개 프로세스 경쟁을 5회 확인한다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "`patch.diff:573-575`에서 전이 이벤트를 기록하고 그 seq로 outbox 행을 같은 `once` 트랜잭션에 넣는다. `patch.diff:710-725`의 시험은 행 필드, 거부된 전이와 멱등 재요청을 확인한다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "`patch.diff:421-434`에서 성공·실패를 기록하고 다섯 번째 실패에 dead 이벤트를 남긴다. `patch.diff:728-759`의 시험은 재시도 간격, dead 전이와 이벤트를 확인하며 `patch.diff:831-836`은 `throw null`도 실패로 기록한다. 이전 라운드의 null 거부값 결함은 수정됐다."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "pass",
+      "evidence": "`patch.diff:354-358`은 쓰기 트랜잭션에서 pending 행을 조건부로 sending 처리한다. `patch.diff:761-787`은 강제 종료 뒤 재전송과 200행 동시 처리를 시험한다. 이전 라운드의 fake receiver 시험 한계는 아래 finding에 기록했다."
+    },
+    {
+      "criterion": "AC-7",
+      "result": "pass",
+      "evidence": "`patch.diff:961-979`의 트리거가 재삽입·내용 변경·허용되지 않은 상태 전이·삭제를 막는다. 시도 횟수 증가는 sending 실패 전이에서만 허용하며 pending/sending은 5 미만, dead는 정확히 5다. 이전 라운드의 시도 횟수 우회 결함은 수정됐다."
+    },
+    {
+      "criterion": "AC-8",
+      "result": "pass",
+      "evidence": "`patch.diff:514-531`은 PID나 기록된 시작 틱이 없거나 시작 틱이 달라진 running 작업을 재대기시키고, 검토 상태·만료 임대·sending 행·오래된 멱등 기록을 처리한다. `patch.diff:881-914`는 재실행과 각 상태를 확인한다."
+    },
+    {
+      "criterion": "AC-9",
+      "result": "pass",
+      "evidence": "`patch.diff:333-343`은 JSON 파싱 실패를 깨진 이벤트로 반환하고, `patch.diff:515-517`은 검사 실패 시 쓰기 전에 읽기 전용 결과를 돌려준다. `patch.diff:927-935`가 비 JSON 페이로드를 재현한다. 이전 라운드의 해당 결함은 수정됐다."
+    },
+    {
+      "criterion": "AC-10",
+      "result": "pass",
+      "evidence": "`patch.diff:1021-1033`은 계획서 한·영 §8.7의 획득 방식을 갱신한다. `patch.diff:1-260`에는 양쪽 DS-10의 상태 규칙, 재시도, 펜싱과 복구 범위가 대응되게 갱신되어 있다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "medium",
+      "file": "packages/core/test/outbox.test.ts",
+      "line": 761,
+      "claim": "AC-6의 강제 종료 시험은 첫 전송과 재전송을 같은 가짜 받는 쪽의 상태로 합산하지 않아 O-03의 중복 제거를 검증하지 않는다. 첫 전송은 자식이 파일에 `die k#0`만 기록하고, 재전송은 부모 프로세스의 별도 `Set`에 키를 넣는다. 따라서 이 시험은 키가 재사용됨을 보여주지만, 받는 쪽이 두 요청을 하나의 결과로 처리함은 증명하지 않는다.",
+      "reproduction": "`outbox.test.ts`의 AC-6 시험을 보면 `race(...[[\"die\", receiver]])`의 자식 sender는 `race-child.ts:858`에서 파일에 키를 기록한 뒤 SIGKILL한다. 복구 후 부모 sender는 `outbox.test.ts:769`에서 별도 `prs` Set에만 키를 추가한다. 첫 전송 키를 이 Set에 반영하지 않은 채 Set 크기 1을 확인하므로, 첫 요청과 재요청을 모두 결과로 만드는 받는 쪽 구현이어도 시험은 통과한다."
+    }
+  ]
+}

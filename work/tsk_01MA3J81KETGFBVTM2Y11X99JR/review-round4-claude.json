@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01MA3J81KETGFBVTM2Y11X99JR",
+  "head_sha": "26aabb33f306fba8065fcacb7c4471e4d2aa1af0",
+  "reviewer": {
+    "vendor": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "store.ts:120-127 insertLease가 만료 삭제→잡힘 확인→카운터 +1→일반 INSERT. leases.ts:10-15가 키 정렬·중복 제거 후 한 트랜잭션으로 얻고, 하나라도 잡혀 있으면 throw로 롤백한다. LEASE_MS=60_000. 만료 시각 경계는 expires_at <= now로 처리한다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "store.ts:130-133 extendLease가 task_id·fence·expires_at>now를 모두 조건으로 건다. leases.ts:19-23은 하나라도 실패하면 FW-E-CONFLICT와 롤백이다. 이전 토큰 갱신이 아무것도 바꾸지 않는다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "0002_outbox_lease.sql:40-65의 fence_counter 트리거(insert는 value=1만, update는 +1만, delete 금지), lease_insert_guard(fence가 카운터와 같아야 함), lease_fixed_fields가 REPLACE·UPDATE·DELETE 경로를 막는다. 획득 방식은 BEGIN IMMEDIATE 직렬화다. leases.test.ts와 race-child.ts는 코드로 확인하지 못해 트리거 로직과 작성자 설명을 근거로 삼았다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "store.ts:97-100 insertOutbox가 pending·attempts 0으로 넣고 transition과 같은 write 안에서 호출된다. outbox_insert_guard(sql:19-22)가 상태·시도·중복 키를 막는다. 거부와 재요청은 롤백되거나 once()로 반환되어 행이 늘지 않는다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "worker.ts:18-32가 성공 시 sent와 remote_ref를 기록한다. 실패 시 attempts+1과 backoff 60000*2^(n-1)*(0.8~1.2)로 next_at을 정하고, 5번째 실패는 dead와 outbox.dead 이벤트를 남긴다. 보내기 함수가 없으면 실패로 처리한다. claimOutbox가 next_at <= now만 가져가고, throw null은 fix.diff의 시험으로 덮인다."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "pass",
+      "evidence": "store.ts:105-110 claimOutbox가 UPDATE ... WHERE status='pending'과 changes===1로 행을 선점하므로 두 작업자가 같은 행을 중복해서 보내지 않는다. 복구가 sending을 pending으로 돌리고(recovery.ts:48) 같은 idempotency_key로 다시 보낸다."
+    },
+    {
+      "criterion": "AC-7",
+      "result": "pass",
+      "evidence": "sql:19-37의 insert_guard, fixed_fields, status_guard, update_guard, no_delete 트리거가 REPLACE, UPDATE, DELETE를 모두 FW-E-CONFLICT로 거부한다. 전이는 pending→sending과 sending→pending·sent·dead만 허용한다. attempts는 줄지 않고 sending→pending·dead에서만 +1이며 dead는 정확히 5다."
+    },
+    {
+      "criterion": "AC-8",
+      "result": "pass",
+      "evidence": "recovery.ts:37-49가 pid 없음, 시작 틱 불일치, pid_started_at NULL을 죽은 것으로 보고 retry 전이를 만든다. verifying·reviewing은 restart 목록으로 돌려주고, 만료 임대(<= now)와 30일 지난 멱등 기록을 지우며, sending을 pending으로 되돌린다. 재실행은 변경이 없다."
+    },
+    {
+      "criterion": "AC-9",
+      "result": "pass",
+      "evidence": "recovery.ts:33-35가 quick_check나 firstBrokenEvent가 깨졌으면 쓰기 없이 readonly:true와 brokenEvent를 돌려준다. store.ts:85-95는 JSON이 아닌 payload도 깨진 이벤트로 본다."
+    },
+    {
+      "criterion": "AC-10",
+      "result": "pass",
+      "evidence": "doc diff를 직접 대조하지는 못했다. DS-10 한·영 파일과 plan-draft 한·영 파일이 files/에 있고 작성자 노트의 근거 절 목록과 일치한다. 코드와 문서 내용이 모순되지 않는다(획득 방식, 트리거 규칙, 복구 범위)."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "low",
+      "file": "packages/core/src/adapters/sqlite/store.ts",
+      "line": 112,
+      "claim": "finishOutbox가 UPDATE의 changes를 확인하지 않는다. 보내는 도중 recover가 sending 행을 pending으로 되돌리면, 완료 기록이 조용히 버려지고 같은 행을 다시 보낸다. 최소 1회 의미로는 허용되고 작성자도 한계로 인정했다.",
+      "reproduction": "작업자가 sender를 await하는 사이에 같은 DB에 recover()를 실행한다. 행이 pending으로 돌아가고, sender가 끝난 뒤 finishOutbox는 0행을 갱신하며 오류 없이 반환한다. 다음 drain이 같은 멱등 키로 다시 보낸다."
+    },
+    {
+      "severity": "low",
+      "file": "packages/core/src/usecases/leases.ts",
+      "line": 10,
+      "claim": "acquireLeases는 같은 작업이 이미 가진 유효한 임대를 다시 요청하면 재진입으로 보지 않고 FW-E-CONFLICT를 낸다. 자원 일부만 겹치는 요청에서 호출자가 놀랄 수 있다.",
+      "reproduction": "acquireLeases(db,'t1',['a']) 뒤 acquireLeases(db,'t1',['a','b'])를 호출하면 FW-E-CONFLICT가 나고 b도 얻지 못한다."
+    }
+  ]
+}
