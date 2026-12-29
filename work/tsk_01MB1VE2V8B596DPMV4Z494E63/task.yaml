@@ -1,21 +1,98 @@
 id: tsk_01MB1VE2V8B596DPMV4Z494E63
 title: "W1-2d: 소켓, 작업 토큰, fw CLI, HITL Gateway"
 project: flywheel
-goal: "TODO: what this task achieves (10-1000 chars)"
+goal: >-
+  작업별 agent.sock 서버와 작업 토큰을 만든다(DS-10 5.8절, 계획서 §5.4.6). 소켓 공통 형식(4바이트 길이 접두 JSON, 1MiB),
+  토큰 확인과 인증 실패 처리, 속도·제안·연결·유휴 제한, 처리 함수가 없는 메서드의 거부, 트리거 거부의 이벤트 기록을 한다.
+  W1-2c의 O-03 시험을 보강한다. 리더 결정으로 W1-2d를 셋으로 나눴다: fw-core 진입점, control.sock, fw CLI는 W1-2e,
+  HITL Gateway는 W1-2f다. 제목은 나누기 전의 이름이다.
 risk: R2
 kind: feature
 workflow: fwb/build
 acceptance:
   - id: AC-1
-    given: TODO
-    when: TODO
-    then: TODO
-    verify:
-      kind: test
-      ref: TODO
+    given: "pending outbox 행과 받은 멱등 키를 파일에 기록하는 가짜 받는 쪽 하나"
+    when: "작업자가 받는 쪽에 보낸 뒤 sent를 기록하기 전에 SIGKILL하고, 복구 뒤 같은 받는 쪽으로 다시 보낸다"
+    then: "다시 보낼 때 같은 멱등 키를 쓴다. 받는 쪽에는 PR이 1건만 있고, 행은 sent이며 받는 쪽 참조가 그 PR이다(O-03)"
+    verify: { kind: test, ref: "packages/core/test/outbox.test.ts의 'AC-6 O-03' 시험(W1-2c의 시험 이름)" }
+  - id: AC-2
+    given: "agent.sock 서버"
+    when: "본문이 정확히 1MiB인 메시지, 길이가 1MiB+1인 접두, 여러 조각으로 나뉘거나 한 조각에 붙은 메시지, JSON이 아니거나 객체가 아니거나 정의되지 않은 필드가 있거나 필수 필드가 없는 메시지를 보낸다"
+    then: "1MiB 메시지는 처리한다. 1MiB를 넘는 길이는 본문을 받기 전에 연결을 끊는다. 나뉘거나 붙은 메시지는 각각 응답한다. 잘못된 메시지는 FW-E-INPUT(retryable false)이고 연결은 유지된다"
+    verify: { kind: test, ref: "packages/core/test/agent-socket.test.ts의 AC-2" }
+  - id: AC-3
+    given: "소켓 경로"
+    when: "서버를 시작하고, 그룹을 주어 시작하고, 닫는다. 죽은 프로세스가 남긴 소켓 파일과 일반 파일이 있는 경로로 시작한다"
+    then: "소켓 파일은 생길 때부터 0600이다. 그룹을 주면 그 그룹의 0660이다. 닫으면 파일이 없고 그 작업의 토큰이 폐기된다. 남은 소켓 파일은 지우고 시작한다. 일반 파일이면 시작을 거부하고 파일을 그대로 둔다"
+    verify: { kind: test, ref: "packages/core/test/agent-socket.test.ts의 AC-3" }
+  - id: AC-4
+    given: "작업 A의 agent.sock과 작업 A, B의 토큰"
+    when: "A의 토큰, B의 토큰, 폐기된 토큰, 임의 문자열, 토큰 없음으로 요청한다. 새 토큰을 발급한 뒤 다시 실패한다"
+    then: "A의 토큰만 메서드에 닿는다. 나머지는 FW-E-AUTH이고 응답에 다른 작업과 경로가 없다. 실패마다 agent.auth_failed 이벤트(reason만)가 남는다. 마지막 토큰 발급 뒤 3번째 실패에 A가 blocked(resume_state ready)가 되고 A의 토큰이 곧바로 폐기된다. 그 응답을 보낸 뒤 소켓이 닫힌다. 클라이언트가 3번째 요청 직후 끊어도 같다. B의 토큰은 그대로다(추가-4)"
+    verify: { kind: test, ref: "packages/core/test/agent-socket.test.ts의 AC-4" }
+  - id: AC-5
+    given: "agent.sock 서버와 주입한 시계"
+    when: "한 초 안에 hook.event 201번, 다른 메서드 11번을 보낸다. 다음 초에 다시 보낸다. 제안 메서드를 모두 24번 보낸다. 연결 9개를 연다. 연결을 유휴로 둔다"
+    then: "hook.event는 초당 200번, 다른 메서드는 메서드마다 초당 10번까지 받고 넘으면 FW-E-RATE(retryable true)다. 다음 초에는 다시 받는다. memory.propose와 approval.propose는 합해서 20번까지 받는다. 9번째 연결은 끊긴다. 유휴 연결은 끊긴다(기본 30초)"
+    verify: { kind: test, ref: "packages/core/test/agent-socket.test.ts의 AC-5" }
+  - id: AC-6
+    given: "처리 함수가 일부만 있는 agent.sock 서버"
+    when: "§5.4.6의 메서드 6개 밖의 메서드, 처리 함수가 없는 메서드, 처리 함수가 있는 메서드를 부른다. 처리 함수가 트리거에 거부되거나 예외를 던진다"
+    then: "목록 밖은 FW-E-INPUT, 처리 함수가 없으면 FW-E-UNSUPPORTED(retryable false, next 있음), 있으면 그 값을 {id, ok: true, value}로 돌려준다. 트리거 거부는 그 오류 코드로 응답하고 core.trigger_refused 이벤트(method, code)를 남긴다. 예외는 그 연결만 끊고 서버는 다음 연결을 받는다"
+    verify: { kind: test, ref: "packages/core/test/agent-socket.test.ts의 AC-6" }
+  - id: AC-7
+    given: "작업 토큰"
+    when: "발급하고, 같은 작업에 다시 발급하고, 폐기하고, 없는 작업에 발급한다. REPLACE INTO, INSERT OR REPLACE, 삽입, UPDATE, UPDATE OR REPLACE, DELETE로 토큰을 되살리거나 옮기거나 바꾸거나 지우려 한다"
+    then: "토큰은 256비트이고 DB와 이벤트에는 SHA-256만 있다. 다시 발급하면 이전 토큰이 폐기된다. 작업마다 살아 있는 토큰은 하나다. 없는 작업은 FW-E-INPUT이다. 모든 문이 FW-E-CONFLICT로 거부되고 표가 그대로다. 살아 있는 토큰의 폐기만 된다"
+    verify: { kind: test, ref: "packages/core/test/tokens.test.ts의 AC-7" }
+  - id: AC-8
+    given: "계획서(F.1, F.3), DS-10, DS-03의 한국어판과 영어판"
+    when: 읽는다
+    then: "F.3이 W1-2d를 W1-2d, W1-2e, W1-2f(각 6시간)로 나누고 F.1 규칙 11이 합계를 고친다(Phase 1 247시간, 전체 557시간). DS-10이 작업 토큰 표와 트리거, 메시지 형식과 응답, 오류 코드 FW-E-AUTH·FW-E-RATE·FW-E-UNSUPPORTED, 인증 실패 처리, 제한의 세부, 처리 함수가 없는 메서드, 7절 시그니처, 10절·12절의 W1-2d 상태, 작업 나누기를 적는다. DS-03의 hook.event 예시가 params 안에 내용을 둔다. 한국어판과 영어판의 내용이 같다"
+    verify: { kind: manual, ref: "patch.diff의 문서 변경" }
 verify:
-  - - TODO
+  - - node
+    - --test
+    - tools/fwb/test/
+    - tools/launch/test/
+    - tools/verify/github/test/
+    - packages/approval-verify/test/
+    - apps/approval-web/test/
+    - packages/sandbox/test/
+    - tools/checks/test/
+    - packages/schemas/test/
+    - packages/db/test/
+    - packages/core/test/
+    - evals/baseline/test/
+  - [node_modules/.bin/tsc, -p, tsconfig.json]
 change_scope:
-  modify: []
-  create: []
+  modify:
+    - packages/core/src/adapters/sqlite/store.ts
+    - packages/core/src/domain/task.ts
+    - packages/core/test/helpers.ts
+    - packages/core/test/outbox.test.ts
+    - packages/core/test/race-child.ts
+    - plan-draft.md
+    - plan-draft.en.md
+    - docs/design/DS-10-control-plane.md
+    - docs/design/en/DS-10-control-plane.md
+    - docs/design/DS-03-hook-entry-and-policy.md
+    - docs/design/en/DS-03-hook-entry-and-policy.md
+    - work/feedback.jsonl
+    - work/tsk_01MA3J81KETGFBVTM2Y11X99JR/retro.md
+    - work/tsk_01MA3J81KETGFBVTM2Y11X99JR/chain.jsonl
+  create:
+    - { path: packages/db/migrations/0003_task_token.sql, role: "task_token 표와 트리거" }
+    - { path: packages/core/src/usecases/tokens.ts, role: "작업 토큰", interface: "issueToken(db, task, now?): Result<string>; revokeToken(db, task, now?): Result<void>; tokenTask(db, token): string | undefined" }
+    - { path: packages/core/src/adapters/socket/protocol.ts, role: "소켓 공통 형식", interface: "frame(msg): Buffer; class Framer { push(chunk): Buffer[] | null }; parseRequest(body): Result<Request>; reply(id, r): Response" }
+    - { path: packages/core/src/adapters/socket/agent-server.ts, role: "작업별 agent.sock 서버", interface: "startAgentSocket(o: AgentSocketOptions): Promise<AgentSocket>" }
+    - { path: packages/core/test/agent-socket.test.ts, role: "agent.sock 시험" }
+    - { path: packages/core/test/tokens.test.ts, role: "작업 토큰 시험" }
   allowed_dirs: []
+non_goals:
+  - "fw-core 진입점(잠금, 시작 복구, 읽기 전용, outbox 작업자 반복), control.sock, fw CLI, 서비스 정의, OQ-01 정리. W1-2e"
+  - "HITL Gateway, approval·credential 표, approval-payload 스키마, approval.propose 처리. W1-2f"
+  - "agent.sock 각 메서드의 처리와 그 메서드의 입력 제한(memory.search limit ≤10, artifact.put ≤50MiB): W1-4(hook.event), W1-5(memory), DS-11·DS-12(checkpoint, artifact), W1-2f(approval)"
+  - "작업 폴더 만들기, 소켓을 샌드박스에 마운트하기, 토큰을 에이전트 환경 변수로 넘기기. 실행 코드(W1-3)"
+  - "다른 OS 사용자(fw-agent)의 실제 접속 시험과 macOS 확인. 이 PC에서 자동으로 할 수 없다"
+  - "fw-core 재시작 뒤 제안 수와 속도 창의 유지. 각 메서드의 주인 작업이 정한다"
