@@ -22,7 +22,7 @@ async function send(db: DatabaseSync, row: OutboxRow, senders: Record<string, Se
     const ref = await sender(JSON.parse(row.payload_json), row.idempotency_key);
     value(write(db, () => finishOutbox(db, row.id, "sent", { attempts: row.attempts, remote_ref: ref ?? null })));
   } catch (e) {
-    const attempts = row.attempts + 1, at = now(), last_error = String((e as Error).message ?? e).slice(0, 500);
+    const attempts = row.attempts + 1, at = now(), last_error = String((e as Error | null)?.message ?? e).slice(0, 500);
     value(write(db, () => {
       if (attempts < MAX_ATTEMPTS) return finishOutbox(db, row.id, "pending", { attempts, next_at: at + backoff(attempts), last_error });
       finishOutbox(db, row.id, "dead", { attempts, last_error });

@@ -136,3 +136,11 @@ test("AC-7: tries only go up on a failure, a live row has fewer than 5 and a dea
   assert.deepEqual({ ...rows(db)[0] }.status, "pending");
   db.close();
 });
+
+test("AC-5: a sender that throws something other than an Error still counts as a failure", async (t) => {
+  const db = open(tmpDb(t));
+  queue(db, 1, "k");
+  assert.equal(await drainOutbox(db, { "test.pr": async () => { throw null; } }), 1);
+  assert.deepEqual([rows(db)[0].status, rows(db)[0].attempts, rows(db)[0].last_error], ["pending", 1, "null"]);
+  db.close();
+});
