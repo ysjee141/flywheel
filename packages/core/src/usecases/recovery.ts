@@ -35,7 +35,8 @@ export function recover(db: DatabaseSync, now = Date.now(), started: (pid: numbe
   if (check.join() !== "ok" || brokenEvent !== null) return { ok: true, value: { readonly: true, brokenEvent, ...none } };
   const requeued: string[] = [];
   for (const t of db.prepare("SELECT id, version, pid, pid_started_at FROM task WHERE state = 'running'").all()) {
-    if (t.pid !== null && started(Number(t.pid)) === t.pid_started_at) continue;
+    // an unknown start time cannot rule out a reused PID, so it counts as gone
+    if (t.pid !== null && t.pid_started_at !== null && started(Number(t.pid)) === t.pid_started_at) continue;
     const r = transition(db, String(t.id), { from: "running", to: "ready", version: Number(t.version), actor: "fw-core", retry: true,
       idempotencyKey: `recover:${t.id}:${t.version}`, payload: { reason: "process_gone" } });
     if (!r.ok) return r;

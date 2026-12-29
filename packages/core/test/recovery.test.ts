@@ -15,14 +15,15 @@ const setPid = (db: ReturnType<typeof open>, id: string, pid: number | null, sta
 test("AC-8: running tasks whose process is gone or reused go back to ready with one more attempt; live ones stay", (t) => {
   const db = open(tmpDb(t));
   const gone = spawnSync(process.execPath, ["-e", "console.log(process.pid)"], { encoding: "utf8" }).stdout.trim();
-  const tasks = { none: taskIn(db, "running"), exited: taskIn(db, "running"), reused: taskIn(db, "running"), live: taskIn(db, "running") };
+  const tasks = { none: taskIn(db, "running"), exited: taskIn(db, "running"), unknown: taskIn(db, "running"), reused: taskIn(db, "running"), live: taskIn(db, "running") };
   setPid(db, tasks.exited.id, Number(gone), 1);
+  setPid(db, tasks.unknown.id, Number(gone), null);
   setPid(db, tasks.reused.id, process.pid, processStart(process.pid)! - 1);
   setPid(db, tasks.live.id, process.pid, processStart(process.pid));
   const verifying = taskIn(db, "verifying"), reviewing = taskIn(db, "reviewing");
   const r = value(recover(db));
-  assert.deepEqual([r.requeued, r.restart], [[tasks.none.id, tasks.exited.id, tasks.reused.id].sort(), [verifying.id, reviewing.id].sort()]);
-  for (const k of ["none", "exited", "reused"] as const)
+  assert.deepEqual([r.requeued, r.restart], [[tasks.none.id, tasks.exited.id, tasks.unknown.id, tasks.reused.id].sort(), [verifying.id, reviewing.id].sort()]);
+  for (const k of ["none", "exited", "unknown", "reused"] as const)
     assert.deepEqual({ ...db.prepare("SELECT state, attempt FROM task WHERE id = ?").get(tasks[k].id) }, { state: "ready", attempt: 1 }, k);
   assert.equal(readTask(db, tasks.live.id)!.state, "running");
   const ev = JSON.parse(String(db.prepare("SELECT payload_json FROM event ORDER BY seq DESC LIMIT 1").get()!.payload_json));
