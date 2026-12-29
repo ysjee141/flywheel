@@ -245,7 +245,7 @@ SELECT resource, :task, value, :now + 60000 FROM fence_counter WHERE resource = 
   - 요청은 `{id, method, params, idempotency_key?, task_token?}`이다. 정의되지 않은 필드, UTF-8 JSON이 아닌 본문, 필수 필드가 없는 요청은 `FW-E-INPUT`이고 연결은 유지한다. 잘못된 UTF-8 바이트는 대체 문자로 바꾸지 않고 거부한다. 응답의 `retryable`과 `next`는 오류 코드마다 고정이다.
   - 검사 순서: 토큰 → 메서드 목록 → 속도 → 제안 수 → 처리 함수. 토큰이 이 소켓의 작업의 살아 있는 토큰이 아니면 `FW-E-AUTH`다. 목록 밖의 메서드는 `FW-E-INPUT`이다. 속도는 메서드마다 1초 고정 창이고, 넘으면 `FW-E-RATE`다. 제안 수는 `memory.propose`와 `approval.propose`의 합이다. 처리 함수가 없는 메서드는 `FW-E-UNSUPPORTED`다. 각 메서드의 처리와 그 입력 제한(`memory.search` ≤10, `artifact.put` ≤50MiB)은 주인 작업이 만든다: `hook.event` W1-4, `memory.*` W1-5, `checkpoint.put`·`artifact.put` DS-11·DS-12, `approval.propose` W1-2f.
   - 처리 함수가 예외를 던지면 그 연결만 끊는다.
-  - 소켓 파일은 `umask(0o177)`로 만들어 생길 때부터 0600이다. 그룹을 주면 그 그룹(`fw-sock`)의 0660으로 바꾼다. 그룹을 바꾸지 못하면 서버를 닫고 시작을 거부한다. 경로에 남은 소켓 파일은 접속해 보고 받는 서버가 없으면 지운다. 받는 서버가 있거나 소켓이 아닌 파일이면 시작을 거부한다. 작업 폴더와 마운트는 실행 코드(W1-3)가 한다.
+  - 소켓 파일은 `umask(0o177)`로 만들어 생길 때부터 0600이다. 그룹을 주면 그 그룹(`fw-sock`)의 0660으로 바꾼다. 그룹을 바꾸지 못하면 서버를 닫고 시작을 거부한다. 경로에 남은 소켓 파일은 접속해 보고 접속이 거부될 때(`ECONNREFUSED`)만 지운다. 다른 오류(`EACCES` 등)나 1초 안에 답이 없으면 서버가 있다고 보고 시작을 거부한다. 소켓이 아닌 파일도 거부한다. 작업 폴더와 마운트는 실행 코드(W1-3)가 한다.
   - 속도 창과 제안 수는 서버 안에만 있어서 `fw-core`를 다시 시작하면 처음부터 센다. 제안 수를 DB에 둘지는 제안 메서드의 주인 작업이 정한다.
 
 ### 5.9 HITL Gateway
@@ -324,7 +324,7 @@ W1-2d는 코드 두 개를 더했다: `FW-E-AUTH`(작업 토큰 불일치), `FW-
 | 트리거 거부 | 롤백, 해당 오류 코드. 코드 버그로 보고 이벤트에 기록. `agent.sock`은 `core.trigger_refused` 이벤트(`method`, `code`)로 남긴다(W1-2d). `control.sock`은 W1-2e |
 | `quick_check` 실패 | 읽기 전용 시작, 즉시 알림, DB 손상 런북(§16.3) |
 | 소켓 메시지 1MiB 초과 | 연결 종료 |
-| 작업 토큰 불일치 | `FW-E-AUTH`, 이벤트 `agent.auth_failed`(`reason`만). 그 작업의 마지막 토큰 발급 뒤 3회면 작업을 `blocked`(`resume_state=ready`)로 보내고, 토큰을 곧바로 폐기하고, 응답 뒤 소켓을 닫는다. `blocked`로 갈 수 없는 상태면 상태는 그대로 둔다 |
+| 작업 토큰 불일치 | `FW-E-AUTH`, 이벤트 `agent.auth_failed`(`reason`만). 그 작업의 마지막 토큰 발급 뒤 3회면 작업을 `blocked`(`resume_state=ready`)로 보내고, 토큰을 곧바로 폐기하고, 응답 뒤 소켓을 닫는다. 그 뒤에 온 요청은 처리하지 않고 연결을 끊는다. `blocked`로 갈 수 없는 상태면 상태는 그대로 둔다 |
 | outbox 5회 실패 | `dead`, 알림 |
 
 ## 9. 보안 고려

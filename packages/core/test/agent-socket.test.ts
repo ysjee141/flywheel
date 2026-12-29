@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -91,6 +91,16 @@ test("AC-3: a second start on a live socket's path is refused and the live socke
   assert.equal((await (await client(sock.path)).call(req(tokenA))).code, "FW-E-UNSUPPORTED");
 });
 
+test("AC-3: a live socket that refuses the test connection (EACCES) is not taken over", async (t) => {
+  if (process.getuid!() === 0) return t.skip("root connects to any socket");
+  const { db, a, sock, tokenA } = await setup(t), ino = statSync(sock.path).ino;
+  chmodSync(sock.path, 0);
+  await assert.rejects(startAgentSocket({ db, task: a.id, path: sock.path }), /in use/);
+  assert.equal(statSync(sock.path).ino, ino, "the live server's file is still there");
+  chmodSync(sock.path, 0o600);
+  assert.equal((await (await client(sock.path)).call(req(tokenA))).code, "FW-E-UNSUPPORTED");
+});
+
 test("AC-3: a group the process cannot give the socket refuses the start and leaves no socket behind", async (t) => {
   if (process.getuid!() === 0) return t.skip("root can give any group");
   const { db, a, dir } = await setup(t), p = path.join(dir, "nogroup.sock");
@@ -142,6 +152,28 @@ test("AC-4: a client that hangs up right after its 3rd failure still gets the ta
   assert.ok(await gone(sock.path), "socket closed");
   assert.equal(db.prepare("SELECT state FROM task WHERE id = ?").get(a.id)!.state, "blocked");
   assert.equal(db.prepare("SELECT count(*) AS n FROM task_token WHERE task_id = ? AND revoked_at IS NULL").get(a.id)!.n, 0);
+});
+
+test("AC-4: requests after the 3rd failure are not handled, whether packed with it or sent later", async (t) => {
+  const { db, sock } = await setup(t);
+  const k = await client(sock.path);
+  k.c.write(Buffer.concat([1, 2, 3, 4].map((i) => frame(req("bad", "hook.event", `${i}`)))));
+  await k.closed;
+  assert.deepEqual(k.got.map((r) => (r as { id: string }).id), ["1", "2", "3"]);
+  assert.equal(events(db, "agent.auth_failed").length, 3);
+  assert.ok(await gone(sock.path), "socket closed");
+});
+
+test("AC-4: a client that keeps its connection open after the 3rd failure is cut off", async (t) => {
+  const { db, sock } = await setup(t);
+  const k = await client(sock.path);
+  k.c.on("end", () => k.c.write(frame(req("bad", "hook.event", "late")))); // answers the core's end() with more requests
+  k.c.allowHalfOpen = true;
+  for (const id of ["1", "2", "3"]) await k.call(req("bad", "hook.event", id));
+  assert.ok(await gone(sock.path), "socket closed"); // the half-open client itself never sees a close
+  assert.equal(events(db, "agent.auth_failed").length, 3, "the late request was not handled");
+  assert.equal(k.got.length, 3);
+  k.c.destroy();
 });
 
 test("AC-4: a new token resets the failure count and the old one stops working", async (t) => {

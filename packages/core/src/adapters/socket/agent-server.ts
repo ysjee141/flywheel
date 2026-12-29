@@ -47,15 +47,18 @@ export async function startAgentSocket(o: AgentSocketOptions): Promise<AgentSock
   return { path: o.path, close };
 }
 
-/** A socket left by a crash is removed. A socket a server still answers on, or any other file, is refused. */
+/** A socket left by a crash is removed. A socket that may still have a server, or any other file, is refused. */
 async function removeStaleSocket(path: string) {
   let st;
   try { st = lstatSync(path); } catch { return; }
   if (!st.isSocket()) throw new Error(`${path} exists and is not a socket`);
-  const live = await new Promise<boolean>((res) => {
-    const c = net.connect(path).once("connect", () => { c.destroy(); res(true); }).once("error", () => res(false));
+  // only a refused connection proves no server; any other error (EACCES) or no answer in 1 second is taken as in use
+  const dead = await new Promise<boolean>((res) => {
+    const c = net.connect(path).once("connect", () => { c.destroy(); res(false); })
+      .once("error", (e: NodeJS.ErrnoException) => res(e.code === "ECONNREFUSED"));
+    c.setTimeout(1000, () => { c.destroy(); res(false); });
   });
-  if (live) throw new Error(`${path} is in use`);
+  if (!dead) throw new Error(`${path} is in use`);
   unlinkSync(path);
 }
 
@@ -92,6 +95,7 @@ class Session {
   }
 
   async #answer(c: net.Socket, body: Buffer) {
+    if (this.#shutdown) return void c.destroy(); // the task is blocked: later requests are not handled
     const req = parseRequest(body);
     const id = req.ok ? req.value.id : "";
     const r = req.ok ? await this.#handle(req.value) : req;
