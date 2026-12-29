@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01MA3J81KETGFBVTM2Y11X99JR",
+  "head_sha": "f4c01b5795866ea49075137586a9f17d903acb2b",
+  "reviewer": {
+    "vendor": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "fix.diff는 임대 코드를 건드리지 않았다. 2회차 확인(만료 삭제→카운터 증가→일반 삽입, 키 순서 획득, 60초)이 그대로 유효하다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "변경 없음. extendLease는 만료 전·task_id·fence 조건이고 이전 토큰이면 CONFLICT다. 받는 쪽은 시험 안의 가짜로 non_goal이다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "0002_outbox_lease.sql:39-65 카운터·임대 트리거가 그대로다. fix.diff는 outbox 트리거만 바꿨다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "store.ts:98 삽입은 pending, 시도 0이고 outbox_insert_guard(sql:19-22)와 맞는다. 이번 변경은 이 경로에 영향이 없다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "worker.ts:25-30은 실패마다 attempts+1로 pending(5 미만) 또는 dead(5)로 쓰고 outbox.dead 이벤트를 남긴다. 새 outbox_update_guard(sql:32-36)는 sending→pending·dead에서 +1만 허용하고 dead는 시도 5일 때만 허용하므로 정상 경로(worker.ts:23의 sent는 시도 불변)가 막히지 않는다."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "pass",
+      "evidence": "store.ts:106-108 claimOutbox는 pending→sending, 시도 불변이라 새 가드를 통과한다. 조건부 UPDATE changes 확인으로 중복 가져가기를 막는다. 복구의 sending→pending(시도 불변)도 통과한다."
+    },
+    {
+      "criterion": "AC-7",
+      "result": "pass",
+      "evidence": "sql:32-36이 상태 불변 UPDATE, claim의 시도 증가, 시도 0인 dead, 시도 5인 pending·sending, sent의 시도 증가를 모두 거부한다. 불변식(pending·sending <5, dead =5)은 CHECK 0..5와 worker 경로에서 닫힌다. outbox.test.ts:120-138 새 시험이 이 경우를 덮는다. 2회차 medium이 고쳐졌다."
+    },
+    {
+      "criterion": "AC-8",
+      "result": "pass",
+      "evidence": "recovery 코드는 fix.diff에서 바뀌지 않았다. sending→pending이 시도를 올리지 않아 새 가드와 맞다. 2회차 확인이 유효하다."
+    },
+    {
+      "criterion": "AC-9",
+      "result": "pass",
+      "evidence": "변경 없음. JSON이 아닌 페이로드는 깨진 이벤트 seq로 돌려주고 쓰기 전에 readonly를 반환한다."
+    },
+    {
+      "criterion": "AC-10",
+      "result": "pass",
+      "evidence": "fix.diff가 DS-10 한국어판 179줄 부근과 영어판 179줄 부근의 W1-2c 항목을 같은 내용(시도는 보내기 실패에서만 +1, 복구는 올리지 않음, pending·sending은 5 미만, dead는 정확히 5)으로 갱신했다. 두 판의 내용이 일치한다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "low",
+      "file": "packages/db/migrations/0002_outbox_lease.sql",
+      "line": 32,
+      "claim": "트리거가 상태 전이와 함께 쓰는 next_at·remote_ref·last_error는 막지 않는다. 그래서 sending→pending 전이에 next_at=0을 같이 넣어 재시도 간격을 건너뛸 수 있다. 직접 DB에 쓸 수 있는 쪽은 신뢰 경계 안이고 DS-10 9절 2에 따라 받아들인 한계다.",
+      "reproduction": "UPDATE outbox SET status='sending' WHERE id=?; UPDATE outbox SET status='pending', attempts=attempts+1, next_at=0 WHERE id=?; 를 실행하면 거부되지 않고 바로 다시 보낼 대상이 된다."
+    },
+    {
+      "severity": "low",
+      "file": "packages/core/src/adapters/sqlite/store.ts",
+      "line": 113,
+      "claim": "finishOutbox가 changes를 확인하지 않는다. 보내는 동안 다른 프로세스의 recover가 sending을 pending으로 되돌리면 sent 기록이 조용히 사라지고 같은 멱등 키로 다시 보낸다. 최소 1회 실행 범위 안이다.",
+      "reproduction": "sender 실행 중에 같은 DB에서 recover()를 호출한 뒤 sender가 성공을 반환하게 한다. 행은 pending으로 남고 다음 drainOutbox가 다시 보낸다."
+    }
+  ]
+}

@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01MA3J81KETGFBVTM2Y11X99JR",
+  "head_sha": "f4c01b5795866ea49075137586a9f17d903acb2b",
+  "reviewer": {
+    "vendor": "openai",
+    "model": "GPT-6",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "`leases.ts:10-15`는 자원을 중복 제거·정렬하고 한 쓰기 트랜잭션에서 획득한다. `leases.test.ts`의 AC-1은 만료 시각·해제 후 펜싱 토큰 증가와 여러 자원의 전체 획득 또는 롤백을 확인한다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "`leases.ts:19-23`은 유효한 임대만 갱신하고 하나라도 실패하면 트랜잭션을 되돌린다. `leases.test.ts`의 AC-2가 만료 시각의 갱신 거부와 이전 토큰의 갱신·가짜 받는 쪽 쓰기 거부를 확인한다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "`0002_outbox_lease.sql:39-65`의 카운터·임대 트리거가 토큰 낮추기와 임대 덮어쓰기를 막는다. `leases.test.ts`의 AC-3은 직접 SQL 변형과 50개 프로세스 경쟁을 확인한다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "`tasks.ts:35-43`에서 상태 전이, 이벤트, outbox 삽입이 `once` 트랜잭션 안에서 처리된다. `outbox.test.ts`의 AC-4는 이벤트 seq, 초기 상태·시도 수·멱등 키와 거부·재요청을 확인한다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "`worker.ts:18-30`은 성공·실패 기록, 지수 재시도, 다섯 번째 실패의 dead 이벤트를 구현한다. `outbox.test.ts`의 AC-5가 간격과 dead 전이를 확인한다. 단, 임의의 null 거부값 처리 결함은 아래 medium finding에 적었다."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "pass",
+      "evidence": "`store.ts`의 `claimOutbox`는 쓰기 트랜잭션 안에서 pending 행을 조건부로 sending으로 바꾼다. `outbox.test.ts`의 AC-6은 전송 후 강제 종료 복구와 두 작업자의 200행 경쟁을 확인한다."
+    },
+    {
+      "criterion": "AC-7",
+      "result": "pass",
+      "evidence": "`0002_outbox_lease.sql:19-37`은 중복 삽입·필드 변경·허용되지 않은 상태 전이·삭제를 거부하고, 시도 증가는 실패 전이에만 허용한다. `outbox.test.ts:120-136`은 시도 횟수 규칙을 확인한다. 이전 리뷰의 시도 횟수 우회 지적은 수정됐다."
+    },
+    {
+      "criterion": "AC-8",
+      "result": "pass",
+      "evidence": "`recovery.ts:37-49`는 프로세스가 없거나 시작 틱이 없거나 다른 경우 running 작업을 재대기시키고, 검토 상태 목록·만료 임대·sending 행·오래된 멱등 기록을 처리한다. `recovery.test.ts`의 AC-8은 재실행도 확인한다."
+    },
+    {
+      "criterion": "AC-9",
+      "result": "pass",
+      "evidence": "`store.ts`의 `firstBrokenEvent`는 JSON 파싱 실패 시 해당 seq를 반환하고, `recovery.ts:33-35`는 검사 실패 시 쓰기 전에 읽기 전용 결과를 돌려준다. `recovery.test.ts:61-69`가 비 JSON 페이로드를 재현한다. 이전 리뷰의 비 JSON 페이로드 지적은 수정됐다."
+    },
+    {
+      "criterion": "AC-10",
+      "result": "pass",
+      "evidence": "한·영 계획서의 §8.7과 한·영 DS-10의 변경이 `patch.diff`에 있다. DS-10 한국어판 `:181-189,217-224` 및 영어판 대응 절이 임대 획득, outbox 규칙과 복구 범위를 적고, 두 언어판의 내용이 대응한다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "medium",
+      "file": "packages/core/src/outbox/worker.ts",
+      "line": 25,
+      "claim": "sender가 `null`로 reject하거나 `throw null`을 하면 실패 처리 중 `(e as Error).message` 접근에서 TypeError가 발생한다. `finishOutbox`가 호출되기 전이라 행은 `sending` 상태에 남고 재시도 횟수와 `next_at`이 갱신되지 않는다.",
+      "reproduction": "`test.pr` 종류의 pending outbox 행 하나를 만들고 `await drainOutbox(db, { \"test.pr\": async () => { throw null; } })`를 실행한다. 호출이 TypeError로 reject되고 DB의 해당 행은 `sending` 상태로 남는다."
+    }
+  ]
+}
