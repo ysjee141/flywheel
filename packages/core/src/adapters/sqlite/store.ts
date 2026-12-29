@@ -42,12 +42,14 @@ function begin(db: DatabaseSync) {
   }
 }
 
+export const TRIGGER_REFUSAL = "refused by a database trigger";
+
 /** A rule's refusal becomes a Result; anything else is a fault and is thrown on. */
 function refused(e: unknown): { ok: false; code: FwErrorCode; message: string } {
   if (e instanceof FwError) return { ok: false, code: e.code, message: e.message };
   // a trigger's RAISE message is the bare code
   const code = ERROR_CODES.find((c) => c === (e as Error).message);
-  if (code) return { ok: false, code, message: "refused by a database trigger" };
+  if (code) return { ok: false, code, message: TRIGGER_REFUSAL };
   throw e;
 }
 

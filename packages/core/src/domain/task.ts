@@ -3,7 +3,8 @@ export const STATES = ["draft", "ready", "running", "verifying", "reviewing", "a
 export type TaskState = (typeof STATES)[number];
 export type ResumeState = "ready" | "verifying" | "reviewing" | "awaiting_approval";
 
-export const ERROR_CODES = ["FW-E-CONFLICT", "FW-E-INPUT", "FW-E-TRANSITION", "FW-E-RISK-LOWER", "FW-E-TAINT"] as const;
+export const ERROR_CODES = ["FW-E-CONFLICT", "FW-E-INPUT", "FW-E-TRANSITION", "FW-E-RISK-LOWER", "FW-E-TAINT",
+  "FW-E-AUTH", "FW-E-RATE", "FW-E-UNSUPPORTED"] as const;
 export type FwErrorCode = (typeof ERROR_CODES)[number];
 export type Result<T> = { ok: true; value: T } | { ok: false; code: FwErrorCode; message: string };
 export class FwError extends Error {
