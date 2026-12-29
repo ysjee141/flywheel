@@ -57,3 +57,14 @@ test("AC-9: a broken event chain makes recovery report read-only and write nothi
   assert.equal(db.prepare("SELECT count(*) AS n FROM event").get()!.n, before);
   db.close();
 });
+
+test("AC-9: an event payload that is not JSON counts as a broken chain, not a crash", (t) => {
+  const db = open(tmpDb(t));
+  taskIn(db, "ready");
+  db.exec("PRAGMA ignore_check_constraints = ON");
+  db.exec("INSERT INTO event(task_id, type, actor, idempotency_key, payload_json, prev_hash, hash, at) VALUES (NULL, 'x', 'x', 'bad', 'not json', 'p', 'h', 0)");
+  db.exec("PRAGMA ignore_check_constraints = OFF");
+  const seq = Number(db.prepare("SELECT max(seq) AS s FROM event").get()!.s);
+  assert.deepEqual(value(recover(db)), { readonly: true, brokenEvent: seq, requeued: [], restart: [], leases: 0, outbox: 0, idempotency: 0 });
+  db.close();
+});

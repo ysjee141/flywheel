@@ -85,7 +85,9 @@ export function readTask(db: DatabaseSync, id: string): TaskView | undefined {
 export function firstBrokenEvent(db: DatabaseSync): number | null {
   let prev = GENESIS;
   for (const r of db.prepare("SELECT * FROM event ORDER BY seq").iterate()) {
-    const body = { type: String(r.type), actor: String(r.actor), task_id: r.task_id as string | null, payload: JSON.parse(String(r.payload_json)), at: Number(r.at) };
+    let payload;
+    try { payload = JSON.parse(String(r.payload_json)); } catch { return Number(r.seq); }
+    const body = { type: String(r.type), actor: String(r.actor), task_id: r.task_id as string | null, payload, at: Number(r.at) };
     if (r.prev_hash !== prev || r.hash !== eventHash(prev, body)) return Number(r.seq);
     prev = String(r.hash);
   }

@@ -179,7 +179,7 @@ hash = SHA256(prev_hash || canonical_json(type, actor, task_id, payload, at))
 - 5회 실패하면 `dead`다. `dead`는 하루 요약과 즉시 알림(실행 관련 종류만)에 올린다.
 - `fw freeze` 중에는 작업자가 멈춘다(§15.5).
 - **W1-2c 구현:** `packages/db/migrations/0002_outbox_lease.sql`과 `packages/core/src/outbox/worker.ts`.
-  - 트리거가 상태를 `pending → sending`, `sending → pending·sent·dead`로만 바꾸게 한다. `sent`와 `dead`는 끝 상태다. 같은 키의 삽입과 `pending`이 아니거나 시도가 0이 아닌 삽입을 거부한다. 내용 변경, 시도 횟수 감소, 삭제도 거부한다.
+  - 트리거가 상태를 `pending → sending`, `sending → pending·sent·dead`로만 바꾸게 한다. `sent`와 `dead`는 끝 상태다. 같은 키의 삽입과 `pending`이 아니거나 시도가 0이 아닌 삽입을 거부한다. 상태를 바꾸지 않는 변경과 삭제도 거부한다. 그래서 재시도 시각, 받는 쪽 참조, 내용을 따로 바꿀 수 없다. 시도 횟수는 그대로이거나 1만 오른다.
   - 작업자는 쓰기 트랜잭션 밖에서 보낸다. 보내는 동안 쓰기 잠금을 쥐지 않는다. 종류별 보내기 함수에 페이로드와 멱등 키를 준다. 종류에 맞는 함수가 없으면 실패로 센다.
   - 5번째 실패는 같은 트랜잭션에서 `outbox.dead` 이벤트(`{outbox_id, kind}`)를 남긴다. 알림은 Discord 어댑터 작업이 보낸다.
   - 반복 실행과 `fw freeze` 중 멈춤은 `fw-core`(W1-2d)가 한다.
@@ -218,7 +218,7 @@ SELECT resource, :task, value, :now + 60000 FROM fence_counter WHERE resource = 
 
 | 단계 | W1-2c | 넘기는 곳 |
 |---|---|---|
-| 1 | 실패하면 읽기 전용 표시와 첫 깨진 이벤트를 돌려주고 쓰지 않는다 | 읽기 전용으로 열고 알리는 일은 `fw-core`(W1-2d) |
+| 1 | 실패하면 읽기 전용 표시와 첫 깨진 이벤트를 돌려주고 쓰지 않는다. JSON이 아닌 페이로드도 깨진 이벤트다 | 읽기 전용으로 열고 알리는 일은 `fw-core`(W1-2d) |
 | 2 | 안 함 | DS-15 |
 | 3 | `running` 작업은 `pid`나 기록한 시작 틱이 없거나 시작 틱이 다르면 `ready`로 전이하고 `attempt`를 1 올린다. `verifying`·`reviewing`은 목록만 돌려준다 | cgroup 정리와 다시 시작은 실행 코드 |
 | 4 | 만료 시각이 지금 이하인 임대를 지운다 | 승인은 W1-2d |

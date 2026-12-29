@@ -27,8 +27,10 @@ CREATE TRIGGER outbox_status_guard BEFORE UPDATE OF status ON outbox
 WHEN NOT ((OLD.status = 'pending' AND NEW.status = 'sending')
   OR (OLD.status = 'sending' AND NEW.status IN ('pending','sent','dead')))
 BEGIN SELECT RAISE(ABORT, 'FW-E-CONFLICT'); END;
-CREATE TRIGGER outbox_attempts_guard BEFORE UPDATE OF attempts ON outbox
-WHEN NEW.attempts < OLD.attempts BEGIN SELECT RAISE(ABORT, 'FW-E-CONFLICT'); END;
+-- every change comes with a status change, so a row is not hurried, relabelled or given extra tries in place
+CREATE TRIGGER outbox_update_guard BEFORE UPDATE ON outbox
+WHEN NEW.status = OLD.status OR NEW.attempts NOT IN (OLD.attempts, OLD.attempts + 1)
+BEGIN SELECT RAISE(ABORT, 'FW-E-CONFLICT'); END;
 CREATE TRIGGER outbox_no_delete BEFORE DELETE ON outbox BEGIN SELECT RAISE(ABORT, 'FW-E-CONFLICT'); END;
 
 -- A fence only goes up, one step at a time, and is never removed: an older token must never become the newest again.

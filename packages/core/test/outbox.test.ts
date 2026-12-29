@@ -95,7 +95,7 @@ test("AC-6: two workers draining the same 200 rows never send one twice", async 
   db.close();
 });
 
-test("AC-7: REPLACE, UPDATE and DELETE cannot resend, revive or rewrite an outbox row", async (t) => {
+test("AC-7: REPLACE, UPDATE and DELETE cannot resend, revive, hurry or rewrite an outbox row", async (t) => {
   const db = open(tmpDb(t));
   queue(db, 2, "k");
   await drainOutbox(db, { "test.pr": async (_p, key) => { if (key === "k#1") throw new Error("down"); } });
@@ -107,6 +107,9 @@ test("AC-7: REPLACE, UPDATE and DELETE cannot resend, revive or rewrite an outbo
     `INSERT INTO outbox VALUES ('new', ${event_seq}, 'test.pr', 'k#9', '{}', 'sent', 0, 0, NULL, NULL)`,
     `INSERT INTO outbox VALUES ('new', ${event_seq}, 'test.pr', 'k#9', '{}', 'pending', 3, 0, NULL, NULL)`,
     "UPDATE outbox SET status = 'pending'", "UPDATE outbox SET status = 'sending'", "UPDATE outbox SET attempts = 0 WHERE idempotency_key = 'k#1'",
+    "UPDATE outbox SET next_at = 0 WHERE idempotency_key = 'k#1'", "UPDATE outbox SET remote_ref = 'other' WHERE idempotency_key = 'k#0'",
+    "UPDATE outbox SET last_error = NULL WHERE idempotency_key = 'k#1'", "UPDATE outbox SET attempts = 5 WHERE idempotency_key = 'k#1'",
+    "UPDATE outbox SET status = 'sending', attempts = 3 WHERE idempotency_key = 'k#1'",
     "UPDATE outbox SET payload_json = '{}'", "UPDATE outbox SET idempotency_key = 'x'", "UPDATE OR REPLACE outbox SET id = 'x'",
     "DELETE FROM outbox",
   ]) assert.throws(() => db.exec(sql), /FW-E-CONFLICT/, sql);

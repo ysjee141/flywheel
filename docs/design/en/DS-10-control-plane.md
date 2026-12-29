@@ -179,7 +179,7 @@ hash = SHA256(prev_hash || canonical_json(type, actor, task_id, payload, at))
 - After 5 failures the row is `dead`. `dead` rows go to the daily digest and, for execution-related kinds, an immediate alert.
 - During `fw freeze`, the worker stops (§15.5).
 - **W1-2c implementation:** `packages/db/migrations/0002_outbox_lease.sql` and `packages/core/src/outbox/worker.ts`.
-  - Triggers allow only the status changes `pending → sending` and `sending → pending, sent, dead`. `sent` and `dead` are final. They refuse an insert over an existing key and an insert that is not `pending` or has attempts other than 0. They also refuse a content change, a lower attempt count, and a delete.
+  - Triggers allow only the status changes `pending → sending` and `sending → pending, sent, dead`. `sent` and `dead` are final. They refuse an insert over an existing key and an insert that is not `pending` or has attempts other than 0. They also refuse a change without a status change, and a delete. So the retry time, the receiver reference, and the content cannot change on their own. The attempt count stays or goes up by 1.
   - The worker sends outside the write transaction. It holds no write lock while it sends. It gives the payload and the idempotency key to the sender for the kind. A kind with no sender counts as a failure.
   - The 5th failure appends an `outbox.dead` event (`{outbox_id, kind}`) in the same transaction. The Discord adapter task sends the alert.
   - `fw-core` (W1-2d) runs the worker repeatedly and stops it during `fw freeze`.
@@ -218,7 +218,7 @@ SELECT resource, :task, value, :now + 60000 FROM fence_counter WHERE resource = 
 
 | Step | W1-2c | Handed to |
 |---|---|---|
-| 1 | On failure, return a read-only flag and the first broken event, and write nothing | `fw-core` (W1-2d) opens read-only and alerts |
+| 1 | On failure, return a read-only flag and the first broken event, and write nothing. A payload that is not JSON is a broken event too | `fw-core` (W1-2d) opens read-only and alerts |
 | 2 | Not done | DS-15 |
 | 3 | A `running` task with no `pid`, no recorded start tick, or a different start tick goes to `ready` and `attempt` goes up by 1. `verifying` and `reviewing` are only returned as a list | The code that runs tasks cleans cgroups and restarts |
 | 4 | Delete leases whose expiry is now or earlier | Approvals: W1-2d |
