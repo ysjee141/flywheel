@@ -2,7 +2,7 @@
   {
     "schema": 1,
     "task_id": "tsk_01MB1VE2V8B596DPMV4Z494E63",
-    "head_sha": "98ff3c38ab7d4248e21ec5216b2d67489b6a1f79",
+    "head_sha": "5afec956ae3316527403d53384a1c3948dbb8fe4",
     "reviewer": {
       "vendor": "anthropic",
       "model": "claude-sonnet-5-5",
@@ -13,134 +13,134 @@
       {
         "criterion": "AC-1",
         "result": "pass",
-        "evidence": "outbox.test.ts 'AC-6 O-03'가 helpers.ts receive()로 키 파일을 기록하는 가짜 받는 쪽을 쓴다. SIGKILL 뒤 recover하고 다시 보낼 때 키가 ['k#0']로 같고, 받는 쪽 파일은 'pr-1 k#0' 한 줄이며 행은 sent, remote_ref는 pr-1이다. race-child.ts의 die 모드도 receive를 쓴다. 코드 변경이 없는 시험 보강이라는 작성자 설명과 맞다."
+        "evidence": "1회차에서 확인한 outbox.test.ts 'AC-6 O-03' 시험은 fix.diff에서 바뀌지 않았다. 같은 멱등 키 재전송과 sent 상태는 1회차와 같다."
       },
       {
         "criterion": "AC-2",
         "result": "pass",
-        "evidence": "protocol.ts Framer.push는 길이가 MAX_MESSAGE(1<<20)를 넘으면 본문을 기다리지 않고 null을 돌려주고, agent-server.ts serve가 destroy한다. 정확히 1MiB는 통과한다. 조각·붙은 메시지는 루프로 나누고, parseRequest는 JSON 아님, 객체 아님, 정의 안 된 필드, 필수 누락을 FW-E-INPUT(retryable false)으로 응답하며 연결은 유지한다. agent-socket.test.ts의 AC-2 시험 2개가 이를 확인한다."
+        "evidence": "protocol.ts:36 길이가 1MiB를 넘으면 본문을 기다리지 않고 null을 돌려 연결을 끊는다. protocol.ts:56 TextDecoder fatal:true로 잘못된 UTF-8을 FW-E-INPUT으로 거부한다(1회차 Codex medium 수정). agent-socket.test.ts에 badUtf8 사례가 들어갔다. 잘못된 메시지 뒤에도 연결은 유지된다."
       },
       {
         "criterion": "AC-3",
         "result": "pass",
-        "evidence": "agent-server.ts listenPrivate가 umask 0o177로 바인드해 처음부터 0600이다. gid가 있으면 chown과 chmod 0660을 하고, 실패하면 서버를 닫고 던진다. close()는 서버를 닫아 파일을 지우고 revokeToken을 부른다. removeStaleSocket은 소켓이면 지우고 일반 파일이면 거부하며 파일을 그대로 둔다. 시험이 모두 있다. 0660 그룹 시험은 상자 안에서 건너뛰며, 작성자가 로컬 통과를 보고했다. 다만 살아 있는 소켓도 지우는 문제는 finding 참고."
+        "evidence": "agent-server.ts:51-60 removeStaleSocket이 지우기 전에 접속해 보고, 받는 서버가 있으면 'in use'로 거부한다(1회차 medium 수정). 일반 파일이면 거부하고 그대로 둔다. listenPrivate의 umask 0177로 처음부터 0600이다. gid를 주면 0660이고, chown에 실패하면 서버를 닫고 던진다(L34-39). close()는 파일을 지우고 토큰을 폐기한다. 새 시험 'a second start on a live socket's path is refused'가 있다."
       },
       {
         "criterion": "AC-4",
         "result": "pass",
-        "evidence": "agent-server.ts #handle이 토큰을 먼저 확인하고(L368), #authFailed가 reason만 담은 agent.auth_failed 이벤트를 남긴다. 마지막 agent.token_issued의 seq 이후 실패를 세어 3번째에 #block이 transition(resumeState ready)을 하고 곧바로 revokeToken하며 #shutdown으로 응답 뒤 닫는다. c.closed 갈래는 클라이언트가 먼저 끊은 경우를 다룬다. 시험은 AC-4 3개이고, B의 토큰이 유지됨과 새 토큰 발급 시 횟수가 초기화됨을 확인한다."
+        "evidence": "agent-server.ts:106 토큰을 먼저 확인한다. #authFailed(L126-133)가 reason만 담은 이벤트를 남기고, 마지막 agent.token_issued 이후 실패 수가 3 이상이면 #block이 blocked(resume ready)로 바꾼 뒤 곧바로 토큰을 폐기한다. 응답 뒤 end()로 닫는다(L99-102). 다른 작업의 토큰은 건드리지 않는다."
       },
       {
         "criterion": "AC-5",
         "result": "pass",
-        "evidence": "AGENT_LIMITS는 hook 200, 그 외 10, 제안 20, 연결 8, 유휴 30초다. #allow는 메서드별 1초 고정 창이고 주입 시계를 쓴다. 제안 수는 .propose 합계다. server.maxConnections로 9번째를 끊고, setTimeout으로 유휴를 끊는다. AC-5 시험이 201/11/24번과 연결 9개, 유휴 시나리오를 다룬다."
+        "evidence": "AGENT_LIMITS(L17)는 hook 200, 그 외 10, 제안 20, 연결 8, 유휴 30초다. #allow(L118)는 메서드별 1초 고정 창이고 주입한 시계를 쓴다. 제안 수는 .propose 합계(L109)다. server.maxConnections와 c.setTimeout이 연결 제한과 유휴 제한이다."
       },
       {
         "criterion": "AC-6",
         "result": "pass",
-        "evidence": "목록 밖 메서드는 FW-E-INPUT(L369), 처리 함수가 없으면 FW-E-UNSUPPORTED(L373)이고 next가 있다. 처리 함수의 값은 {id, ok:true, value}로 돌려준다. message가 TRIGGER_REFUSAL이면 core.trigger_refused(method, code)를 남긴다. 예외는 chain.catch가 그 연결만 destroy한다. AC-6 시험 3개가 있다."
+        "evidence": "목록 밖 메서드는 FW-E-INPUT(L107), 처리 함수가 없으면 FW-E-UNSUPPORTED(L111)이고 next는 NEXT 표에 있다. TRIGGER_REFUSAL이면 core.trigger_refused(method, code)를 남긴다(L113). 예외는 chain.catch가 그 연결만 destroy한다(L90)."
       },
       {
         "criterion": "AC-7",
         "result": "pass",
-        "evidence": "tokens.ts는 randomBytes(32) base64url이고 해시만 저장하며 이벤트 payload는 {}다. 다시 발급하면 먼저 폐기하고, 없는 작업은 FW-E-INPUT이다. 0003_task_token.sql의 insert_guard, update_guard, no_delete 트리거가 REPLACE, INSERT OR REPLACE, 삽입, UPDATE, UPDATE OR REPLACE, DELETE를 FW-E-CONFLICT로 막는다. tokens.test.ts는 11개 문과 표 불변, 살아 있는 토큰 폐기만 허용됨을 확인한다."
+        "evidence": "tokens.ts는 randomBytes(32) base64url이고 해시만 저장한다. 이벤트 payload는 {}다. 다시 발급하면 이전 토큰을 먼저 폐기하고, 없는 작업은 FW-E-INPUT이다. 이 라운드에서 바뀌지 않았다. 트리거와 시험은 1회차와 같다. verify.json은 ok:true이고 tsc도 통과했다."
       },
       {
         "criterion": "AC-8",
         "result": "pass",
-        "evidence": "plan-draft.md와 plan-draft.en.md의 F.3이 W1-2d/e/f를 각 6시간으로 나누고, 규칙 12가 247시간(229+18), 557시간(539+18), 40.3%(247/176)를 적는다. 산술은 맞다. DS-10 한국어판과 영어판은 작업 토큰 표, 시그니처, 오류 코드, 인증 실패, 제한, 10절 표, 12절 표, OQ-01을 같은 내용으로 갱신했다. DS-03의 hook.event 예시는 params에 내용을 둔다. 단 AC는 '규칙 11이 고친다'고 하나 실제로는 규칙 12를 새로 더했다(내용상 문제 없음)."
+        "evidence": "fix.diff는 DS-10 한국어판과 영어판의 같은 두 줄(UTF-8 거부, 접속해 보는 stale 처리)만 바꿨고 두 판의 내용이 같다. 1회차에서 확인한 계획서와 DS-03 변경은 그대로다."
       }
     ],
     "findings": [
       {
-        "severity": "medium",
+        "severity": "low",
         "file": "packages/core/src/adapters/socket/agent-server.ts",
-        "line": 317,
-        "claim": "removeStaleSocket은 소켓이면 살아 있는 서버의 것이어도 지운다. 같은 경로로 서버를 두 번 시작하면 뒤 서버가 앞 서버의 경로를 가로챈다. 앞 서버를 close()하면 Node가 그 경로를 unlink해서(libuv 동작으로 추정) 뒤 서버가 살아 있어도 파일이 없어져 연결할 수 없다. AC-3은 죽은 프로세스가 남긴 소켓만 지우라고 한다.",
-        "reproduction": "같은 path로 startAgentSocket을 A, B 순서로 호출하고 await한다. A.close()를 부르고 existsSync(path)를 확인한다. B는 살아 있는데 파일이 없고 client(path) 연결은 ENOENT가 될 것이다. 막으려면 지우기 전에 net.connect로 응답 여부를 확인한다."
+        "line": 102,
+        "claim": "3번째 인증 실패 뒤 서버는 end()만 하고 클라이언트가 닫기를 기다린다. 클라이언트가 닫지 않고 주기적으로 요청을 보내면 유휴 타이머가 계속 초기화된다. 이 연결의 close()가 끝내 호출되지 않아 소켓 파일과 리스너가 남는다. 요청마다 agent.auth_failed 이벤트가 쌓이고 #block도 반복된다. 토큰은 이미 폐기돼 보안 영향은 없다. 자원과 이벤트가 늘어날 뿐이다.",
+        "reproduction": "잘못된 토큰으로 요청 3개를 보내 blocked가 되게 한다. 응답을 받은 뒤 FIN을 보내지 않고 25초마다 잘못된 요청을 계속 보낸다. 소켓 파일이 남아 있고 agent.auth_failed 행이 계속 늘어난다."
       },
       {
         "severity": "low",
         "file": "packages/core/src/adapters/socket/agent-server.ts",
-        "line": 371,
-        "claim": "제안 20번 상한 초과도 FW-E-RATE(retryable true, next '1초 기다린 뒤 다시')로 응답한다. 이 상한은 작업이 끝날 때까지 풀리지 않아서, 에이전트가 재시도를 반복해도 계속 실패한다. 시험은 코드만 보고 retryable과 next는 확인하지 않는다.",
-        "reproduction": "제안 메서드를 21번 보낸 뒤 1초 이상 지나 다시 보낸다. 응답은 계속 {code:'FW-E-RATE', retryable:true, next:'wait 1 second and retry'}다."
+        "line": 90,
+        "claim": "한 조각에 요청이 여러 개 붙어 있을 때 앞 요청이 처리 함수의 예외나 3번째 인증 실패로 연결을 끊게 해도, 같은 chain의 뒤 요청이 이미 닫힌 연결에서 계속 처리된다. 뒤 요청의 처리 함수가 실행되고 이벤트도 쌓인다. 예를 들어 인증 실패 4개를 한 번에 보내면 4번째도 이벤트를 남기고 #block이 다시 불린다.",
+        "reproduction": "잘못된 토큰의 요청 5개를 한 write로 보낸다. agent.auth_failed가 5건 쌓인다. 첫 요청에서 예외를 던지는 처리 함수와 정상 요청 2개를 한 write로 보내면 뒤 요청의 처리 함수도 호출된다."
       },
       {
         "severity": "low",
         "file": "packages/core/src/adapters/socket/protocol.ts",
-        "line": 449,
-        "claim": "Framer.push가 조각마다 Buffer.concat으로 누적 버퍼 전체를 복사한다. 길이 1MiB를 선언하고 1바이트씩 천천히 보내면 복사량이 O(n²)(약 5e11바이트)가 된다. 바이트마다 유휴 타이머가 초기화되므로 연결이 끊기지 않고 fw-core의 이벤트 루프를 점유한다.",
-        "reproduction": "토큰이 있든 없든 연결해 길이 접두 1048576을 보낸 뒤 본문 바이트를 1개씩 계속 write한다. fw-core의 CPU 사용률이 오르고 다른 연결의 응답이 늦어진다."
+        "line": 36,
+        "claim": "한 조각에 정상 메시지와 1MiB 초과 길이 접두가 함께 있으면 Framer.push가 null만 돌려준다. 앞의 정상 메시지는 응답 없이 버려진다.",
+        "reproduction": "정상 요청 frame 하나 뒤에 길이 1MiB+1 접두를 붙여 한 write로 보낸다. 연결만 끊기고 정상 요청의 응답은 오지 않는다."
       },
       {
         "severity": "low",
-        "file": "verify.json",
-        "line": 5,
-        "claim": "verify.json의 commit 75e9c12...은 검토 대상 head 98ff3c38...과 다르다. 검증 상자의 통과 결과가 head 그대로에 대한 것인지 이 기록만으로 확인할 수 없다.",
-        "reproduction": "verify.json의 commit 값과 acceptance의 head_sha를 비교한다. 두 값이 다르다. head에서 fwb verify를 다시 돌려 commit이 일치하는지 확인한다."
+        "file": "packages/core/src/adapters/socket/agent-server.ts",
+        "line": 56,
+        "claim": "removeStaleSocket의 접속 시험은 모든 접속 오류(EACCES 포함)를 서버 없음으로 보고 파일을 지운다. 다른 사용자의 0600 소켓에는 EACCES가 나는데, 이때도 살아 있는 서버의 파일을 지울 수 있다. 접속 시험에 시간 제한도 없다.",
+        "reproduction": "서버가 다른 사용자라서 접속이 EACCES로 실패하는 살아 있는 소켓 경로에 startAgentSocket을 부른다. 'in use' 거부 없이 unlink 후 시작한다. 같은 사용자 환경에서는 재현되지 않아 코드를 읽고 추정했다."
       }
     ]
   },
   {
     "schema": 1,
     "task_id": "tsk_01MB1VE2V8B596DPMV4Z494E63",
-    "head_sha": "98ff3c38ab7d4248e21ec5216b2d67489b6a1f79",
+    "head_sha": "5afec956ae3316527403d53384a1c3948dbb8fe4",
     "reviewer": {
       "vendor": "openai",
       "model": "GPT-6",
       "session_id": "unknown"
     },
-    "verdict": "pass",
+    "verdict": "fail",
     "checked": [
       {
         "criterion": "AC-1",
         "result": "pass",
-        "evidence": "[files/packages/core/test/outbox.test.ts:70](/in/files/packages/core/test/outbox.test.ts:70)에서 죽은 작업자와 복구 뒤 작업자가 같은 받는 쪽 파일을 사용한다. 79~81행이 멱등 키, 단일 PR, sent 상태와 remote_ref를 확인한다."
+        "evidence": "[files/packages/core/test/outbox.test.ts:70](/in/files/packages/core/test/outbox.test.ts:70)의 보강 시험은 죽은 작업자와 복구 뒤 작업자가 같은 받는 쪽 파일을 사용한다. 78~81행에서 재전송 멱등 키, PR 한 건, sent 상태와 remote_ref를 확인한다."
       },
       {
         "criterion": "AC-2",
         "result": "pass",
-        "evidence": "[files/packages/core/src/adapters/socket/protocol.ts:31](/in/files/packages/core/src/adapters/socket/protocol.ts:31)에서 길이 접두를 읽고 초과 길이는 본문 전에 거부한다. [agent-socket.test.ts:47](/in/files/packages/core/test/agent-socket.test.ts:47), 61~73행은 최대 크기, 분할·결합 메시지와 잘못된 요청을 확인한다. 단, 잘못된 UTF-8 입력은 아래 finding 참조."
+        "evidence": "[files/packages/core/src/adapters/socket/protocol.ts:31](/in/files/packages/core/src/adapters/socket/protocol.ts:31)~40행에서 길이 접두 프레이밍과 초과 길이 거부를 처리한다. [files/packages/core/test/agent-socket.test.ts:47](/in/files/packages/core/test/agent-socket.test.ts:47)~73행이 1MiB, 초과 길이, 분할·결합 메시지, 잘못된 JSON·UTF-8 입력을 확인한다. 이전 회차의 잘못된 UTF-8 결함은 fatal 디코딩과 해당 시험 추가로 수정됐다."
       },
       {
         "criterion": "AC-3",
-        "result": "pass",
-        "evidence": "[files/packages/core/src/adapters/socket/agent-server.ts:30](/in/files/packages/core/src/adapters/socket/agent-server.ts:30)~38행에서 stale 경로 정리, 0600 바인드와 그룹 설정 실패 처리를 한다. [agent-socket.test.ts:75](/in/files/packages/core/test/agent-socket.test.ts:75), 87~103행에서 권한, 닫기 후 토큰 폐기, 그룹 권한 실패 및 파일 경로 처리를 확인한다."
+        "result": "fail",
+        "evidence": "[files/packages/core/src/adapters/socket/agent-server.ts:55](/in/files/packages/core/src/adapters/socket/agent-server.ts:55)~59행은 접속 시 발생하는 모든 error를 서버가 없는 것으로 간주해 소켓 파일을 unlink한다. 0600 소켓에 연결 권한은 없지만 부모 폴더에서 unlink 권한은 있는 사용자는 살아 있는 소켓을 지우고 같은 경로에 새 서버를 바인드할 수 있다. [files/packages/core/test/agent-socket.test.ts:88](/in/files/packages/core/test/agent-socket.test.ts:88)~92행은 같은 사용자로 접속 성공하는 경우만 시험한다."
       },
       {
         "criterion": "AC-4",
         "result": "pass",
-        "evidence": "[files/packages/core/src/adapters/socket/agent-server.ts:101](/in/files/packages/core/src/adapters/socket/agent-server.ts:101)~137행에서 토큰 대조, 실패 이벤트, 마지막 발급 뒤 실패 집계, 차단·폐기 및 연결 종료를 구현한다. [agent-socket.test.ts:106](/in/files/packages/core/test/agent-socket.test.ts:106)~148행에서 실패 유형, 응답, 새 토큰에 따른 횟수 초기화를 확인한다."
+        "evidence": "[files/packages/core/src/adapters/socket/agent-server.ts:105](/in/files/packages/core/src/adapters/socket/agent-server.ts:105)~140행에서 토큰 대조, 실패 이벤트, 마지막 발급 이후 실패 집계, 작업 차단·토큰 폐기를 처리한다. [files/packages/core/test/agent-socket.test.ts:113](/in/files/packages/core/test/agent-socket.test.ts:113)~155행은 다른 작업·임의·누락 토큰, 세 번째 실패 뒤 종료와 새 토큰의 실패 횟수 초기화를 확인한다."
       },
       {
         "criterion": "AC-5",
         "result": "pass",
-        "evidence": "[files/packages/core/src/adapters/socket/agent-server.ts:16](/in/files/packages/core/src/adapters/socket/agent-server.ts:16)~17행과 113~119행에 제한값 및 고정 창 처리가 있다. [agent-socket.test.ts:150](/in/files/packages/core/test/agent-socket.test.ts:150)~179행에서 속도·제안·연결·유휴 제한을 확인한다."
+        "evidence": "[files/packages/core/src/adapters/socket/agent-server.ts:16](/in/files/packages/core/src/adapters/socket/agent-server.ts:16)~17행과 117~123행에 속도 제한값과 고정 창이 있다. [files/packages/core/test/agent-socket.test.ts:157](/in/files/packages/core/test/agent-socket.test.ts:157)~185행이 메서드별 제한, 제안 합계, 연결 상한과 유휴 종료를 확인한다."
       },
       {
         "criterion": "AC-6",
         "result": "pass",
-        "evidence": "[files/packages/core/src/adapters/socket/agent-server.ts:103](/in/files/packages/core/src/adapters/socket/agent-server.ts:103)~110행에서 메서드 목록, 미구현 핸들러, 결과 전달과 trigger refusal 이벤트를 처리한다. [agent-socket.test.ts:181](/in/files/packages/core/test/agent-socket.test.ts:181)~210행에서 해당 경우와 핸들러 예외 후 다음 연결을 확인한다."
+        "evidence": "[files/packages/core/src/adapters/socket/agent-server.ts:107](/in/files/packages/core/src/adapters/socket/agent-server.ts:107)~114행에서 메서드 목록, 미구현 핸들러, 성공값 전달과 트리거 거부 이벤트를 처리한다. [files/packages/core/test/agent-socket.test.ts:188](/in/files/packages/core/test/agent-socket.test.ts:188)~217행이 해당 응답과 핸들러 예외 뒤 다음 연결을 확인한다."
       },
       {
         "criterion": "AC-7",
         "result": "pass",
-        "evidence": "[files/packages/core/src/usecases/tokens.ts:10](/in/files/packages/core/src/usecases/tokens.ts:10)~29행에서 32바이트 토큰 발급, 해시 보관, 폐기와 조회를 구현한다. [files/packages/db/migrations/0003_task_token.sql:13](/in/files/packages/db/migrations/0003_task_token.sql:13)~23행에 삽입·변경·삭제 차단 트리거가 있다. [tokens.test.ts:7](/in/files/packages/core/test/tokens.test.ts:7)~40행이 발급·폐기와 SQL 변형을 확인한다."
+        "evidence": "[files/packages/core/src/usecases/tokens.ts:10](/in/files/packages/core/src/usecases/tokens.ts:10)~28행에서 32바이트 토큰 발급, 해시 저장·조회·폐기를 처리한다. [files/packages/db/migrations/0003_task_token.sql:13](/in/files/packages/db/migrations/0003_task_token.sql:13)~23행이 삽입·변경·삭제를 제한하고, [files/packages/core/test/tokens.test.ts:7](/in/files/packages/core/test/tokens.test.ts:7)~40행이 발급과 SQL 변형을 확인한다."
       },
       {
         "criterion": "AC-8",
         "result": "pass",
-        "evidence": "[files/plan-draft.md:3206](/in/files/plan-draft.md:3206), 3241~3243행과 [plan-draft.en.md:3206](/in/files/plan-draft.en.md:3206), 3241~3243행에서 분할·시간 합계를 확인했다. DS-10 한·영판의 5.8절, 6~8절 및 12절 변경은 [한국어판](/in/files/docs/design/DS-10-control-plane.md:240)과 [영어판](/in/files/docs/design/en/DS-10-control-plane.md:240)에 있다. DS-03 예시도 한·영판에 반영됐다. verify.json은 전체 시험과 타입 검사가 성공했다고 기록한다."
+        "evidence": "[files/plan-draft.md:3206](/in/files/plan-draft.md:3206)과 3241~3243행, 영어판 같은 행에서 작업 분할과 247·557시간 합계를 확인했다. [files/docs/design/DS-10-control-plane.md:243](/in/files/docs/design/DS-10-control-plane.md:243) 이하와 영어판에는 토큰, 메시지, 오류, 인증 실패, 제한 및 시그니처가 반영됐고 382~384행에 작업 검증 상태가 나뉘어 있다. DS-03 한·영판의 267~275행에는 params 안에 이벤트 내용을 둔 예시가 있다."
       }
     ],
     "findings": [
       {
         "severity": "medium",
-        "file": "packages/core/src/adapters/socket/protocol.ts",
-        "line": 55,
-        "claim": "잘못된 UTF-8 바이트를 JSON 입력으로 받아들일 수 있다. Buffer.toString(\"utf8\")가 잘못된 시퀀스를 U+FFFD로 대체한 뒤 JSON.parse가 성공하면 요청이 유효한 것으로 처리된다. 따라서 UTF-8 JSON만 허용해야 하는 프로토콜에서 잘못된 바이트 요청이 핸들러에 도달한다.",
-        "reproduction": "유효한 토큰을 넣은 요청의 JSON 본문을 바이트로 만들고 params 문자열 안의 문자 바이트를 0xff로 바꾼 뒤, 본문 길이를 big-endian 4바이트 접두로 붙여 agent.sock에 전송한다. 예: {\"id\":\"x\",\"method\":\"hook.event\",\"params\":{\"x\":\"<0xff>\"},\"task_token\":\"<유효 토큰>\"}. parseRequest의 현재 디코딩은 0xff를 대체 문자로 바꾸므로 FW-E-INPUT 대신 요청을 받아 핸들러를 호출한다. UTF-8 디코딩을 fatal 모드로 수행하고 실패 시 FW-E-INPUT을 반환해야 한다."
+        "file": "packages/core/src/adapters/socket/agent-server.ts",
+        "line": 56,
+        "claim": "연결 시험에서 발생한 모든 오류를 죽은 소켓의 증거로 취급해 살아 있는 소켓 파일을 삭제할 수 있다. 예를 들어 연결 권한은 없지만 부모 폴더의 쓰기 권한이 있는 다른 OS 사용자가 같은 경로로 시작하면, 0600 소켓에 대한 connect가 EACCES로 실패하고 unlink 뒤 새 서버가 경로를 차지한다. 이는 살아 있는 소켓 경로의 두 번째 시작을 거부해야 하는 AC-3을 위반한다.",
+        "reproduction": "사용자 A가 부모 디렉터리에서 실행 중인 agent.sock을 0600으로 둔다. 사용자 B에게 그 부모 디렉터리의 쓰기·검색 권한은 주되 소켓 연결 권한은 주지 않는다. B가 같은 경로에 startAgentSocket을 호출하면 net.connect가 EACCES를 내고, 현재 코드는 이를 false로 처리한 뒤 unlinkSync(path)와 listen을 진행한다. 시작 후 A의 기존 서버는 경로에서 분리되고 B의 서버가 그 경로를 차지한다. connect 오류가 ECONNREFUSED인 경우에만 stale로 판정하거나, 권한 오류에서는 시작을 거부해야 한다."
       }
     ]
   }

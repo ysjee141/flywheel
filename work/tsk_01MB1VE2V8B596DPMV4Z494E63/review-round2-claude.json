@@ -1,0 +1,83 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01MB1VE2V8B596DPMV4Z494E63",
+  "head_sha": "5afec956ae3316527403d53384a1c3948dbb8fe4",
+  "reviewer": {
+    "vendor": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "1회차에서 확인한 outbox.test.ts 'AC-6 O-03' 시험은 fix.diff에서 바뀌지 않았다. 같은 멱등 키 재전송과 sent 상태는 1회차와 같다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "protocol.ts:36 길이가 1MiB를 넘으면 본문을 기다리지 않고 null을 돌려 연결을 끊는다. protocol.ts:56 TextDecoder fatal:true로 잘못된 UTF-8을 FW-E-INPUT으로 거부한다(1회차 Codex medium 수정). agent-socket.test.ts에 badUtf8 사례가 들어갔다. 잘못된 메시지 뒤에도 연결은 유지된다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "agent-server.ts:51-60 removeStaleSocket이 지우기 전에 접속해 보고, 받는 서버가 있으면 'in use'로 거부한다(1회차 medium 수정). 일반 파일이면 거부하고 그대로 둔다. listenPrivate의 umask 0177로 처음부터 0600이다. gid를 주면 0660이고, chown에 실패하면 서버를 닫고 던진다(L34-39). close()는 파일을 지우고 토큰을 폐기한다. 새 시험 'a second start on a live socket's path is refused'가 있다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "agent-server.ts:106 토큰을 먼저 확인한다. #authFailed(L126-133)가 reason만 담은 이벤트를 남기고, 마지막 agent.token_issued 이후 실패 수가 3 이상이면 #block이 blocked(resume ready)로 바꾼 뒤 곧바로 토큰을 폐기한다. 응답 뒤 end()로 닫는다(L99-102). 다른 작업의 토큰은 건드리지 않는다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "AGENT_LIMITS(L17)는 hook 200, 그 외 10, 제안 20, 연결 8, 유휴 30초다. #allow(L118)는 메서드별 1초 고정 창이고 주입한 시계를 쓴다. 제안 수는 .propose 합계(L109)다. server.maxConnections와 c.setTimeout이 연결 제한과 유휴 제한이다."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "pass",
+      "evidence": "목록 밖 메서드는 FW-E-INPUT(L107), 처리 함수가 없으면 FW-E-UNSUPPORTED(L111)이고 next는 NEXT 표에 있다. TRIGGER_REFUSAL이면 core.trigger_refused(method, code)를 남긴다(L113). 예외는 chain.catch가 그 연결만 destroy한다(L90)."
+    },
+    {
+      "criterion": "AC-7",
+      "result": "pass",
+      "evidence": "tokens.ts는 randomBytes(32) base64url이고 해시만 저장한다. 이벤트 payload는 {}다. 다시 발급하면 이전 토큰을 먼저 폐기하고, 없는 작업은 FW-E-INPUT이다. 이 라운드에서 바뀌지 않았다. 트리거와 시험은 1회차와 같다. verify.json은 ok:true이고 tsc도 통과했다."
+    },
+    {
+      "criterion": "AC-8",
+      "result": "pass",
+      "evidence": "fix.diff는 DS-10 한국어판과 영어판의 같은 두 줄(UTF-8 거부, 접속해 보는 stale 처리)만 바꿨고 두 판의 내용이 같다. 1회차에서 확인한 계획서와 DS-03 변경은 그대로다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "low",
+      "file": "packages/core/src/adapters/socket/agent-server.ts",
+      "line": 102,
+      "claim": "3번째 인증 실패 뒤 서버는 end()만 하고 클라이언트가 닫기를 기다린다. 클라이언트가 닫지 않고 주기적으로 요청을 보내면 유휴 타이머가 계속 초기화된다. 이 연결의 close()가 끝내 호출되지 않아 소켓 파일과 리스너가 남는다. 요청마다 agent.auth_failed 이벤트가 쌓이고 #block도 반복된다. 토큰은 이미 폐기돼 보안 영향은 없다. 자원과 이벤트가 늘어날 뿐이다.",
+      "reproduction": "잘못된 토큰으로 요청 3개를 보내 blocked가 되게 한다. 응답을 받은 뒤 FIN을 보내지 않고 25초마다 잘못된 요청을 계속 보낸다. 소켓 파일이 남아 있고 agent.auth_failed 행이 계속 늘어난다."
+    },
+    {
+      "severity": "low",
+      "file": "packages/core/src/adapters/socket/agent-server.ts",
+      "line": 90,
+      "claim": "한 조각에 요청이 여러 개 붙어 있을 때 앞 요청이 처리 함수의 예외나 3번째 인증 실패로 연결을 끊게 해도, 같은 chain의 뒤 요청이 이미 닫힌 연결에서 계속 처리된다. 뒤 요청의 처리 함수가 실행되고 이벤트도 쌓인다. 예를 들어 인증 실패 4개를 한 번에 보내면 4번째도 이벤트를 남기고 #block이 다시 불린다.",
+      "reproduction": "잘못된 토큰의 요청 5개를 한 write로 보낸다. agent.auth_failed가 5건 쌓인다. 첫 요청에서 예외를 던지는 처리 함수와 정상 요청 2개를 한 write로 보내면 뒤 요청의 처리 함수도 호출된다."
+    },
+    {
+      "severity": "low",
+      "file": "packages/core/src/adapters/socket/protocol.ts",
+      "line": 36,
+      "claim": "한 조각에 정상 메시지와 1MiB 초과 길이 접두가 함께 있으면 Framer.push가 null만 돌려준다. 앞의 정상 메시지는 응답 없이 버려진다.",
+      "reproduction": "정상 요청 frame 하나 뒤에 길이 1MiB+1 접두를 붙여 한 write로 보낸다. 연결만 끊기고 정상 요청의 응답은 오지 않는다."
+    },
+    {
+      "severity": "low",
+      "file": "packages/core/src/adapters/socket/agent-server.ts",
+      "line": 56,
+      "claim": "removeStaleSocket의 접속 시험은 모든 접속 오류(EACCES 포함)를 서버 없음으로 보고 파일을 지운다. 다른 사용자의 0600 소켓에는 EACCES가 나는데, 이때도 살아 있는 서버의 파일을 지울 수 있다. 접속 시험에 시간 제한도 없다.",
+      "reproduction": "서버가 다른 사용자라서 접속이 EACCES로 실패하는 살아 있는 소켓 경로에 startAgentSocket을 부른다. 'in use' 거부 없이 unlink 후 시작한다. 같은 사용자 환경에서는 재현되지 않아 코드를 읽고 추정했다."
+    }
+  ]
+}
