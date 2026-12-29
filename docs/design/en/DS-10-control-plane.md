@@ -5,7 +5,7 @@
 | Status | Draft |
 | Input | Plan §5.1, §5.2, §5.4.6, §5.5.5, §8.3–§8.8, §9.5.1–§9.5.4, §15.5, Appendix D preamble, D.1, D.2, E.4 |
 | Related decisions | D-01, D-13 |
-| Work | W1-1 (monorepo, type checks, CI), W1-2 (schema-generated types, DB migrations, single-writer lock), W1-2b (state transitions, events), W1-2c (outbox, recovery, leases), W1-2d (sockets, CLI, Gateway), PR 01–06 |
+| Work | W1-1 (monorepo, type checks, CI), W1-2 (schema-generated types, DB migrations, single-writer lock), W1-2b (state transitions, events), W1-2c (outbox, recovery, leases), W1-2d (`agent.sock`, task tokens), W1-2e (`fw-core` entry point, `control.sock`, CLI), W1-2f (Gateway), PR 01–06 |
 | Tests | O-01–07, NFR-02, NFR-07, Appendix E.6 DDL and concurrency checkers |
 | Prerequisites | DS-05 (schemas, checkers) |
 | Followed by | DS-11–19, DS-22 (all use this document's DB, sockets, and events) |
@@ -182,7 +182,7 @@ hash = SHA256(prev_hash || canonical_json(type, actor, task_id, payload, at))
   - Triggers allow only the status changes `pending → sending` and `sending → pending, sent, dead`. `sent` and `dead` are final. They refuse an insert over an existing key and an insert that is not `pending` or has attempts other than 0. They also refuse a change without a status change, and a delete. So the retry time, the receiver reference, and the content cannot change on their own. The attempt count goes up by 1 only on a failed send (`sending → pending, dead`). Recovery's `sending → pending` does not add one. `pending` and `sending` rows have fewer than 5 attempts, and `dead` rows have exactly 5.
   - The worker sends outside the write transaction. It holds no write lock while it sends. It gives the payload and the idempotency key to the sender for the kind. A kind with no sender counts as a failure.
   - The 5th failure appends an `outbox.dead` event (`{outbox_id, kind}`) in the same transaction. The Discord adapter task sends the alert.
-  - `fw-core` (W1-2d) runs the worker repeatedly and stops it during `fw freeze`.
+  - `fw-core` (W1-2e) runs the worker repeatedly and stops it during `fw freeze`.
 
 ### 5.6 Leases and Fencing
 
@@ -218,10 +218,10 @@ SELECT resource, :task, value, :now + 60000 FROM fence_counter WHERE resource = 
 
 | Step | W1-2c | Handed to |
 |---|---|---|
-| 1 | On failure, return a read-only flag and the first broken event, and write nothing. A payload that is not JSON is a broken event too | `fw-core` (W1-2d) opens read-only and alerts |
+| 1 | On failure, return a read-only flag and the first broken event, and write nothing. A payload that is not JSON is a broken event too | `fw-core` (W1-2e) opens read-only and alerts |
 | 2 | Not done | DS-15 |
 | 3 | A `running` task with no `pid`, no recorded start tick, or a different start tick goes to `ready` and `attempt` goes up by 1. `verifying` and `reviewing` are only returned as a list | The code that runs tasks cleans cgroups and restarts |
-| 4 | Delete leases whose expiry is now or earlier | Approvals: W1-2d |
+| 4 | Delete leases whose expiry is now or earlier | Approvals: W1-2f |
 | 5 | Return `sending` rows to `pending` | |
 | 6 | Not done | Executor |
 
@@ -240,6 +240,13 @@ SELECT resource, :task, value, :now + 60000 FROM fence_counter WHERE resource = 
 - `agent.sock` responses never include other tasks, paths, or raw policy text (§5.4.6 rule 5).
 - `artifact.put` does not receive content over the socket. It reads regular files in the output folder with `O_NOFOLLOW` and recomputes the hash (§5.4.6 rule 6).
 - When a task ends, the socket file is removed and the task token revoked.
+- **W1-2d implementation:** `packages/db/migrations/0003_task_token.sql`, `packages/core/src/adapters/socket/{protocol,agent-server}.ts`, `packages/core/src/usecases/tokens.ts`. By the Leader's decision, W1-2d was split in three. The `fw-core` entry point, `control.sock`, and the `fw` CLI are W1-2e. The Gateway (section 5.9) is W1-2f.
+  - A task token is 32 random bytes (base64url). The `task_token` table keeps only its SHA-256. A task gets a new token for each run, and issuing a new token revokes the earlier one. The token text is returned once, at issue. Triggers refuse three inserts: an existing hash, a row that is already revoked, and a second live token for a task. They also refuse a change of the hash, task, or issue time, any change to a revoked row, and a delete. Issuing appends an `agent.token_issued` event.
+  - A request is `{id, method, params, idempotency_key?, task_token?}`. An undefined field, a body that is not JSON, or a missing required field is `FW-E-INPUT`, and the connection stays open. The `retryable` and `next` of a response are fixed for each error code.
+  - Check order: token → method list → rate → proposal count → handler. A token that is not the live token of this socket's task is `FW-E-AUTH`. A method outside the list is `FW-E-INPUT`. The rate is a fixed 1-second window per method; over it is `FW-E-RATE`. The proposal count is the sum of `memory.propose` and `approval.propose`. A method with no handler is `FW-E-UNSUPPORTED`. The owner tasks build each method's work and its input limits (`memory.search` ≤10, `artifact.put` ≤50 MiB). The owners are W1-4 (`hook.event`), W1-5 (`memory.*`), DS-11 and DS-12 (`checkpoint.put`, `artifact.put`), and W1-2f (`approval.propose`).
+  - If a handler throws, only that connection is closed.
+  - The socket file is made with `umask(0o177)`, so it is 0600 from the moment it exists. With a group given, it becomes 0660 with that group (`fw-sock`). A socket file left at the path is removed before the start. A file that is not a socket refuses the start. The task folder and the mount belong to the run code (W1-3).
+  - The rate windows and the proposal count live only in the server, so they start again from zero when `fw-core` restarts. The owner tasks of the proposal methods decide whether to keep the count in the DB.
 
 ### 5.9 HITL Gateway
 
@@ -262,6 +269,7 @@ Follows Appendix D.2. This document adds:
 | `idempotency` | `key` (primary key), `request_sha256`, `response_json`, `created_at` | Deleted after 30 days |
 | `task` | Adds `run_id`, `pid`, `pid_started_at` | PID reuse detection during recovery |
 | `task` | `spec_json` | Canonical form of the whole task spec. Immutable. Replaces the `goal` and `acceptance_json` columns |
+| `task_token` | `token_sha256` (primary key), `task_id`, `issued_at`, `revoked_at` | Hashes of task tokens. A task has one live token (W1-2d) |
 | `schema_migrations` | `version`, `applied_at`, `sha256` | Migration records |
 
 Migration rules:
@@ -292,12 +300,19 @@ export function recover(db, now?, started?): Result<Recovery>;
 export function proposeApproval(task: TaskId, proposal: ApprovalProposal): Result<ApprovalId>;
 export function syncApprovalFiles(id: ApprovalId): Result<ApprovalView>;
 
+// packages/core/src/usecases/tokens.ts, packages/core/src/adapters/socket/agent-server.ts (W1-2d)
+export function issueToken(db, task: TaskId, now?): Result<string>;   // the only time the token text is returned
+export function revokeToken(db, task: TaskId, now?): Result<void>;
+export function tokenTask(db, token: string): TaskId | undefined;
+export function startAgentSocket(o: { db; task: TaskId; path: string; handlers?; gid?; now?; idleMs? }): Promise<{ path: string; close(): Promise<void> }>;
+
 // packages/core/src/adapters/socket/protocol.ts
 export interface Request { id: string; method: string; params: object; idempotency_key?: string; task_token?: string }
 export type Response = { id: string; ok: true; value: unknown } | { id: string; ok: false; code: FwErrorCode; retryable: boolean; message: string; next: string };
 ```
 
 Error codes follow §8.6 and add: `FW-E-TRANSITION`, `FW-E-RISK-LOWER`, `FW-E-TAINT`, `FW-E-FATIGUE` (deferred by fatigue limits), `FW-E-FROZEN` (refused during `freeze`, DS-14 and DS-19), `FW-E-READONLY` (read-only after failed recovery).
+W1-2d added two more codes: `FW-E-AUTH` (task token mismatch) and `FW-E-UNSUPPORTED` (a method with no handler yet).
 
 Commands (§8.6): `fw task create|ready|resume|cancel|stop`, `fw run`, `fw status`, `fw events`, `fw freeze`. Plan, decision, and module commands are set in DS-11 and DS-17.
 
@@ -306,10 +321,10 @@ Commands (§8.6): `fw task create|ready|resume|cancel|stop`, `fw run`, `fw statu
 | Situation | Behavior |
 |---|---|
 | `SQLITE_BUSY` | Retry 3 times after `busy_timeout`; then `FW-E-CONFLICT` |
-| Trigger rejection | Roll back with the matching error code. Treated as a code bug and recorded as an event. Recording starts in W1-2d, which adds the calling socket layer |
+| Trigger rejection | Roll back with the matching error code. Treated as a code bug and recorded as an event. `agent.sock` records a `core.trigger_refused` event (`method`, `code`) (W1-2d). `control.sock` does so from W1-2e |
 | `quick_check` failure | Start read-only, alert at once, DB corruption runbook (§16.3) |
 | Socket message over 1 MiB | Close the connection |
-| Task token mismatch | Reject, event `agent.auth_failed`; after 3 on the same task, task `blocked` |
+| Task token mismatch | `FW-E-AUTH`, event `agent.auth_failed` (`reason` only). After 3 since the task's last token was issued, the task goes to `blocked` (`resume_state=ready`), the token is revoked at once, and the socket closes after the answer. A task whose state cannot go to `blocked` keeps its state |
 | outbox fails 5 times | `dead`, alert |
 
 ## 9. Security Considerations
@@ -364,8 +379,9 @@ Commands (§8.6): `fw task create|ready|resume|cancel|stop`, `fw run`, `fw statu
 | 3. Transitions, triggers, event chain (PR 04, W1-2b) | → verify: O-01, O-02, O-07 (events, taint), NFR-02, NFR-07, Extra-2 |
 | 4. outbox, recovery (PR 05, W1-2c) | → verify: O-03 (`packages/core/test/outbox.test.ts`, `recovery.test.ts`) |
 | 5. Leases (PR 06, W1-2c) | → verify: O-04; 1 of 50 concurrent leases succeeds as in Appendix E.4 (`packages/core/test/leases.test.ts`) |
-| 6. Sockets and task tokens (W1-2d) | → verify: Extra-4, message size and rate limits |
-| 7. Gateway (W1-2d) | → verify: Extra-3; approval files match the DS-04 format |
+| 6. Sockets and task tokens (W1-2d) | → verify: Extra-4, message size and rate limits (`packages/core/test/agent-socket.test.ts`, `tokens.test.ts`) |
+| 7. `fw-core` entry point, `control.sock`, CLI (W1-2e) | → verify: Extra-1; create and read a task with the CLI |
+| 8. Gateway (W1-2f) | → verify: Extra-3; approval files match the DS-04 format |
 
 ## 13. Do Not
 
@@ -385,5 +401,5 @@ Commands (§8.6): `fw task create|ready|resume|cancel|stop`, `fw run`, `fw statu
 
 | ID | Question | How to check | Work |
 |---|---|---|---|
-| OQ-01 | Can Node use the peer UID check on Unix sockets (`LOCAL_PEERCRED`) on macOS? | Measure. If not, use file permissions only | W1-2d |
+| OQ-01 | Can Node use the peer UID check on Unix sockets (`LOCAL_PEERCRED`) on macOS? | Measure. If not, use file permissions only. **W1-2d measurement:** Node's `net.Socket` has no API that reads the peer UID. The same holds for `SO_PEERCRED` on Linux. By the Leader's decision, only file permissions are used. W1-2e fixes the sentence in section 5.8 | W1-2e |
 | OQ-02 | Is trigger, `STRICT`, and FTS5 support in Node's built-in `node:sqlite` enough in the pinned Node version? | Re-run the Appendix E.4 DDL tests. **Result (W1-2):** enough. With SQLite 3.53.4 in Node 26.10.0, `STRICT`, triggers, WAL, and FTS5 worked, and only 31 of the 110 state pairs were allowed. `INSERT OR REPLACE` bypassed the triggers that refuse `UPDATE` and `DELETE`. A `BEFORE INSERT` trigger that refuses an existing key stopped it. W1-2b adds that trigger | W1-2 |
