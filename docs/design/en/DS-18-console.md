@@ -5,7 +5,7 @@
 | Status | Draft |
 | Input | Plan §8.10, §11.5.1, §12.6 rules 7 and 8, §17.1–§17.3, §17.6, §17.7, Appendix E.5 (C) |
 | Related decisions | D-10 |
-| Work | W1-12 (minimal Console), W1-16 (Knowledge screen), PR 21, 22, 23, 27 |
+| Work | W1-12 (minimal Console), W1-16 (Knowledge screen, moved to Phase 2: plan Appendix F.1 rule 13), PR 21, 22, 23, 27 |
 | Tests | C-01–07, C-11, C-12, X-02 (screen side) |
 | Prerequisites | DS-10 (control.sock, events). Screen data comes from DS-11, 12, 15 |
 | Followed by | Phase 2 Today, Services, Time screens and dashboards |

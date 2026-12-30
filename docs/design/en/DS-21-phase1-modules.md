@@ -161,7 +161,7 @@ Templates are §19.2 (D-25). Follow the section order of the base template, and 
 | Security | A patch with 3 planted vulnerabilities | Scanners and review find them |
 | Finance | Fixed usage records | Report numbers = aggregates |
 
-The eval format and runs are DS-17 section 5.5.
+The eval format is DS-17 section 5.5. In Phase 1, evals run with the W0-15 `evals/baseline` runner, which reads the same task format. The DS-17 eval manager (score comparison and merge blocking, PL-08) comes with W1-19 in Phase 2 (plan Appendix F.1 rule 13).
 
 ### 5.7 Applying Borrowed Skills (§11.5.1, D-26)
 

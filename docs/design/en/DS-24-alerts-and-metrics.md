@@ -112,7 +112,7 @@ fw plan status pln_01J…
 | `fw_outbox_oldest_seconds` | Age of the oldest `pending` row | DS-10 |
 | `fw_auto_merge_total` | Number of automatic merges | DS-14 |
 | `fw_autonomous_completion` | Section 5.5 | This document |
-| `fw_tokens_per_merged_task` | KPI-08 | DS-16 |
+| `fw_tokens_per_merged_task` | KPI-08 | DS-16 (W1-18 in Phase 2) |
 
 ### 5.5 Autonomous Completion Rate
 
@@ -126,7 +126,7 @@ fw plan status pln_01J…
 ### 5.6 KPI Baseline
 
 1. The 4 weeks from the day the Phase 1 install finishes are the baseline period.
-2. Measure only the KPIs that Phase 1 can measure: KPI-01 (request → PRD approval time, measured on Flywheel's own features instead), KPI-04, KPI-06, KPI-07, KPI-08. The rest come in Phase 2 or later.
+2. Measure only the KPIs that Phase 1 can measure. They are KPI-01 (request → PRD approval time, measured on Flywheel's own features instead), KPI-04, KPI-06, and KPI-07. The rest come in Phase 2 or later. KPI-08 moved to Phase 2 with token measurement (W1-18) (plan Appendix F.1 rule 13).
    KPI-07 is an approximation (D-28). Add `decided_at − viewed_at` (DS-04) of the approvals tied to one plan and the time spent on the decision screen (DS-18). Cap each screen visit at 30 minutes (time away from the desk). Exact values start with `leader_time` in Phase 2.
 3. When the period ends, write the value, period, method, and sample count into `kpi_baseline`, and freeze it. Never overwrite it. If the method changes, add a new row.
 4. With fewer than 10 samples, record "insufficient samples" and extend the period by 4 weeks.

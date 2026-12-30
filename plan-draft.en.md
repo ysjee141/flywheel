@@ -2482,7 +2482,7 @@ The Leader searches and reads the Wiki and Knowledge in the Console instead of o
 2. Bodies appear as plain text only. Links and images never open automatically (§17.6).
 3. `external` and `agent` levels are distinguished by text, not color, with a warning.
 4. Personal data appears masked.
-5. The acceptance criterion is C-12 (Appendix E.5).
+5. The acceptance criterion is C-12 (Appendix E.5). W1-16 builds it in Phase 2 (Appendix F.1 rule 13).
 
 ## 18. Repository Structure (proposed)
 
@@ -2604,8 +2604,8 @@ flowchart LR
 | Phase | Scope | Exit criteria |
 |---|---|---|
 | Phase 0 Foundation | Build harness (§11.6), remaining Hook contract tests, dedicated agent OS user and command sandbox, GitHub repository with token isolation and a manual merge checklist, passkey approval prototype, external tool evaluation, default agent behavior rules (§11.4), Skill eval baseline (§11.5), STE-KO rules, LOC checker, document and Mermaid checkers, module manifest schema | V-01–05, U-01–05, GH-01/04/05, BH-01–17, required HC items (HC-01–09) and HC-21 pass. The LOC checker blocks violating PRs in CI. The evidence is collected in `docs/evaluations/en/phase0-exit.md`. |
-| Phase 1 Core and dev loop | Control Plane (state machine, events, outbox, leases, recovery), plan runner (minimal Project Orchestrator, §8.12), Module Registry (`owns` check), Hook entry point and policy, isolated verification and Claude adapter, cross-vendor review, approval page (plan and design approval) and Executor (auto-merge), merge gate with ledger and audit, Budget Router (subscription limits), code guide map level 1 (structure map, top map, §10.8), Memory (transcript retention and search, notes, Knowledge and Wiki, `index.md` and `log.md`, handoff, injection caps), backup, restore, and `freeze`, minimal Console (tasks, progress, results, approval link, knowledge search and record view), feedback ledger, config audit, minimal eval manager, development workflow gates (§9.4), 8 modules: PM, Planning, Architecture, Server, Frontend, QA, Security, Finance, artifact tasks (PRD, design, plan, decision records), three document templates (§19.2), three borrowed Skills (§11.5.1), install (`fw install`), alerts, metrics, and KPI baseline | Three real features go PRD → ADR/Spec → build → QA verification → ready to merge. No bypass in security tests. Backups restore. One plan (3+ tasks) runs to the end after approval with no Leader merge intervention. Plan execution tests (X-01–12) and platform tests (PL-01–15) pass. The Phase 1 integration scenario (DS-25) passes. |
-| Phase 2 Service factory | Platform Orchestrator, service lifecycle and manifest (§14), pack format and conformance checks, 2 reference services, minimal auth and tenancy, per-service deploy executors and secret separation, Design System (HTML SSOT, token export) and design gates (§12.5–§12.6), frontend stack pack templates (full FSD, partial FSD, simple structure) and FSD checks (§13.5), `company.db` with time and decision records, Integration Manager, code guide map levels 2–3 pilot (module summaries, code graph query tools) (§10.8), Console Today, Services, and Time screens, knowledge browsing, pending list, and code map view, plus development and operations dashboards, modules: UI/UX, App, DBA, DevOps, Branding, Business, Legal & Privacy, Release, AI Features | Both reference services go from spec to preview deploy with the same commands and roll back within 10 minutes (NFR-11). A test pack and a test module are added and removed without core changes (L-01, B-01). A new project is ready within one day. |
+| Phase 1 Core and dev loop | Control Plane (state machine, events, outbox, leases, recovery), plan runner (minimal Project Orchestrator, §8.12), Module Registry (`owns` check), Hook entry point and policy, isolated verification and Claude adapter, cross-vendor review, approval page (plan and design approval) and Executor (auto-merge), merge gate with ledger and audit, Budget Router (subscription limits), code guide map level 1 (structure map, top map, §10.8), Memory (transcript retention and search, notes, Knowledge and Wiki, `index.md` and `log.md`, handoff, injection caps), backup, restore, and `freeze`, minimal Console (tasks, progress, results, approval link), feedback ledger, config audit, development workflow gates (§9.4), 8 modules: PM, Planning, Architecture, Server, Frontend, QA, Security, Finance, artifact tasks (PRD, design, plan, decision records), three document templates (§19.2), three borrowed Skills (§11.5.1), install (`fw install`), alerts, metrics, and KPI baseline | Three real features go PRD → ADR/Spec → build → QA verification → ready to merge. No bypass in security tests. Backups restore. One plan (3+ tasks) runs to the end after approval with no Leader merge intervention. Plan execution tests (X-01–12) and platform tests (PL-01–06, PL-09–15) pass. The Phase 1 integration scenario (DS-25) passes. Until PL-08 exists, the Leader confirms merges of harness changes (Appendix F.1 rule 13). |
+| Phase 2 Service factory | Platform Orchestrator, service lifecycle and manifest (§14), pack format and conformance checks, 2 reference services, minimal auth and tenancy, per-service deploy executors and secret separation, Design System (HTML SSOT, token export) and design gates (§12.5–§12.6), frontend stack pack templates (full FSD, partial FSD, simple structure) and FSD checks (§13.5), `company.db` with time and decision records, Integration Manager, code guide map levels 2–3 pilot (module summaries, code graph query tools) (§10.8), Console Today, Services, and Time screens, Knowledge screen (search, record view), knowledge browsing, pending list, and code map view, token measurement, minimal eval manager (moved from Phase 1), plus development and operations dashboards, modules: UI/UX, App, DBA, DevOps, Branding, Business, Legal & Privacy, Release, AI Features | Both reference services go from spec to preview deploy with the same commands and roll back within 10 minutes (NFR-11). A test pack and a test module are added and removed without core changes (L-01, B-01). A new project is ready within one day. C-12, PL-07, and PL-08 pass. |
 | Phase 3 Company operations | Observability, SLO, incidents, cost; change propagation; promotion, sharing, and feedback effect checks; minimal Dreaming (§10.10); Memory evaluation (§10.6); retirement flow and operations drills; monetization and finance; portfolio, company operations, and assets; company, business, and learning dashboards with decision support; Marketing and Analytics modules; harness sync | Drill concurrent work, updates, incidents, restore, and retirement across two services. Complete one monthly business decision on simulated data. Weekly management time is 3 hours or less (NFR-10). Memory effect is greater than 0. |
 | Phase 4 Learning and expansion | Extended Dreaming (cross-project patterns, Wiki building, injected layer trimming), vector search (when §10.12 conditions hold), automatic harness improvement candidates, CS module, fully isolated sandbox (optional, §5.5.2), phone viewing | Measure the approval rate of Dreaming candidates. Harness improvements raise eval scores. |
 
@@ -3204,6 +3204,7 @@ Below is the initial estimate for Phases 0–3. Scope has changed, so re-estimat
 10. W1-1b (3 hours) was split out of W1-1. Phase 1 goes from 226 to 229 hours, and the total is 539 hours.
 11. W1-2 (17 hours) was split into W1-2 (6 hours), W1-2b (6 hours), and W1-2c (5 hours). The total does not change. No task covered the sockets, CLI, and Gateway (DS-10), so W1-2d was added. Its hours are estimated after W1-2c, and the total is corrected then.
 12. After W1-2c, W1-2d was estimated as W1-2d (6 hours), W1-2e (6 hours), and W1-2f (6 hours). Phase 1 goes from 229 to 247 hours, and the total is 557 hours. That is 40.3% more than the first estimate of 176 hours, over the 40% of rule 4. The Leader decides the new scope separately before W1-3 starts.
+13. Following rule 12, the Leader set the new scope (2026-12-30). W1-16 (Knowledge screen), W1-18 (token measurement), and W1-19 (eval manager) move to Phase 2. Their IDs stay the same. W1-15 (code guide map) stays, because W1-14 and the DS-25 scenario use it. W1-9 runs module evals with the W0-15 `evals/baseline` runner, so it grows by 2 hours. W1-21 drops the KPI-08 baseline, which moves with W1-18. Phase 1 goes from 247 to 234 hours (+33.0%), and Phase 2 from 160 to 175 hours. The total is 559 hours. Until PL-08 exists, the Leader confirms merges of harness changes, also after the Phase 1 gate.
 
 ### F.2 Phase 0
 
@@ -3247,19 +3248,16 @@ If W0-2 fails, no autonomous runs. Phase 1 starts when every Phase 0 exit criter
 | W1-6 | Budget router (subscription usage steps, observation freshness) | 5 | PL-01, 02 |
 | W1-7 | Cross-vendor review | 13 | S-07 |
 | W1-8 | Approval broker and Executor | 18 | P-03–05, 07 |
-| W1-9 | Minimal composition of the 8 Phase 1 modules (table below) and 3 features end to end, document templates, borrowed Skills | 26 | Phase 1 gate |
+| W1-9 | Minimal composition of the 8 Phase 1 modules (table below) and 3 features end to end, document templates, borrowed Skills. Module evals run with the `evals/baseline` runner | 28 | Phase 1 gate |
 | W1-10 | Backup, restore, `freeze`, upgrade | 9 | PL-09, 11 |
 | W1-11 | Merge gate, ledger, audit | 6 | GH-02, 03, 06, 07, PL-13 |
 | W1-12 | Minimal Console (with decision request and plan screens) | 22 | C-01–07, C-11 |
 | W1-13 | Feedback ledger, Leader edit and rejection records | 3 | FL-01–03, 05, 06 |
 | W1-14 | Work plan runner, decision requests, auto-merge loop and automatic stop, revert, step records, artifact tasks | 16 | X-01–12, PL-10 |
 | W1-15 | Code guide map level 1 (structure map, top map, freshness CI) | 5 | PL-06 |
-| W1-16 | Knowledge screen (search, record view) | 6 | C-12 |
 | W1-17 | Module Registry `owns` check, config audit, borrowed Skill intake | 7 | PL-04, 05, 12 |
-| W1-18 | Token measurement (usage per task, KPI-08) | 3 | PL-07 |
-| W1-19 | Minimal eval manager | 6 | PL-08 |
 | W1-20 | Install and service composition (`fw install`, 4 services, timers, first-install runbook) | 8 | PL-14 |
-| W1-21 | Alerts (Discord), metrics storage, KPI baseline | 7 | PL-15 |
+| W1-21 | Alerts (Discord), metrics storage, KPI baseline (without KPI-08) | 7 | PL-15 |
 | W1-22 | Phase 1 integration scenario rehearsal | 6 | DS-25 scenario, X-08–11 |
 
 Minimal composition of the Phase 1 modules (W1-9). Each module has a manifest, role specs, Skills, templates, and at least one eval. Other functions come in Phase 2 or later.
@@ -3275,7 +3273,7 @@ Minimal composition of the Phase 1 modules (W1-9). Each module has a manifest, r
 | Security | `security.reviewer` (standard) | `pre-deploy-security` | Review verdict (SARIF) |
 | Finance | No model (code aggregation) | Usage and budget report | Weekly and monthly usage report |
 
-PR breakdown (28):
+PR breakdown (26). PR 27 (Knowledge screen) and PR 29 (token measurement, minimal eval manager) moved to Phase 2 (F.1 rule 13):
 
 | PR | Content | Key tests | Hours |
 |---|---|---|---:|
@@ -3303,9 +3301,7 @@ PR breakdown (28):
 | 24 | Work plan storage and state transitions, approval link, decision requests | X-01–03, 06, 07, PL-10 | 6 |
 | 25 | Auto-merge loop, automatic stop, change scope check | X-04, 05 | 6 |
 | 26 | Code guide map level 1 | PL-06 | 5 |
-| 27 | Knowledge screen | C-12 | 6 |
 | 28 | Registry `owns` check, config audit | PL-04, 05 | 6 |
-| 29 | Token measurement, minimal eval manager | PL-07, 08 | 7 |
 | 19 | The 8 Phase 1 modules, end to end | Phase 1 gate, S-01, NFR-10 | 20 |
 
 PR 08 (model relay and package GET cache, 8 hours) is deferred until the fully isolated sandbox (§5.5.2) is used. The current execution mode does not need it.
@@ -3330,6 +3326,9 @@ Package dependencies: `cli → core → {policy, memory, db}`, `core → adapter
 | W2-12 | Code guide map levels 2–3 pilot | 6 | Q-13 decision recorded |
 | W2-13 | Manifests and Skills for 7 Phase 2 modules (UI/UX, App, DBA, DevOps, Business, Release, AI Features) | 14 | B-02 |
 | W2-14 | Frontend stack pack templates (full FSD, partial FSD, simple structure) and FSD checks | 4 | CI fails on violating PRs |
+| W1-16 | Knowledge screen (search, record view). Moved from Phase 1 (F.1 rule 13) | 6 | C-12 |
+| W1-18 | Token measurement (usage per task), KPI-08 baseline. Moved from Phase 1 | 3 | PL-07 |
+| W1-19 | Minimal eval manager. Moved from Phase 1 | 6 | PL-08 |
 
 ### F.5 Phase 3
 
@@ -3368,9 +3367,9 @@ The next step after this plan is detailed design. Write design documents (DS) in
 | DS-13 | Cross review | §9.6 | S-07, V-05, O-06 | W0-11, W1-7 | DS-12 |
 | DS-14 | Executor, merge gate, ledger | §5.6, §9.5 | P-03–05, P-07, AP-06–08, GH, X-08–10, PL-13 | W1-8, W1-11 | DS-04, DS-10 |
 | DS-15 | Memory | §10 | M, PL-03, S-02, NFR-05 | W1-5 | DS-10 |
-| DS-16 | Budget router and token measurement | §8.9, §8.11 | PL-01, 02, 07, HC-22 | W1-6, W1-18 | DS-10, DS-12 |
-| DS-17 | Module Registry, config audit, eval manager | §6.5, §7, D.2 | PL-04, 05, 08, 12, B-02 | W1-17, W1-19 | DS-05, DS-10 |
-| DS-18 | Console (including the Knowledge screen) | §17 | C, X-02 | W1-12, W1-16 | DS-10, DS-11 |
+| DS-16 | Budget router and token measurement | §8.9, §8.11 | PL-01, 02, 07, HC-22 | W1-6, W1-18 (Phase 2) | DS-10, DS-12 |
+| DS-17 | Module Registry, config audit, eval manager | §6.5, §7, D.2 | PL-04, 05, 08, 12, B-02 | W1-17, W1-19 (Phase 2) | DS-05, DS-10 |
+| DS-18 | Console (including the Knowledge screen) | §17 | C, X-02 | W1-12, W1-16 (Phase 2) | DS-10, DS-11 |
 | DS-19 | Backup, restore, `freeze`, upgrade | §15.5, §16.2, §16.4 | PL-09, 11 | W1-10 | DS-10 |
 | DS-20 | Code guide map level 1 | §10.8 | PL-06 | W1-15 | - |
 | DS-21 | The 8 Phase 1 modules | §6, Appendix F.3 minimal module composition | Phase 1 gate | W1-9 | DS-11, DS-13, DS-17 |

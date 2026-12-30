@@ -110,7 +110,7 @@ sequenceDiagram
 3. For each feature, go through the steps in section 5.1. For each step, keep the records in the evidence column in `docs/status/phase1-gate/<feature>.md`.
 4. For one of them, a plan (3+ tasks), the Leader does not touch merges after plan approval. If a decision request appears, the Leader answers it but does not confirm merges.
 5. At the end, run all the tests in the seam checklist.
-6. Verdict: the gate passes when every step has evidence, all checklist tests pass, and X-01–12 and PL-01–15 pass. The Leader records the verdict as a `policy.change` approval (`auto_merge=true`) (DS-14 section 5.4).
+6. Verdict: the gate passes when every step has evidence, all checklist tests pass, and X-01–12 and PL-01–06, PL-09–15 pass. The Leader records the verdict as a `policy.change` approval (`auto_merge=true`) (DS-14 section 5.4).
 
 ### 5.4 Keeping Documents and Tables in Sync
 

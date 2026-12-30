@@ -5,7 +5,7 @@
 | Status | Draft |
 | Input | Plan §6.5 (Budget Router), §8.9, §8.11, §16.7, KPI-08, R-16, R-24, R-25, Q-18 |
 | Related decisions | D-06, Q-06, Q-18 |
-| Work | W1-6 (budget router), W1-18 (token measurement), PR 06, 29 |
+| Work | W1-6 (budget router), W1-18 (token measurement, moved to Phase 2: plan Appendix F.1 rule 13), PR 06, 29 |
 | Tests | PL-01, PL-02, PL-07, HC-22. O-05 when API mode is adopted |
 | Prerequisites | DS-10. Usage events come from DS-12 |
 | Followed by | DS-11 (usage judgment in ticks), DS-22 (over-budget feedback), Phase 3 Dreaming (runs on leftover usage) |

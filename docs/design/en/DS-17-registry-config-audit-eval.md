@@ -5,7 +5,7 @@
 | Status | Draft |
 | Input | Plan §4.2, §6.5, §6.6, §6.7, §6.8.3, §7, §11.3, §11.5, §11.5.1, §15.2 rule 5, Appendix D.2 (`module*`), D.6 (Company module spec), D.8 |
 | Related decisions | D-04, D-12, D-24, D-26 |
-| Work | W1-17 (Registry `owns` check, config audit), W1-19 (minimal eval manager), PR 28, 29 |
+| Work | W1-17 (Registry `owns` check, config audit), W1-19 (minimal eval manager, moved to Phase 2: plan Appendix F.1 rule 13), PR 28, 29 |
 | Tests | PL-04, PL-05, PL-08, PL-12, B-02. B-01 is Phase 2 |
 | Prerequisites | DS-05 (schemas), DS-10 (DB) |
 | Followed by | DS-11 (Workflow lookup), DS-21 (module registration), DS-03 (provides the enabled module list for slot bundling) |
