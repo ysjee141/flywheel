@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { backoff, drainOutbox } from "../src/outbox/worker.ts";
 import { recover } from "../src/usecases/recovery.ts";
 import { transition } from "../src/usecases/tasks.ts";
-import { assertConsistent, open, race, taskIn, tmpDb, value } from "./helpers.ts";
+import { assertConsistent, open, race, receive, taskIn, tmpDb, value } from "./helpers.ts";
 
 type Db = ReturnType<typeof open>;
 const rows = (db: Db) => db.prepare("SELECT * FROM outbox ORDER BY idempotency_key").all().map((r) => ({ ...r }));
@@ -74,11 +74,11 @@ test("AC-6 O-03: a worker killed after sending sends again after recovery; the r
   assert.deepEqual(await race(file, [["die", receiver]]), ["SIGKILL"]);
   assert.equal(rows(db)[0].status, "sending");
   assert.equal(value(recover(db)).outbox, 1);
-  const prs = new Set<string>();
-  await drainOutbox(db, { "test.pr": async (_p, key) => { prs.add(key); } });
-  assert.deepEqual(readFileSync(receiver, "utf8"), "die k#0\n");
-  assert.deepEqual([...prs], ["k#0"]);
-  assert.equal(rows(db)[0].status, "sent");
+  const keys: string[] = [];
+  await drainOutbox(db, { "test.pr": async (_p, key) => { keys.push(key); return receive(receiver, key); } });
+  assert.deepEqual(keys, ["k#0"], "sent again with the same key");
+  assert.equal(readFileSync(receiver, "utf8"), "pr-1 k#0\n", "the receiver kept the one PR the killed worker made");
+  assert.deepEqual([rows(db)[0].status, rows(db)[0].remote_ref], ["sent", "pr-1"]);
   db.close();
 });
 

@@ -5,7 +5,7 @@
 | 상태 | 초안 |
 | 입력 | 계획서 §5.1, §5.2, §5.4.6, §5.5.5, §8.3~§8.8, §9.5.1~§9.5.4, §15.5, 부록 D 머리말, D.1, D.2, E.4 |
 | 관련 결정 | D-01, D-13 |
-| 작업 | W1-1(모노레포, 타입 검사, CI), W1-2(스키마 생성 타입, DB 이행, 단일 쓰기 잠금), W1-2b(상태 전이, 이벤트), W1-2c(outbox, 복구, 임대), W1-2d(소켓, CLI, Gateway), PR 01~06 |
+| 작업 | W1-1(모노레포, 타입 검사, CI), W1-2(스키마 생성 타입, DB 이행, 단일 쓰기 잠금), W1-2b(상태 전이, 이벤트), W1-2c(outbox, 복구, 임대), W1-2d(`agent.sock`, 작업 토큰), W1-2e(`fw-core` 진입점, `control.sock`, CLI), W1-2f(Gateway), PR 01~06 |
 | 시험 | O-01~07, NFR-02, NFR-07, 부록 E.6 DDL·동시성 검사기 |
 | 선행 문서 | DS-05(스키마, 검사기) |
 | 후속 문서 | DS-11~19, DS-22 (모두 이 문서의 DB, 소켓, 이벤트를 쓴다) |
@@ -182,7 +182,7 @@ hash = SHA256(prev_hash || canonical_json(type, actor, task_id, payload, at))
   - 트리거가 상태를 `pending → sending`, `sending → pending·sent·dead`로만 바꾸게 한다. `sent`와 `dead`는 끝 상태다. 같은 키의 삽입과 `pending`이 아니거나 시도가 0이 아닌 삽입을 거부한다. 상태를 바꾸지 않는 변경과 삭제도 거부한다. 그래서 재시도 시각, 받는 쪽 참조, 내용을 따로 바꿀 수 없다. 시도 횟수는 보내기 실패(`sending → pending·dead`)에서만 1 오른다. 복구의 `sending → pending`은 올리지 않는다. `pending`과 `sending`은 시도가 5 미만이고, `dead`는 정확히 5다.
   - 작업자는 쓰기 트랜잭션 밖에서 보낸다. 보내는 동안 쓰기 잠금을 쥐지 않는다. 종류별 보내기 함수에 페이로드와 멱등 키를 준다. 종류에 맞는 함수가 없으면 실패로 센다.
   - 5번째 실패는 같은 트랜잭션에서 `outbox.dead` 이벤트(`{outbox_id, kind}`)를 남긴다. 알림은 Discord 어댑터 작업이 보낸다.
-  - 반복 실행과 `fw freeze` 중 멈춤은 `fw-core`(W1-2d)가 한다.
+  - 반복 실행과 `fw freeze` 중 멈춤은 `fw-core`(W1-2e)가 한다.
 
 ### 5.6 임대와 펜싱
 
@@ -218,10 +218,10 @@ SELECT resource, :task, value, :now + 60000 FROM fence_counter WHERE resource = 
 
 | 단계 | W1-2c | 넘기는 곳 |
 |---|---|---|
-| 1 | 실패하면 읽기 전용 표시와 첫 깨진 이벤트를 돌려주고 쓰지 않는다. JSON이 아닌 페이로드도 깨진 이벤트다 | 읽기 전용으로 열고 알리는 일은 `fw-core`(W1-2d) |
+| 1 | 실패하면 읽기 전용 표시와 첫 깨진 이벤트를 돌려주고 쓰지 않는다. JSON이 아닌 페이로드도 깨진 이벤트다 | 읽기 전용으로 열고 알리는 일은 `fw-core`(W1-2e) |
 | 2 | 안 함 | DS-15 |
-| 3 | `running` 작업은 `pid`나 기록한 시작 틱이 없거나 시작 틱이 다르면 `ready`로 전이하고 `attempt`를 1 올린다. `verifying`·`reviewing`은 목록만 돌려준다 | cgroup 정리와 다시 시작은 실행 코드 |
-| 4 | 만료 시각이 지금 이하인 임대를 지운다 | 승인은 W1-2d |
+| 3 | `running` 작업은 `pid`나 기록한 시작 틱이 없거나 시작 틱이 다르면 `ready`로 전이하고 `attempt`를 1 올린다. 작업 ID 순서로 처리하고 그 순서로 돌려준다(W1-2d). `verifying`·`reviewing`은 목록만 돌려준다 | cgroup 정리와 다시 시작은 실행 코드 |
+| 4 | 만료 시각이 지금 이하인 임대를 지운다 | 승인은 W1-2f |
 | 5 | `sending`을 `pending`으로 되돌린다 | |
 | 6 | 안 함 | Executor |
 
@@ -240,6 +240,13 @@ SELECT resource, :task, value, :now + 60000 FROM fence_counter WHERE resource = 
 - `agent.sock` 응답에는 다른 작업, 경로, 정책 원문을 넣지 않는다(§5.4.6 규칙 5).
 - `artifact.put`은 내용을 소켓으로 받지 않는다. 출력 폴더의 일반 파일을 `O_NOFOLLOW`로 읽고 해시를 다시 계산한다(§5.4.6 규칙 6).
 - 작업이 끝나면 소켓 파일을 지우고 작업 토큰을 폐기한다.
+- **W1-2d 구현:** `packages/db/migrations/0003_task_token.sql`, `packages/core/src/adapters/socket/{protocol,agent-server}.ts`, `packages/core/src/usecases/tokens.ts`. 리더 결정으로 W1-2d를 셋으로 나눴다. `fw-core` 진입점, `control.sock`, `fw` CLI는 W1-2e, Gateway(본문 5.9절)는 W1-2f다.
+  - 작업 토큰은 32바이트 난수(base64url)다. `task_token` 표에는 SHA-256만 둔다. 작업은 실행마다 새 토큰을 받고, 새 토큰을 발급하면 이전 토큰이 폐기된다. 원문은 발급 때 한 번만 돌려준다. 트리거가 이미 있는 해시의 삽입, 폐기된 채로 넣기, 작업당 살아 있는 토큰 둘, 해시·작업·발급 시각의 변경, 폐기된 행의 변경, 삭제를 거부한다. 발급은 `agent.token_issued` 이벤트를 남긴다.
+  - 요청은 `{id, method, params, idempotency_key?, task_token?}`이다. 정의되지 않은 필드, UTF-8 JSON이 아닌 본문, 필수 필드가 없는 요청은 `FW-E-INPUT`이고 연결은 유지한다. 잘못된 UTF-8 바이트는 대체 문자로 바꾸지 않고 거부한다. 응답의 `retryable`과 `next`는 오류 코드마다 고정이다.
+  - 검사 순서: 토큰 → 메서드 목록 → 속도 → 제안 수 → 처리 함수. 토큰이 이 소켓의 작업의 살아 있는 토큰이 아니면 `FW-E-AUTH`다. 목록 밖의 메서드는 `FW-E-INPUT`이다. 속도는 메서드마다 1초 고정 창이고, 넘으면 `FW-E-RATE`다. 제안 수는 `memory.propose`와 `approval.propose`의 합이다. 처리 함수가 없는 메서드는 `FW-E-UNSUPPORTED`다. 각 메서드의 처리와 그 입력 제한(`memory.search` ≤10, `artifact.put` ≤50MiB)은 주인 작업이 만든다: `hook.event` W1-4, `memory.*` W1-5, `checkpoint.put`·`artifact.put` DS-11·DS-12, `approval.propose` W1-2f.
+  - 처리 함수가 예외를 던지면 그 연결만 끊는다.
+  - 소켓 파일은 `umask(0o177)`로 만들어 생길 때부터 0600이다. 그룹을 주면 그 그룹(`fw-sock`)의 0660으로 바꾼다. 그룹을 바꾸지 못하면 서버를 닫고 시작을 거부한다. 경로에 남은 소켓 파일은 접속해 보고 접속이 거부될 때(`ECONNREFUSED`)만 지운다. 다른 오류(`EACCES` 등)나 1초 안에 답이 없으면 서버가 있다고 보고 시작을 거부한다. 소켓이 아닌 파일도 거부한다. 작업 폴더와 마운트는 실행 코드(W1-3)가 한다.
+  - 속도 창과 제안 수는 서버 안에만 있어서 `fw-core`를 다시 시작하면 처음부터 센다. 제안 수를 DB에 둘지는 제안 메서드의 주인 작업이 정한다.
 
 ### 5.9 HITL Gateway
 
@@ -262,6 +269,7 @@ SELECT resource, :task, value, :now + 60000 FROM fence_counter WHERE resource = 
 | `idempotency` | `key`(기본 키), `request_sha256`, `response_json`, `created_at` | 30일 보존 뒤 삭제 |
 | `task` | `run_id`, `pid`, `pid_started_at` 추가 | 복구 때 PID 재사용 판별 |
 | `task` | `spec_json` | 작업 명세 전체의 정규형. 바꿀 수 없다. `goal`, `acceptance_json` 칸 대신이다 |
+| `task_token` | `token_sha256`(기본 키), `task_id`, `issued_at`, `revoked_at` | 작업 토큰의 해시. 작업마다 살아 있는 토큰은 하나다(W1-2d) |
 | `schema_migrations` | `version`, `applied_at`, `sha256` | 마이그레이션 기록 |
 
 마이그레이션 규칙:
@@ -292,12 +300,19 @@ export function recover(db, now?, started?): Result<Recovery>;
 export function proposeApproval(task: TaskId, proposal: ApprovalProposal): Result<ApprovalId>;
 export function syncApprovalFiles(id: ApprovalId): Result<ApprovalView>;
 
+// packages/core/src/usecases/tokens.ts, packages/core/src/adapters/socket/agent-server.ts (W1-2d)
+export function issueToken(db, task: TaskId, now?): Result<string>;   // 원문은 이때 한 번만
+export function revokeToken(db, task: TaskId, now?): Result<void>;
+export function tokenTask(db, token: string): TaskId | undefined;
+export function startAgentSocket(o: { db; task: TaskId; path: string; handlers?; gid?; now?; idleMs? }): Promise<{ path: string; close(): Promise<void> }>;
+
 // packages/core/src/adapters/socket/protocol.ts
 export interface Request { id: string; method: string; params: object; idempotency_key?: string; task_token?: string }
 export type Response = { id: string; ok: true; value: unknown } | { id: string; ok: false; code: FwErrorCode; retryable: boolean; message: string; next: string };
 ```
 
 오류 코드는 §8.6을 따르고 다음을 더한다: `FW-E-TRANSITION`, `FW-E-RISK-LOWER`, `FW-E-TAINT`, `FW-E-FATIGUE`(피로 제한으로 미룸), `FW-E-FROZEN`(`freeze` 중 거부, DS-14·DS-19), `FW-E-READONLY`(복구 실패로 읽기 전용).
+W1-2d는 코드 두 개를 더했다: `FW-E-AUTH`(작업 토큰 불일치), `FW-E-UNSUPPORTED`(처리 함수가 아직 없는 메서드).
 
 명령(§8.6): `fw task create|ready|resume|cancel|stop`, `fw run`, `fw status`, `fw events`, `fw freeze`. 계획·결정·모듈 명령은 DS-11, DS-17이 정한다.
 
@@ -306,10 +321,10 @@ export type Response = { id: string; ok: true; value: unknown } | { id: string; 
 | 상황 | 동작 |
 |---|---|
 | `SQLITE_BUSY` | `busy_timeout` 뒤 재시도 3회, 그래도 실패면 `FW-E-CONFLICT` |
-| 트리거 거부 | 롤백, 해당 오류 코드. 코드 버그로 보고 이벤트에 기록. 기록은 호출하는 소켓 계층이 생기는 W1-2d부터 한다 |
+| 트리거 거부 | 롤백, 해당 오류 코드. 코드 버그로 보고 이벤트에 기록. `agent.sock`은 `core.trigger_refused` 이벤트(`method`, `code`)로 남긴다(W1-2d). `control.sock`은 W1-2e |
 | `quick_check` 실패 | 읽기 전용 시작, 즉시 알림, DB 손상 런북(§16.3) |
 | 소켓 메시지 1MiB 초과 | 연결 종료 |
-| 작업 토큰 불일치 | 거부, 이벤트 `agent.auth_failed`, 같은 작업에서 3회면 작업 `blocked` |
+| 작업 토큰 불일치 | `FW-E-AUTH`, 이벤트 `agent.auth_failed`(`reason`만). 그 작업의 마지막 토큰 발급 뒤 3회면 작업을 `blocked`(`resume_state=ready`)로 보내고, 토큰을 곧바로 폐기하고, 응답 뒤 소켓을 닫는다. 그 뒤에 온 요청은 처리하지 않고 연결을 끊는다. `blocked`로 갈 수 없는 상태면 상태는 그대로 둔다 |
 | outbox 5회 실패 | `dead`, 알림 |
 
 ## 9. 보안 고려
@@ -364,8 +379,9 @@ export type Response = { id: string; ok: true; value: unknown } | { id: string; 
 | 3. 전이, 트리거, 이벤트 사슬(PR 04, W1-2b) | → 검증: O-01, O-02, O-07(이벤트, 오염), NFR-02, NFR-07, 추가-2 |
 | 4. outbox, 복구(PR 05, W1-2c) | → 검증: O-03(`packages/core/test/outbox.test.ts`, `recovery.test.ts`) |
 | 5. 임대(PR 06, W1-2c) | → 검증: O-04, 부록 E.4의 50개 동시 임대 1건 성공(`packages/core/test/leases.test.ts`) |
-| 6. 소켓과 작업 토큰(W1-2d) | → 검증: 추가-4, 메시지 크기·속도 제한 |
-| 7. Gateway(W1-2d) | → 검증: 추가-3, 승인 파일이 DS-04 형식과 맞음 |
+| 6. 소켓과 작업 토큰(W1-2d) | → 검증: 추가-4, 메시지 크기·속도 제한(`packages/core/test/agent-socket.test.ts`, `tokens.test.ts`) |
+| 7. `fw-core` 진입점, `control.sock`, CLI(W1-2e) | → 검증: 추가-1, CLI로 작업 생성·조회 |
+| 8. Gateway(W1-2f) | → 검증: 추가-3, 승인 파일이 DS-04 형식과 맞음 |
 
 ## 13. 하지 말 것
 
@@ -385,5 +401,5 @@ export type Response = { id: string; ok: true; value: unknown } | { id: string; 
 
 | ID | 질문 | 확인 방법 | 작업 |
 |---|---|---|---|
-| OQ-01 | macOS에서 Unix 소켓의 상대 UID 확인(`LOCAL_PEERCRED`)을 Node에서 쓸 수 있는가? | 실측. 안 되면 파일 권한만 쓴다 | W1-2d |
+| OQ-01 | macOS에서 Unix 소켓의 상대 UID 확인(`LOCAL_PEERCRED`)을 Node에서 쓸 수 있는가? | 실측. 안 되면 파일 권한만 쓴다. **W1-2d 실측:** Node의 `net.Socket`에는 상대 UID를 읽는 API가 없다. Linux의 `SO_PEERCRED`도 같다. 리더 결정으로 파일 권한만 쓴다. 본문 5.8절의 문장은 W1-2e가 고친다 | W1-2e |
 | OQ-02 | Node 내장 `node:sqlite`의 트리거·`STRICT`·FTS5 지원이 고정 Node 버전에서 충분한가? | 부록 E.4의 DDL 시험 재실행. **결과(W1-2):** 충분하다. Node 26.10.0의 SQLite 3.53.4에서 `STRICT`, 트리거, WAL, FTS5가 동작했고 상태 쌍 110개 중 31개만 허용됐다. `INSERT OR REPLACE`는 `UPDATE`·`DELETE` 거부 트리거를 우회했다. 같은 키의 행이 있으면 거부하는 `BEFORE INSERT` 트리거는 막았다. W1-2b가 이 트리거를 넣는다 | W1-2 |

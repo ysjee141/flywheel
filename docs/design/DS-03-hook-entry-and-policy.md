@@ -267,10 +267,12 @@ export type SlotDecision = { allow: true } | { allow: false; rule: string; reaso
 `hook.event` 메시지(§5.4.6의 4바이트 길이 접두 JSON):
 
 ```json
-{ "method": "hook.event", "task_token": "…", "event": "pre-tool",
-  "tool_use_id": "toolu_…", "tool": "Bash", "rule": "FW-CMD-BANNED",
-  "decision": "deny", "input_hmac": "…", "at": 1795000000000 }
+{ "id": "toolu_…:pre", "method": "hook.event", "task_token": "…",
+  "params": { "event": "pre-tool", "tool_use_id": "toolu_…", "tool": "Bash", "rule": "FW-CMD-BANNED",
+              "decision": "deny", "input_hmac": "…", "at": 1795000000000 } }
 ```
+
+요청 형식은 DS-10 본문 7절의 `{id, method, params, task_token}`이다. 이벤트 내용은 `params`에 넣는다(W1-2d 리더 결정).
 
 ## 7. 인터페이스 시그니처
 

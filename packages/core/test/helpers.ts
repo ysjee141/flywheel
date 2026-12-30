@@ -1,6 +1,6 @@
 // Shared by the core tests and the child processes they kill.
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { appendFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
@@ -85,4 +85,13 @@ export async function race(file: string, args: string[][]): Promise<unknown[]> {
   const r = await Promise.all(out);
   kids.forEach((c) => c.kill());
   return r;
+}
+
+/** A fake receiver kept in a file, one "<ref> <key>" line per PR: a key it has seen returns that PR and makes none. */
+export function receive(file: string, key: string): string {
+  const lines = readFileSync(file, "utf8").split("\n").filter(Boolean), seen = lines.find((l) => l.endsWith(` ${key}`));
+  if (seen) return seen.split(" ")[0];
+  const ref = `pr-${lines.length + 1}`;
+  appendFileSync(file, `${ref} ${key}\n`);
+  return ref;
 }

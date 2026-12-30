@@ -267,10 +267,12 @@ export type SlotDecision = { allow: true } | { allow: false; rule: string; reaso
 `hook.event` message (4-byte length-prefixed JSON, §5.4.6):
 
 ```json
-{ "method": "hook.event", "task_token": "…", "event": "pre-tool",
-  "tool_use_id": "toolu_…", "tool": "Bash", "rule": "FW-CMD-BANNED",
-  "decision": "deny", "input_hmac": "…", "at": 1795000000000 }
+{ "id": "toolu_…:pre", "method": "hook.event", "task_token": "…",
+  "params": { "event": "pre-tool", "tool_use_id": "toolu_…", "tool": "Bash", "rule": "FW-CMD-BANNED",
+              "decision": "deny", "input_hmac": "…", "at": 1795000000000 } }
 ```
+
+The request format is `{id, method, params, task_token}` from DS-10 section 7. The event content goes in `params` (W1-2d Leader decision).
 
 ## 7. Interface Signatures
 

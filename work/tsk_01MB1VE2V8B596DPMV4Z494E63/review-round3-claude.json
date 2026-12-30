@@ -1,0 +1,88 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01MB1VE2V8B596DPMV4Z494E63",
+  "head_sha": "1cdf02e297a188ee420c70e1fb70738e060327ff",
+  "reviewer": {
+    "vendor": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "outbox.test.ts의 'AC-6 O-03'은 2회차 이후 fix.diff에서 바뀌지 않았다. 이전 라운드 판단 그대로다. verify.json은 ok:true이고 core 시험과 tsc가 exit 0이다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "protocol.ts:36은 1MiB를 넘는 길이를 본문 전에 null로 돌려 연결을 끊는다. protocol.ts:56은 fatal UTF-8 검사를 하고, :57-60은 객체가 아니거나 정의 안 된 필드이거나 필수 필드가 없으면 FW-E-INPUT으로 처리한다. FW-E-INPUT은 retryable false(:12)이고 연결은 유지된다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "agent-server.ts:51-63 removeStaleSocket은 일반 파일이면 거부하고, ECONNREFUSED일 때만 지운다. 다른 오류와 1초 무응답은 'in use'로 거부한다(2회차 finding 수정 확인). :66-70 umask 0177로 처음부터 0600이다. :34-39 gid를 주면 0660이고, 실패하면 서버를 닫고 던진다. close는 파일을 지우고 토큰을 폐기한다(:41-45). EACCES 시험을 추가했고 root일 때만 건너뛴다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "agent-server.ts:110 토큰을 먼저 확인하고 reason만 담은 agent.auth_failed 이벤트를 남긴다(:132). 마지막 token_issued 뒤 실패 수가 3 이상이면 #block이 blocked(resumeState ready)로 보내고 토큰을 곧바로 폐기한다(:139-146). 응답 뒤 end()와 close()를 부른다(:103-106). 2회차 low였던 차단 뒤 요청은 :98 #shutdown 검사로 처리하지 않고 끊는다. 4개를 붙여 보내면 답이 3개, 이벤트가 3개라는 시험이 추가됐다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "AGENT_LIMITS(:17)는 hook 200, 그 외 10, 제안 20, 연결 8, 유휴 30초다. #allow(:122-127)는 메서드별 1초 고정 창이고 주입한 시계를 쓴다. 제안은 .propose 합계(:113)다. maxConnections(:32)와 setTimeout(:87)이 연결·유휴 제한이다. 이 라운드에서 바뀐 부분이 없다."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "pass",
+      "evidence": "목록 밖 메서드는 FW-E-INPUT(:111), 처리 함수가 없으면 FW-E-UNSUPPORTED(:115)이고 next는 protocol.ts:18에 있다. TRIGGER_REFUSAL이면 core.trigger_refused(method, code)를 남긴다(:117). 예외는 chain.catch가 그 연결만 destroy한다(:93). 단, 한 조각에 붙은 뒤 요청은 계속 처리된다(finding 참고)."
+    },
+    {
+      "criterion": "AC-7",
+      "result": "pass",
+      "evidence": "tokens.ts는 randomBytes(32)를 쓰고 해시만 저장하며 이벤트 payload는 {}다. 다시 발급하면 이전 토큰을 먼저 폐기하고(:14), 없는 작업은 FW-E-INPUT이다(:12). 0003_task_token.sql의 트리거가 삽입·REPLACE·UPDATE·DELETE를 FW-E-CONFLICT로 막는다. 이 라운드에서 바뀌지 않았다."
+    },
+    {
+      "criterion": "AC-8",
+      "result": "pass",
+      "evidence": "fix.diff는 DS-10 한국어판과 영어판에 같은 내용(stale 소켓은 ECONNREFUSED일 때만 삭제, 차단 뒤 요청 끊기, recovery ID 순서)을 넣었다. 두 판이 일치한다. 계획서와 DS-03 변경은 이전 라운드와 같다."
+    },
+    {
+      "criterion": "AC-9",
+      "result": "pass",
+      "evidence": "recovery.ts의 running 조회에 ORDER BY id가 붙었다(fix.diff). recovery.test.ts AC-9 시험은 ID가 큰 작업의 updated_at을 더 이르게 만들어 (state, updated_at) 색인 순서와 ID 순서가 달라지게 한다. 그래서 ORDER BY가 없으면 실패하고 헛통과하지 않는다. DS-10 복구 표 3단계에도 순서를 적었다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "low",
+      "file": "packages/core/src/adapters/socket/agent-server.ts",
+      "line": 93,
+      "claim": "처리 함수가 예외를 던지면 그 연결은 destroy되지만, 같은 chain에 이미 쌓인 뒤 요청은 계속 #answer로 처리된다. 연결이 없는 상태에서 뒤 요청의 처리 함수가 실행되어 부작용이 생기고 응답은 버려진다. 2회차에서 차단 경로는 #shutdown으로 고쳤지만 예외 경로에는 같은 검사가 없다.",
+      "reproduction": "hook.event 처리 함수가 첫 호출에서 throw하고 그 뒤에는 호출 횟수를 세게 한다. 올바른 토큰의 hook.event 요청 2개를 한 write로 보낸다. 연결은 끊기지만 처리 함수는 2번 호출된다."
+    },
+    {
+      "severity": "low",
+      "file": "packages/core/src/adapters/socket/agent-server.ts",
+      "line": 99,
+      "claim": "토큰 확인 전에 하는 JSON 파싱과 FW-E-INPUT 응답에는 속도 제한이나 인증 실패 수가 없다. 소켓에 접속할 수 있는 클라이언트는 최대 1MiB짜리 잘못된 메시지를 제한 없이 보내 CPU를 쓰게 할 수 있다. 연결은 유휴 타이머만으로 유지된다. 소켓이 0600이라 같은 사용자나 fw-sock 그룹만 접근하므로 영향은 작다.",
+      "reproduction": "소켓에 접속해 1MiB짜리 '{' 본문(길이 접두 포함)을 반복해서 보낸다. 모든 요청이 FW-E-INPUT으로 응답되고 agent.auth_failed나 차단은 일어나지 않는다."
+    },
+    {
+      "severity": "low",
+      "file": "packages/core/src/adapters/socket/protocol.ts",
+      "line": 36,
+      "claim": "한 조각 안에서 정상 메시지 뒤에 1MiB 초과 길이 접두가 오면 push가 null만 돌려 앞의 정상 메시지가 응답 없이 버려진다. 이전 라운드에서 회고로 보내기로 한 항목이다.",
+      "reproduction": "정상 요청 frame 하나 뒤에 길이 1MiB+1 접두를 붙여 한 write로 보낸다. 연결만 끊기고 정상 요청의 응답은 오지 않는다."
+    },
+    {
+      "severity": "low",
+      "file": "packages/core/src/adapters/socket/agent-server.ts",
+      "line": 142,
+      "claim": "#block이 transition의 결과를 확인하지 않는다. FW-E-CONFLICT나 FW-E-TRANSITION으로 전이가 실패해도 토큰은 폐기되고 소켓은 닫히지만, 작업은 blocked가 되지 않고 이유도 남지 않는다. 설계상 blocked로 갈 수 없는 상태는 그대로 두는 것이 맞지만, 경합으로 인한 실패도 같이 조용히 무시된다.",
+      "reproduction": "3번째 인증 실패 처리 중에 readTask와 transition 사이에 다른 쓰기로 작업 version을 올린다. transition이 FW-E-CONFLICT를 돌려주지만 오류는 버려지고 작업은 원래 상태에 남는다."
+    }
+  ]
+}
