@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01MB2JK6322VCSZ5XTBGS95KZC",
+  "content_hash": "52efb1182f3059db1a0d5d4bc09cbc1c608dd20d6fbc11d840d106aea3e07983",
+  "commit": "3684d6fe994ed2657437859bbc24b3769f421fa0",
+  "backend": "bwrap",
+  "commands": [
+    {
+      "cmd": [
+        "fwb-selfcheck"
+      ],
+      "exit": 0,
+      "seconds": 0,
+      "stdout_sha256": "53454f3f3118fcbcc620f9faa12471de77cb57deb9a89c12a248addeea3323ab"
+    },
+    {
+      "cmd": [
+        "fwb-install"
+      ],
+      "exit": 0,
+      "seconds": 0,
+      "stdout_sha256": "6f46e8fc08b70c18e15fa5b69d9f3aae7088a4c2f3256b4dd1fe7242114f484e"
+    },
+    {
+      "cmd": [
+        "node",
+        "tools/checks/src/cli.ts",
+        "docs",
+        "--changed-from",
+        "origin/main"
+      ],
+      "exit": 70,
+      "seconds": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "ok": false,
+  "at": 1798605248302
+}
