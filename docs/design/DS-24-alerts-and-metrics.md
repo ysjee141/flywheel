@@ -112,7 +112,7 @@ fw plan status pln_01J…
 | `fw_outbox_oldest_seconds` | 가장 오래된 `pending` 행의 나이 | DS-10 |
 | `fw_auto_merge_total` | 자동 병합 수 | DS-14 |
 | `fw_autonomous_completion` | 본문 5.5절 | 이 문서 |
-| `fw_tokens_per_merged_task` | KPI-08 | DS-16 |
+| `fw_tokens_per_merged_task` | KPI-08 | DS-16(Phase 2의 W1-18) |
 
 ### 5.5 자율 완료율
 
@@ -126,7 +126,7 @@ fw plan status pln_01J…
 ### 5.6 KPI 기준선
 
 1. Phase 1 설치를 마친 날부터 4주를 기준선 기간으로 둔다.
-2. Phase 1에서 잴 수 있는 KPI만 잰다: KPI-01(요청 → PRD 승인 시간, Flywheel 자신의 기능으로 대신 잰다), KPI-04, KPI-06, KPI-07, KPI-08. 나머지는 Phase 2 이후다.
+2. Phase 1에서 잴 수 있는 KPI만 잰다: KPI-01(요청 → PRD 승인 시간, Flywheel 자신의 기능으로 대신 잰다), KPI-04, KPI-06, KPI-07. 나머지는 Phase 2 이후다. KPI-08은 토큰 측정(W1-18)과 함께 Phase 2로 옮겼다(계획서 부록 F.1 규칙 13).
    KPI-07은 근사값이다(D-28). 계획 하나에 묶인 승인의 `decided_at − viewed_at`(DS-04)과 결정 화면에 머문 시간(DS-18)을 더한다. 화면 하나에 30분이 넘으면 30분으로 자른다(자리를 비운 시간). 정확한 값은 Phase 2의 `leader_time`부터다.
 3. 기간이 끝나면 `kpi_baseline`에 값, 기간, 계산 방법, 표본 수를 쓰고 고정한다. 다시 쓰지 않는다. 방법이 바뀌면 새 행을 더한다.
 4. 표본이 10개 미만이면 "표본 부족"으로 기록하고 기간을 4주 늘린다.

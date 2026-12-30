@@ -1,0 +1,54 @@
+id: tsk_01MB2JK6322VCSZ5XTBGS95KZC
+title: "Phase 1 범위 재산정: 학습·편의 4작업을 Phase 2로(F.1 규칙 12)"
+project: flywheel
+goal: "계획서 F.1 규칙 12의 범위 재산정을 반영한다. W1-16(지식 화면), W1-18(토큰 측정), W1-19(eval 관리자)를 Phase 2로 옮겨 Phase 1을 247시간에서 234시간(+33.0%)으로 줄인다. 계획서, 부록 G, 설계 문서가 같은 범위를 말하게 한다."
+risk: R1
+kind: feature
+workflow: fwb/build
+acceptance:
+  - id: AC-1
+    given: "plan-draft.md와 plan-draft.en.md"
+    when: "F.1, F.3, F.4를 읽는다"
+    then: "F.1 규칙 13이 결정, 새 시간(Phase 1 234, Phase 2 175, 합계 559)과 PL-08 대책을 적는다. F.3에 W1-16, W1-18, W1-19와 PR 27, 29가 없고 W1-9는 28시간, W1-21에는 KPI-08이 빠졌다. F.3의 시간 합이 234, F.4의 시간 합이 175다"
+    verify: { kind: manual, ref: "F.3·F.4 표의 시간 합을 계산한 명령 출력(리뷰 note)" }
+  - id: AC-2
+    given: "plan-draft.md와 plan-draft.en.md"
+    when: "단계 표, §17 지식 화면 절, 부록 G를 읽는다"
+    then: "Phase 1 범위와 게이트에 지식 화면, 토큰 측정, 평가 관리가 없고 게이트는 C-12, PL-07, PL-08을 요구하지 않는다. Phase 2 범위와 게이트에 그것들이 있다. 부록 G의 DS-16, DS-17, DS-18 행이 옮긴 작업을 Phase 2로 적는다"
+    verify: { kind: manual, ref: "grep 출력(리뷰 note)" }
+  - id: AC-3
+    given: "DS-16, DS-17, DS-18, DS-21, DS-24, DS-25와 영어판"
+    when: "작업 칸, eval 실행, KPI 목록, 게이트 판정을 읽는다"
+    then: "옮긴 작업은 Phase 2로 적혀 있다. DS-21은 Phase 1 모듈 eval을 evals/baseline 실행기로 돌린다고 적는다. DS-24의 Phase 1 KPI에 KPI-08이 없다. DS-25 게이트가 PL-07, PL-08을 요구하지 않는다"
+    verify: { kind: manual, ref: "grep 출력(리뷰 note)" }
+  - id: AC-4
+    given: "바뀐 문서"
+    when: "문서 검사기를 돌린다"
+    then: "새 오류가 없다"
+    verify: { kind: command, ref: "node tools/checks/src/cli.ts all --changed-from origin/main" }
+verify:
+  - [node, tools/checks/src/cli.ts, docs]
+  - [node, --test, tools/checks/test/]
+change_scope:
+  modify:
+    - plan-draft.md
+    - plan-draft.en.md
+    - docs/design/DS-16-budget-router-and-token-metrics.md
+    - docs/design/en/DS-16-budget-router-and-token-metrics.md
+    - docs/design/DS-17-registry-config-audit-eval.md
+    - docs/design/en/DS-17-registry-config-audit-eval.md
+    - docs/design/DS-18-console.md
+    - docs/design/en/DS-18-console.md
+    - docs/design/DS-21-phase1-modules.md
+    - docs/design/en/DS-21-phase1-modules.md
+    - docs/design/DS-24-alerts-and-metrics.md
+    - docs/design/en/DS-24-alerts-and-metrics.md
+    - docs/design/DS-25-phase1-integration-scenario.md
+    - docs/design/en/DS-25-phase1-integration-scenario.md
+  create: []
+  allowed_dirs: []
+non_goals:
+  - "W1-15 코드 지도는 옮기지 않는다(W1-14와 DS-25가 쓴다)"
+  - "옮긴 작업의 ID를 바꾸지 않는다"
+  - "Phase 2·3의 다른 작업 시간을 다시 산정하지 않는다"
+  - "work/의 지난 기록과 evals/baseline/results.md를 고치지 않는다"

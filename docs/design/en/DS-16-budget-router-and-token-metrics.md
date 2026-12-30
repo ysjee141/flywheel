@@ -5,7 +5,7 @@
 | Status | Draft |
 | Input | Plan §6.5 (Budget Router), §8.9, §8.11, §16.7, KPI-08, R-16, R-24, R-25, Q-18 |
 | Related decisions | D-06, Q-06, Q-18 |
-| Work | W1-6 (budget router), W1-18 (token measurement), PR 06, 29 |
+| Work | W1-6 (budget router), W1-18 (token measurement, moved to Phase 2: plan Appendix F.1 rule 13), PR 06, 29 |
 | Tests | PL-01, PL-02, PL-07, HC-22. O-05 when API mode is adopted |
 | Prerequisites | DS-10. Usage events come from DS-12 |
 | Followed by | DS-11 (usage judgment in ticks), DS-22 (over-budget feedback), Phase 3 Dreaming (runs on leftover usage) |
@@ -108,6 +108,8 @@ reviewers:
 
 ### 5.5 Token Measurement (§8.11.6)
 
+W1-18 builds this section in Phase 2 (plan Appendix F.1 rule 13).
+
 - DS-12's `usage` standard events are accumulated in `token_usage` by task, run, and model. A task's total must equal the sum of its events (PL-07). Per-step totals are reported by grouping on `run.step_seq` (DS-12), to see which steps are expensive.
 - Default budgets per task type (tokens): `config/token-budgets.yaml`. The first values are proposals; after 4 weeks they become the median of the real distribution × 1.5.
 
@@ -208,7 +210,7 @@ export function overBudget(taskId: string): Result<{ over: boolean; ratio: numbe
 | 2. `usageGate` and notifications | → verify: PL-01 |
 | 3. Stream event measurement | → verify: `-p` runs on the pinned version add `rate_limit` standard events to the observation table (HC-22) |
 | 4. Model tier resolution | → verify: refusal when a tier is missing |
-| 5. Token records and metrics | → verify: PL-07, Extra-4, weekly metrics table |
+| 5. Token records and metrics (W1-18 in Phase 2) | → verify: PL-07, Extra-4, weekly metrics table |
 
 ## 13. Do Not
 

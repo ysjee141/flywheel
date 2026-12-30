@@ -5,7 +5,7 @@
 | Status | Draft |
 | Input | Plan §4.2, §6.5, §6.6, §6.7, §6.8.3, §7, §11.3, §11.5, §11.5.1, §15.2 rule 5, Appendix D.2 (`module*`), D.6 (Company module spec), D.8 |
 | Related decisions | D-04, D-12, D-24, D-26 |
-| Work | W1-17 (Registry `owns` check, config audit), W1-19 (minimal eval manager), PR 28, 29 |
+| Work | W1-17 (Registry `owns` check, config audit), W1-19 (minimal eval manager, moved to Phase 2: plan Appendix F.1 rule 13), PR 28, 29 |
 | Tests | PL-04, PL-05, PL-08, PL-12, B-02. B-01 is Phase 2 |
 | Prerequisites | DS-05 (schemas), DS-10 (DB) |
 | Followed by | DS-11 (Workflow lookup), DS-21 (module registration), DS-03 (provides the enabled module list for slot bundling) |
@@ -132,6 +132,8 @@ Looks for changes to these paths and contents in a PR diff. Any hit is a "risky 
 | Let a model judge settings risk | The same input gives different results. Weak against injection |
 
 ### 5.5 Eval Manager
+
+W1-19 builds the manager in this section in Phase 2 (plan Appendix F.1 rule 13). Phase 1 also uses the task format. Phase 1 runs it with the W0-15 `evals/baseline` runner (DS-21 section 5.6).
 
 **Eval set format** (`evals/<set>/<task>.yaml`):
 
@@ -261,7 +263,7 @@ export function judge(baseline: SetScore, candidate: SetScore): EvalDecision;   
 | 2. Lifecycle commands | → verify: PL-04 (disable), PL-12, Extra-1 |
 | 3. Session bundle creation | → verify: Extra-3; the bundle has only that task's role and Skills |
 | 4. Config audit | → verify: PL-05 |
-| 5. Eval runner and judgment | → verify: PL-08; 3 runs of the 10 baseline tasks recorded |
+| 5. Eval runner and judgment (W1-19 in Phase 2) | → verify: PL-08; 3 runs of the 10 baseline tasks recorded |
 | 6. Borrowed Skill intake | → verify: Extra-4; lock files for the three Skills and with/without eval comparison records |
 
 ## 13. Do Not

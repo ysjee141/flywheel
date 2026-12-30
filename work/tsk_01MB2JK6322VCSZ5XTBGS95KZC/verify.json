@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01MB2JK6322VCSZ5XTBGS95KZC",
+  "content_hash": "f9a72bfe293855417166eb1ca2b28e605797a36ea6e94f111d97fe09292e5695",
+  "commit": "b0c82f545524a40de266443fff16b3e6fcdaa84b",
+  "backend": "bwrap",
+  "commands": [
+    {
+      "cmd": [
+        "fwb-selfcheck"
+      ],
+      "exit": 0,
+      "seconds": 0,
+      "stdout_sha256": "53454f3f3118fcbcc620f9faa12471de77cb57deb9a89c12a248addeea3323ab"
+    },
+    {
+      "cmd": [
+        "fwb-install"
+      ],
+      "exit": 0,
+      "seconds": 0,
+      "stdout_sha256": "852b0e08e5025e223347e5d8e3bd4813e4b86d9287f97bdb92ce6c2e20aab72e"
+    },
+    {
+      "cmd": [
+        "node",
+        "tools/checks/src/cli.ts",
+        "docs"
+      ],
+      "exit": 0,
+      "seconds": 0,
+      "stdout_sha256": "6fa149f14040c7e00072fa3279ce3bdfc251e467c9216cf19e5aaadb045527da"
+    },
+    {
+      "cmd": [
+        "node",
+        "--test",
+        "tools/checks/test/"
+      ],
+      "exit": 0,
+      "seconds": 16,
+      "stdout_sha256": "2ce32e7d1d189f3138798ad0597fe74c5ff6f20e741d2293a8fcb49b26c67569"
+    }
+  ],
+  "ok": true,
+  "at": 1798605476043
+}
