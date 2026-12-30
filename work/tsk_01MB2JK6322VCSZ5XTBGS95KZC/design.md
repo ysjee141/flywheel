@@ -40,3 +40,7 @@
 ## 하지 말 것
 
 - W1-15, 다른 단계의 시간, 지난 기록을 바꾸지 않는다.
+
+## 설계 뒤 바뀐 점
+
+- 첫 `fwb verify`가 실패했다. 검증 상자에는 `origin/main`이 없어 `docs --changed-from origin/main`이 git 오류(종료 코드 70)를 냈다. `task.yaml`의 verify를 전체 `docs` 검사로 바꿨다. 전체 검사는 새 경고만 내고 종료 코드 0이다. AC-4의 `--changed-from` 확인은 상자 밖에서 하고 리뷰 note에 붙인다.

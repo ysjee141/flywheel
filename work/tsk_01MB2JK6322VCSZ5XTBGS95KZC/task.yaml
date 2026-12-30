@@ -27,7 +27,7 @@ acceptance:
     then: "새 오류가 없다"
     verify: { kind: command, ref: "node tools/checks/src/cli.ts all --changed-from origin/main" }
 verify:
-  - [node, tools/checks/src/cli.ts, docs, --changed-from, origin/main]
+  - [node, tools/checks/src/cli.ts, docs]
   - [node, --test, tools/checks/test/]
 change_scope:
   modify:
