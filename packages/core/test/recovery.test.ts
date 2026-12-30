@@ -33,6 +33,14 @@ test("AC-8: running tasks whose process is gone or reused go back to ready with 
   db.close();
 });
 
+test("AC-9: tasks are requeued in id order, whatever their update times", (t) => {
+  const db = open(tmpDb(t)), [first, second] = [taskIn(db, "running"), taskIn(db, "running")].sort((x, y) => (x.id < y.id ? -1 : 1));
+  db.prepare("UPDATE task SET updated_at = 2 WHERE id = ?").run(first.id);
+  db.prepare("UPDATE task SET updated_at = 1 WHERE id = ?").run(second.id); // the index on (state, updated_at) puts it first
+  assert.deepEqual(value(recover(db)).requeued, [first.id, second.id]);
+  db.close();
+});
+
 test("AC-8: recovery drops expired leases, returns sending rows to pending and drops idempotency keys past 30 days", (t) => {
   const db = open(tmpDb(t)), now = Date.now(), task = taskIn(db, "ready");
   value(acquireLeases(db, task.id, ["old"], now - 60_000)); // expires exactly now

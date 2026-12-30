@@ -220,7 +220,7 @@ SELECT resource, :task, value, :now + 60000 FROM fence_counter WHERE resource = 
 |---|---|---|
 | 1 | On failure, return a read-only flag and the first broken event, and write nothing. A payload that is not JSON is a broken event too | `fw-core` (W1-2e) opens read-only and alerts |
 | 2 | Not done | DS-15 |
-| 3 | A `running` task with no `pid`, no recorded start tick, or a different start tick goes to `ready` and `attempt` goes up by 1. `verifying` and `reviewing` are only returned as a list | The code that runs tasks cleans cgroups and restarts |
+| 3 | A `running` task with no `pid`, no recorded start tick, or a different start tick goes to `ready` and `attempt` goes up by 1. Tasks are handled and returned in task ID order (W1-2d). `verifying` and `reviewing` are only returned as a list | The code that runs tasks cleans cgroups and restarts |
 | 4 | Delete leases whose expiry is now or earlier | Approvals: W1-2f |
 | 5 | Return `sending` rows to `pending` | |
 | 6 | Not done | Executor |

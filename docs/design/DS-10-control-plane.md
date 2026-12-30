@@ -220,7 +220,7 @@ SELECT resource, :task, value, :now + 60000 FROM fence_counter WHERE resource = 
 |---|---|---|
 | 1 | 실패하면 읽기 전용 표시와 첫 깨진 이벤트를 돌려주고 쓰지 않는다. JSON이 아닌 페이로드도 깨진 이벤트다 | 읽기 전용으로 열고 알리는 일은 `fw-core`(W1-2e) |
 | 2 | 안 함 | DS-15 |
-| 3 | `running` 작업은 `pid`나 기록한 시작 틱이 없거나 시작 틱이 다르면 `ready`로 전이하고 `attempt`를 1 올린다. `verifying`·`reviewing`은 목록만 돌려준다 | cgroup 정리와 다시 시작은 실행 코드 |
+| 3 | `running` 작업은 `pid`나 기록한 시작 틱이 없거나 시작 틱이 다르면 `ready`로 전이하고 `attempt`를 1 올린다. 작업 ID 순서로 처리하고 그 순서로 돌려준다(W1-2d). `verifying`·`reviewing`은 목록만 돌려준다 | cgroup 정리와 다시 시작은 실행 코드 |
 | 4 | 만료 시각이 지금 이하인 임대를 지운다 | 승인은 W1-2f |
 | 5 | `sending`을 `pending`으로 되돌린다 | |
 | 6 | 안 함 | Executor |
