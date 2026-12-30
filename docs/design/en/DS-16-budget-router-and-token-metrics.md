@@ -108,6 +108,8 @@ reviewers:
 
 ### 5.5 Token Measurement (§8.11.6)
 
+W1-18 builds this section in Phase 2 (plan Appendix F.1 rule 13).
+
 - DS-12's `usage` standard events are accumulated in `token_usage` by task, run, and model. A task's total must equal the sum of its events (PL-07). Per-step totals are reported by grouping on `run.step_seq` (DS-12), to see which steps are expensive.
 - Default budgets per task type (tokens): `config/token-budgets.yaml`. The first values are proposals; after 4 weeks they become the median of the real distribution × 1.5.
 
@@ -208,7 +210,7 @@ export function overBudget(taskId: string): Result<{ over: boolean; ratio: numbe
 | 2. `usageGate` and notifications | → verify: PL-01 |
 | 3. Stream event measurement | → verify: `-p` runs on the pinned version add `rate_limit` standard events to the observation table (HC-22) |
 | 4. Model tier resolution | → verify: refusal when a tier is missing |
-| 5. Token records and metrics | → verify: PL-07, Extra-4, weekly metrics table |
+| 5. Token records and metrics (W1-18 in Phase 2) | → verify: PL-07, Extra-4, weekly metrics table |
 
 ## 13. Do Not
 

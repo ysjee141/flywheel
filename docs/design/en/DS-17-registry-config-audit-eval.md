@@ -133,6 +133,8 @@ Looks for changes to these paths and contents in a PR diff. Any hit is a "risky 
 
 ### 5.5 Eval Manager
 
+W1-19 builds the manager in this section in Phase 2 (plan Appendix F.1 rule 13). Phase 1 also uses the task format. Phase 1 runs it with the W0-15 `evals/baseline` runner (DS-21 section 5.6).
+
 **Eval set format** (`evals/<set>/<task>.yaml`):
 
 ```yaml
@@ -261,7 +263,7 @@ export function judge(baseline: SetScore, candidate: SetScore): EvalDecision;   
 | 2. Lifecycle commands | → verify: PL-04 (disable), PL-12, Extra-1 |
 | 3. Session bundle creation | → verify: Extra-3; the bundle has only that task's role and Skills |
 | 4. Config audit | → verify: PL-05 |
-| 5. Eval runner and judgment | → verify: PL-08; 3 runs of the 10 baseline tasks recorded |
+| 5. Eval runner and judgment (W1-19 in Phase 2) | → verify: PL-08; 3 runs of the 10 baseline tasks recorded |
 | 6. Borrowed Skill intake | → verify: Extra-4; lock files for the three Skills and with/without eval comparison records |
 
 ## 13. Do Not

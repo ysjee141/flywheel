@@ -583,7 +583,7 @@ These functions are not modules. They are part of the Platform core. Disabling t
 |---|---|---|
 | Agent Config Audit | Finds risky changes to harness, Hook, MCP, and permission settings. Blocks merges of risky changes. Blocks destructive commands and fixes the edit scope per task. | Phase 1 |
 | Budget Router | Selects a model per task. Applies per-task and monthly cost caps. Sends the ledger to the Finance module. Stops agent threads that exceed token or time caps (runaway stop). Usage steps and model tiers are in §8.9. | Phase 1 |
-| Eval Manager | Manages eval sets for harnesses and modules. Compares scores before and after a change. | Phase 1 (minimal) |
+| Eval Manager | Manages eval sets for harnesses and modules. Compares scores before and after a change. | Phase 2 (minimal, Appendix F.1 rule 13) |
 | Integration Manager | Manages MCP servers, external service connections, and secret paths. Does not give secrets to agents. External API MCPs run in the host gateway (§6.7.3). | Phase 2 |
 
 ### 6.6 Module Boundaries
@@ -2472,8 +2472,8 @@ The Leader searches and reads the Wiki and Knowledge in the Console instead of o
 
 | Feature | Content | Rollout |
 |---|---|---|
-| Search | Full-text search filtered by project, scope (company, project), kind, trust level, and status. Finds Korean particle variants. | Phase 1 |
-| Record view | Body, trust level and status, verbatim quote, evidence links (task, PR, transcript location), promotion score and evidence details, supersession (old version → new version) | Phase 1 |
+| Search | Full-text search filtered by project, scope (company, project), kind, trust level, and status. Finds Korean particle variants. | Phase 2 (Appendix F.1 rule 13) |
+| Record view | Body, trust level and status, verbatim quote, evidence links (task, PR, transcript location), promotion score and evidence details, supersession (old version → new version) | Phase 2 (Appendix F.1 rule 13) |
 | Browse | Each project's Wiki `index.md` (catalog) and `log.md` (chronological log), company Knowledge | Phase 2 |
 | Pending list | Promotion candidates, Dreaming proposals, conflict reports. Approval goes to the approval page. | Phase 2 |
 | Code map view | The code guide map's top map and module summaries (§10.8) | Phase 2 |

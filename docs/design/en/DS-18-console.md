@@ -16,7 +16,7 @@
 
 The Console is a Next.js app running as the Leader user at `http://127.0.0.1:7700`. The browser talks only to the Console server, and the Console server talks to `fw-core` only through `control.sock`. It never opens DB files (§17.1 rule 1).
 
-Phase 1 has five screens: Tasks, Progress, Results, Approvals (links only), and Knowledge (search and record view). The Console cannot approve. Approvals go to the approval page (DS-04).
+Phase 1 has four screens: Tasks, Progress, Results, and Approvals (links only). W1-16 builds the Knowledge screen (search and record view) in Phase 2 (plan Appendix F.1 rule 13). The Console cannot approve. Approvals go to the approval page (DS-04).
 
 ## 2. Context
 
@@ -34,7 +34,7 @@ Phase 1 has five screens: Tasks, Progress, Results, Approvals (links only), and 
 | Progress: stage, activity, time, turns, usage, stop, feedback for the next attempt | Phone viewing (optional after Phase 2) |
 | Results: 3-column summary, changes, evidence, request changes, open approval page | |
 | Approvals: pending plan, design, and deploy approvals with expiry; open approval page | |
-| Knowledge: search, record view, add Leader note, request review, propose retirement | |
+| Knowledge: search, record view, add Leader note, request review, propose retirement (W1-16 in Phase 2) | |
 | Standard event SSE | |
 
 ## 4. Structure
@@ -115,6 +115,8 @@ Cache-Control: no-store
 - Items without evidence show "not verified" (C-07). AI explanations never fill the facts column.
 
 ### 5.6 Knowledge Screen (§17.7)
+
+W1-16 builds this section in Phase 2 (plan Appendix F.1 rule 13).
 
 | Feature | Content |
 |---|---|
@@ -230,7 +232,7 @@ export function guard(req: NextRequest): NextResponse | null;   // Host, Origin,
 | 1. Standard events, masking, SSE (PR 21) | → verify: C-01, C-04 (masking) |
 | 2. Login, sessions, protection rules, Tasks and Results screens (PR 22) | → verify: C-02, C-03, C-05, C-07, C-11 |
 | 3. Start and stop, approval links (PR 23) | → verify: C-05, C-06 |
-| 4. Knowledge screen (PR 27) | → verify: C-12 |
+| 4. Knowledge screen (PR 27, W1-16 in Phase 2) | → verify: C-12 |
 | 5. Decision request and plan screens | → verify: Extra-1, Extra-2, C-05 (including new methods) |
 
 ## 13. Do Not

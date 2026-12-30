@@ -133,6 +133,8 @@ PR diff에서 다음 경로·내용 변경을 찾는다. 하나라도 있으면 
 
 ### 5.5 eval 관리자
 
+이 절의 관리자는 Phase 2의 W1-19가 만든다(계획서 부록 F.1 규칙 13). 과제 형식은 Phase 1에도 쓴다. Phase 1은 W0-15의 `evals/baseline` 실행기로 돌린다(DS-21 본문 5.6절).
+
 **eval 세트 형식** (`evals/<세트>/<과제>.yaml`):
 
 ```yaml
@@ -261,7 +263,7 @@ export function judge(baseline: SetScore, candidate: SetScore): EvalDecision;   
 | 2. 생명주기 명령 | → 검증: PL-04(비활성화), PL-12, 추가-1 |
 | 3. 세션 묶음 생성 | → 검증: 추가-3, 묶음에 그 작업의 역할·Skill만 |
 | 4. 설정 감사 | → 검증: PL-05 |
-| 5. eval 실행기와 판정 | → 검증: PL-08, 기준선 10개 과제 3회 실행 기록 |
+| 5. eval 실행기와 판정(Phase 2의 W1-19) | → 검증: PL-08, 기준선 10개 과제 3회 실행 기록 |
 | 6. 차용 Skill 반입 | → 검증: 추가-4, 세 Skill의 잠금 파일과 Skill 유무 eval 비교 기록 |
 
 ## 13. 하지 말 것
