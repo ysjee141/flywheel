@@ -8,9 +8,10 @@ import { acquireLock } from "../../../packages/db/src/lock.ts";
 import { migrate } from "../../../packages/db/src/migrate.ts";
 import { startControlSocket } from "../../../packages/core/src/adapters/socket/control-server.ts";
 import { drainOutbox, type Sender } from "../../../packages/core/src/outbox/worker.ts";
+import { syncApprovals } from "../../../packages/core/src/usecases/gateway.ts";
 import { recover } from "../../../packages/core/src/usecases/recovery.ts";
 
-const OUTBOX_MS = 1000;
+const LOOP_MS = 1000;
 // no kind has a sender yet: a row of a kind without one counts as a failed send (DS-10 5.5)
 const SENDERS: Record<string, Sender> = {};
 
@@ -28,12 +29,17 @@ function runDir(data: string): string {
   return dir;
 }
 
-/** Runs drainOutbox every OUTBOX_MS until stop(), which waits for a send in flight. */
-function startOutbox(db: DatabaseSync): () => Promise<void> {
+/** Syncs approvals and drains the outbox every LOOP_MS until stop(), which waits for a send in flight. The first sync is
+ *  done when this returns (DS-10 5.7 step 4). */
+function startLoop(db: DatabaseSync, approvals: string): () => Promise<void> {
   let timer: NodeJS.Timeout | undefined, stopping = false, draining = Promise.resolve();
+  const work = async () => {
+    for (const e of syncApprovals(db, approvals)) process.stderr.write(`approval ${e}\n`);
+    await drainOutbox(db, SENDERS);
+  };
   const loop = () => {
-    draining = drainOutbox(db, SENDERS).then(() => {}, (e: unknown) => void process.stderr.write(`outbox: ${(e as Error | null)?.message}\n`))
-      .then(() => { if (!stopping) timer = setTimeout(loop, OUTBOX_MS); });
+    draining = work().catch((e: unknown) => void process.stderr.write(`loop: ${(e as Error | null)?.message}\n`))
+      .then(() => { if (!stopping) timer = setTimeout(loop, LOOP_MS); });
   };
   loop();
   return () => { stopping = true; clearTimeout(timer); return draining; };
@@ -50,10 +56,11 @@ async function main() {
   const r = recover(db);
   if (!r.ok) throw new Error(`recovery failed: ${r.code} ${r.message}`);
   const readonly = r.value.readonly;
-  const sock = await startControlSocket({ db, path: path.join(runDir(data), "control.sock"), readonly });
-  const stopOutbox = readonly ? async () => {} : startOutbox(db);
+  const run = runDir(data);
+  const sock = await startControlSocket({ db, path: path.join(run, "control.sock"), readonly });
+  const stopLoop = readonly ? async () => {} : startLoop(db, path.join(run, "approvals"));
   const stop = async () => {
-    await Promise.all([sock.close(), stopOutbox()]); // a send in flight finishes before the database closes
+    await Promise.all([sock.close(), stopLoop()]); // a send in flight finishes before the database closes
     db.close();
     release();
     process.exit(0);

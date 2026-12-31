@@ -60,6 +60,8 @@ export function appendEvent(db: DatabaseSync, key: string, e: EventBody): number
     .run(e.task_id, e.type, e.actor, key, canonical(e.payload), prev, eventHash(prev, e), e.at).lastInsertRowid);
 }
 
+export const hasEvent = (db: DatabaseSync, key: string) => db.prepare("SELECT 1 FROM event WHERE idempotency_key = ?").get(key) !== undefined;
+
 export interface NewTask { id: string; project: string; plan_id?: string; kind: string; workflow: string; risk: string; budget_micro_usd?: number; spec_json: string; depends_on?: string[] }
 
 export function insertTask(db: DatabaseSync, t: NewTask, at: number) {
