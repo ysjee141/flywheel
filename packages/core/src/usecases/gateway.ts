@@ -3,7 +3,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { parseStrict, payloadHash, type ApprovalPayload } from "../../../approval-verify/src/index.ts";
-import { readShared, writePayload } from "../adapters/approval-files.ts";
+import { MAX_FILE, readShared, writePayload } from "../adapters/approval-files.ts";
 import { type ApprovalRow, countApprovals, decideApproval, insertApproval, openApprovals, type Decision } from "../adapters/sqlite/approvals.ts";
 import { appendEvent, hasEvent, readTask, write } from "../adapters/sqlite/store.ts";
 import { ACTIONS, DAILY, dayStart, nextDay } from "../domain/approval.ts";
@@ -60,8 +60,10 @@ export function proposeApproval(db: DatabaseSync, task: string, p: ApprovalPropo
     const id = newId("apr", now), nonce = randomBytes(16).toString("base64url"), expires_at = now + hours * 3_600_000;
     const payload = { ...fields, approval_id: id, nonce, expires_at }, h = payloadHash(payload);
     if (!h.ok) throw input(h.message);
-    insertApproval(db, { id, task_id: task, task_version: t.version, action: p.action, payload_json: canonical(payload), payload_hash: h.value,
-      view_json: canonical({ ...defined(p.view), ...(p.agentNote !== undefined && { agent_note: p.agentNote }) }), nonce, requested_at: now, expires_at });
+    const row = { id, task_id: task, task_version: t.version, action: p.action, payload_json: canonical(payload), payload_hash: h.value,
+      view_json: canonical({ ...defined(p.view), ...(p.agentNote !== undefined && { agent_note: p.agentNote }) }), nonce, requested_at: now, expires_at };
+    if (Buffer.byteLength(payloadFile(row)) > MAX_FILE) throw input("the request is larger than 64 KiB");
+    insertApproval(db, row);
     event(db, id, "requested", task, { action: p.action, payload_hash: h.value, expires_at }, now);
     return { id };
   });
@@ -78,7 +80,7 @@ function event(db: DatabaseSync, id: string, type: string, task: string, payload
   if (!hasEvent(db, key)) appendEvent(db, key, { type: `approval.${type}`, actor: "fw-core", task_id: task, payload: { approval_id: id, ...payload }, at });
 }
 
-export const payloadFile = (a: ApprovalRow) =>
+export const payloadFile = (a: Pick<ApprovalRow, "payload_json" | "payload_hash" | "view_json">) =>
   `${JSON.stringify({ payload: JSON.parse(a.payload_json), payload_hash: a.payload_hash, view: JSON.parse(a.view_json) }, null, 2)}\n`;
 
 const isStr = (v: unknown): v is string => typeof v === "string" && v.length > 0;

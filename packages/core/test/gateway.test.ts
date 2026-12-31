@@ -271,3 +271,14 @@ test("AC-7: the table keeps bound values and decisions and refuses REPLACE and D
   ]) assert.throws(() => db.exec(sql), /FW-E-CONFLICT|constraint|set more than once|duplicate/i, sql);
   assert.equal(rows(), before);
 });
+
+test("AC-2: a request whose file would be over 64 KiB is FW-E-INPUT; one at the limit is not taken for a changed file", (t) => {
+  const { db, root, row, sync, events } = setup(t), task = taskIn(db, "running").id;
+  const size = (n: number, now = NOON) => proposeApproval(db, task, prop({ params: { x: "x".repeat(n) } }), now);
+  const id = value(size(0)).id;
+  sync();
+  const room = 64 * 1024 - statSync(path.join(root, id, "payload.json")).size;
+  assert.equal(code(size(room + 1)), "FW-E-INPUT");
+  const full = value(size(room)).id;
+  assert.deepEqual([sync(), sync(), row(full).status, events(full)], [[], [], "pending", ["approval.requested"]]);
+});

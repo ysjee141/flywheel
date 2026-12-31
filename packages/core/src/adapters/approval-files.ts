@@ -3,7 +3,7 @@
 import { chmodSync, chownSync, closeSync, constants, fstatSync, mkdirSync, openSync, readSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-const MAX_FILE = 64 * 1024;
+export const MAX_FILE = 64 * 1024;
 
 function folder(dir: string, mode: number, gid: number | undefined) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
