@@ -325,7 +325,7 @@ W1-2e는 `FW-E-NOTFOUND`(없는 ID)와 `FW-E-READONLY`를 실제 코드에 더�
 명령(§8.6): `fw task create|ready|resume|cancel|stop`, `fw run`, `fw status`, `fw events`, `fw freeze`. 계획·결정·모듈 명령은 DS-11, DS-17이 정한다.
 
 - **W1-2e:** `fw task create --file`, `fw task ready`, `fw status`, `fw events`와 `--json`을 만들었다. 리더 결정으로 `fw run`, `fw task resume|cancel|stop`은 W1-3이 만든다. `cancel`의 `merging` 원격 확인은 W1-11이다. `fw freeze`는 W1-10이다.
-- CLI는 `$FW_DATA/run/control.sock`에만 요청한다. 쓰기 요청마다 새 멱등 키를 만든다. `FW-E-CONFLICT`를 다시 시도하지 않고 종료 코드로 알린다. 실행은 `node apps/cli/src/main.ts`이고 `fw` 명령 등록은 `fw install`(W1-20)이다.
+- CLI는 `$FW_DATA/run/control.sock`에만 요청한다. 쓰기 요청마다 새 멱등 키를 만든다. `FW-E-CONFLICT`를 다시 시도하지 않고 종료 코드로 알린다. 응답을 30초 안에 받지 못하거나 응답이 1MiB를 넘으면 기다리지 않고 끝난다. 30초는 `fw-core`의 가장 긴 DB 잠금 대기(5초, 4번)보다 길다. 실행은 `node apps/cli/src/main.ts`이고 `fw` 명령 등록은 `fw install`(W1-20)이다.
 - CLI 종료 코드는 계획서 §10.12 규칙 1을 따른다.
 
 | 종료 코드 | 원인 |
@@ -335,8 +335,8 @@ W1-2e는 `FW-E-NOTFOUND`(없는 ID)와 `FW-E-READONLY`를 실제 코드에 더�
 | 3 | `FW-E-RISK-LOWER`, `FW-E-TAINT`, `FW-E-AUTH`, `FW-E-READONLY` |
 | 4 | `FW-E-CONFLICT`, `FW-E-TRANSITION` |
 | 5 | `FW-E-NOTFOUND` |
-| 6 | `fw-core`에 접속할 수 없음, `FW-E-RATE` |
-| 70 | 그 밖 |
+| 6 | `fw-core`에 접속할 수 없음, 30초 안에 응답 없음, `FW-E-RATE` |
+| 70 | 1MiB를 넘는 응답, 그 밖 |
 
 ## 8. 오류 처리
 

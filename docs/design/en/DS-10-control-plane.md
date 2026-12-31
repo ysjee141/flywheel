@@ -325,7 +325,7 @@ W1-2e added `FW-E-NOTFOUND` (an unknown ID) and `FW-E-READONLY` to the code.
 Commands (§8.6): `fw task create|ready|resume|cancel|stop`, `fw run`, `fw status`, `fw events`, `fw freeze`. Plan, decision, and module commands are set in DS-11 and DS-17.
 
 - **W1-2e:** made `fw task create --file`, `fw task ready`, `fw status`, `fw events` and `--json`. By the Leader's decision, W1-3 makes `fw run` and `fw task resume|cancel|stop`. The remote check of `merging` for `cancel` is W1-11. `fw freeze` is W1-10.
-- The CLI sends requests only to `$FW_DATA/run/control.sock`. It makes a new idempotency key for each write request. It does not retry `FW-E-CONFLICT` and reports it with the exit code. Run it with `node apps/cli/src/main.ts`; `fw install` (W1-20) registers the `fw` command.
+- The CLI sends requests only to `$FW_DATA/run/control.sock`. It makes a new idempotency key for each write request. It does not retry `FW-E-CONFLICT` and reports it with the exit code. If no response comes in 30 seconds, or the response is over 1 MiB, it stops without waiting. 30 seconds is longer than the longest database lock wait of `fw-core` (5 seconds, 4 times). Run it with `node apps/cli/src/main.ts`; `fw install` (W1-20) registers the `fw` command.
 - CLI exit codes follow plan §10.12 rule 1.
 
 | Exit code | Cause |
@@ -335,8 +335,8 @@ Commands (§8.6): `fw task create|ready|resume|cancel|stop`, `fw run`, `fw statu
 | 3 | `FW-E-RISK-LOWER`, `FW-E-TAINT`, `FW-E-AUTH`, `FW-E-READONLY` |
 | 4 | `FW-E-CONFLICT`, `FW-E-TRANSITION` |
 | 5 | `FW-E-NOTFOUND` |
-| 6 | Cannot connect to `fw-core`, `FW-E-RATE` |
-| 70 | Anything else |
+| 6 | Cannot connect to `fw-core`, no response in 30 seconds, `FW-E-RATE` |
+| 70 | A response over 1 MiB, anything else |
 
 ## 8. Error Handling
 

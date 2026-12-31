@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
+import { mkdirSync, writeFileSync } from "node:fs";
+import net from "node:net";
 import path from "node:path";
 import { test } from "node:test";
+import { frame } from "../../../packages/core/src/adapters/socket/protocol.ts";
 import { startCore, tmpData } from "../../core/test/start.ts";
+import { call } from "../src/main.ts";
 
 const CLI = path.join(import.meta.dirname, "../src/main.ts");
 const fw = (data: string | undefined, ...args: string[]) => spawnSync(process.execPath, [CLI, ...args], { env: { FW_DATA: data }, encoding: "utf8" });
@@ -60,4 +64,31 @@ test("AC-9: fw exit codes: 2 input, 4 conflict, 5 not found, 6 fw-core unreachab
     assert.match(r.stderr, err);
   }
   assert.equal(fw(undefined, "status").status, 2, "FW_DATA unset");
+});
+
+/** A fake fw-core on FW_DATA's control.sock that answers every request with `answer`, or never when it is null. */
+async function fakeCore(t: import("node:test").TestContext, data: string, answer: Buffer | null): Promise<string> {
+  mkdirSync(path.join(data, "run"), { recursive: true });
+  const sock = path.join(data, "run", "control.sock");
+  const server = net.createServer((c) => c.on("data", () => { if (answer) c.write(answer); }).on("error", () => {}));
+  await new Promise<void>((res) => server.listen(sock, res));
+  t.after(() => new Promise<void>((res) => { server.close(() => res()); server.unref(); }));
+  return sock;
+}
+
+test("AC-9: a response over 1 MiB ends fw with code 70 instead of waiting", { timeout: 20_000 }, async (t) => {
+  const data = tmpData(t);
+  await fakeCore(t, data, frame({ id: "1", ok: true, value: [{ id: "x".repeat(1 << 20) }] }));
+  // not spawnSync: the fake core runs in this process and must answer while fw waits
+  const c = spawn(process.execPath, [CLI, "status"], { env: { FW_DATA: data } });
+  let stderr = "";
+  c.stderr.on("data", (b: Buffer) => { stderr += b; });
+  const [code] = await once(c, "exit");
+  assert.equal(code, 70, stderr);
+  assert.match(stderr, /over 1 MiB/);
+});
+
+test("AC-9: no answer in time is code 6", { timeout: 20_000 }, async (t) => {
+  const sock = await fakeCore(t, tmpData(t), null);
+  await assert.rejects(call(sock, "task.list", {}, false, 200), (e: { code: number; message: string }) => e.code === 6 && /no answer/.test(e.message));
 });

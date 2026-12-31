@@ -15,14 +15,20 @@ const USAGE = "usage: fw task create --file <task.yaml> | fw task ready <id> | f
 
 class Exit extends Error { code: number; constructor(code: number, message: string) { super(message); this.code = code; } }
 
-function call(sock: string, method: string, params: Record<string, unknown>, write: boolean): Promise<Response> {
+/** Longer than fw-core's longest wait for the database lock: busy_timeout 5 s, tried 4 times (store.ts begin()). */
+const RESPONSE_MS = 30_000;
+
+export function call(sock: string, method: string, params: Record<string, unknown>, write: boolean, timeoutMs = RESPONSE_MS): Promise<Response> {
   return new Promise((res, rej) => {
     const c = net.connect(sock), framer = new Framer();
-    c.once("error", (e: NodeJS.ErrnoException) => rej(new Exit(6, `fw-core is not reachable at ${sock} (${e.code})`)));
-    c.once("close", () => rej(new Exit(6, "fw-core closed the connection")));
+    const fail = (e: Exit) => { rej(e); c.destroy(); };
+    c.once("error", (e: NodeJS.ErrnoException) => fail(new Exit(6, `fw-core is not reachable at ${sock} (${e.code})`)));
+    c.once("close", () => fail(new Exit(6, "fw-core closed the connection")));
+    c.setTimeout(timeoutMs, () => fail(new Exit(6, `fw-core sent no answer in ${timeoutMs / 1000} s`)));
     c.on("data", (b: Buffer) => {
-      const m = framer.push(b)?.[0];
-      if (m) { res(JSON.parse(m.toString("utf8")) as Response); c.destroy(); }
+      const m = framer.push(b);
+      if (!m) return fail(new Exit(70, "fw-core sent a response over 1 MiB"));
+      if (m[0]) { res(JSON.parse(m[0].toString("utf8")) as Response); c.destroy(); }
     });
     c.write(frame({ id: "1", method, params, ...(write && { idempotency_key: randomUUID() }) }));
   });
@@ -58,7 +64,7 @@ async function main(argv: string[]) {
   process.stdout.write(`${json ? JSON.stringify(r.value) : show(r.value)}\n`);
 }
 
-main(process.argv.slice(2)).catch((e: unknown) => {
+if (import.meta.main) main(process.argv.slice(2)).catch((e: unknown) => {
   process.stderr.write(`${e instanceof Exit ? e.message : `fw: ${(e as Error | null)?.message}`}\n`);
   process.exitCode = e instanceof Exit ? e.code : 70;
 });
