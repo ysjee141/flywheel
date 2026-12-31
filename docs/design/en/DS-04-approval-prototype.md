@@ -64,9 +64,11 @@ sequenceDiagram
 | Target | Owner:group | Mode | Description |
 |---|---|---|---|
 | Approval page process | `fw-approve` | - | systemd system service `fw-approve.service`, macOS LaunchDaemon. Bound to `127.0.0.1:7710` only |
+| `$FW_RUN/approvals/` | Leader:`fw-approval` | 2750 | Made by `fw-core` |
+| `$FW_RUN/approvals/<id>/` | Leader:`fw-approval` | 3770 | The approval page adds its files. The sticky bit keeps it from removing or replacing `payload.json` (W1-2f) |
 | `$FW_RUN/approvals/<id>/payload.json` | Leader:`fw-approval` | 0640 | Written by `fw-core`. Raw payload before canonicalization and screen data |
 | `$FW_RUN/approvals/<id>/assertion.json` | `fw-approve`:`fw-approval` | 0640 | Written by the approval page. Signature, verification result, `viewed_at`, `decided_at` (KPI-07 approximation, D-28) |
-| `$FW_RUN/approvals/<id>/denial.json` | `fw-approve`:`fw-approval` | 0640 | Denial reason |
+| `$FW_RUN/approvals/<id>/denial.json` | `fw-approve`:`fw-approval` | 0640 | Denial reason. Fields: `schema` (1), `approval_id`, `payload_hash`, `reason` (1–500 characters), `decided_at`. W1-8 adds `viewed_at` |
 | `/var/lib/fw-approve/credentials.json` | `fw-approve` | 0600 | Copy of public keys for pre-checks |
 | `/var/lib/fw-publish/credentials.json` | `fw-publish` | 0600 | Effective public key list. Only the Executor reads it |
 | `$FW_RUN/approve/register/<id>.json` | `fw-approve`:`fw-approval` | 0640 | Registration candidate |
@@ -111,7 +113,7 @@ sequenceDiagram
 - Batches are allowed only for L2 types (§9.5.3). The Gateway rejects `params.batch` on L3 types.
 - Each batch item has `target` and `artifact_sha256` (Appendix D.3 `params.batch[]`). When a PRD batch is approved, the artifact merge gate checks each item's hash (DS-14 section 5.3).
 - `assertion.json` and `denial.json` also record `viewed_at` (when the page was first opened) and `decided_at`. They feed the KPI-07 approximation (DS-24 section 5.6, D-28). They are not used for signature verification.
-- `$FW_RUN` is a tmpfs that empties on reboot. A signed but unconsumed approval is lost after a reboot. If it has not expired, the Gateway creates the approval request again with the same payload and a new nonce, and the Leader signs again.
+- `$FW_RUN` is a tmpfs that empties on reboot. A signed but unconsumed approval is lost after a reboot. If a pending approval has not expired, the Gateway writes `payload.json` again with the same nonce, and the Leader signs again (W1-2f). The Executor's ledger refuses a consumed nonce. W1-8 decides what happens when the signature file of an already `approved` approval is lost.
 - The canonicalization code is written in-house. External packages do not guarantee our restrictions (duplicate key rejection, decimal rejection). Test vectors use the RFC 8785 appendix examples plus violation examples.
 
 ### 5.2 Challenge

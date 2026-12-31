@@ -1,5 +1,5 @@
 // Start-up recovery (DS-10 5.7, plan 8.8). Steps 2 (vault links) and 6 (merging tasks) and the approval half of
-// step 4 belong to DS-15, the Executor and W1-2d. Restarting verifying and reviewing runs belongs to the code that runs tasks.
+// step 4 belong to DS-15, the Executor and gateway.ts. Restarting verifying and reviewing runs belongs to the code that runs tasks.
 import { readFileSync } from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
 import { firstBrokenEvent, write } from "../adapters/sqlite/store.ts";

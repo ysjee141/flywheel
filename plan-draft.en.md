@@ -1335,7 +1335,7 @@ Approval fatigue is a security risk. Approving by habit turns HITL into a formal
 
 1. At most 10 approval requests per day. L2 approvals of the same kind can be batched and count as one. A work plan counts as one even with many tasks.
 2. One task requests at most 2 per day, so one task cannot use up the Leader's approval budget.
-3. Over the cap, lower-priority requests are batched to the next day.
+3. Requests over the cap are refused. The requester asks again the next day. A day starts at 00:00 (Asia/Seoul).
 4. Marketing posts can be approved as a batch with fixed recipients and content.
 
 #### 9.5.5 Approval Page Rules
@@ -2831,9 +2831,10 @@ The 31 allowed transitions:
 
 **budget_entry**: `id`, `task_id`, `call_id`, `kind` (reserve·settle·release), `amount_micro_usd`, `model`, `at`. `(call_id, kind)` unique. settle and release need a prior reserve, and only one of the two is allowed. Append only.
 
-**approval**: `id`, `task_id`, `action`, `payload_hash` (64 characters), `nonce` (unique), `status` (pending·approved·denied·expired·consumed·revoked), `requested_at`, `expires_at`, `decided_at`, `decided_by`, `credential_id`, `signature`, `consumed_at`, `outcome` (succeeded·failed·unknown).
+**approval**: `id`, `task_id`, `task_version`, `action`, `payload_json`, `view_json`, `payload_hash` (64 characters), `nonce` (unique), `status` (pending·approved·denied·expired·consumed·revoked), `requested_at`, `expires_at`, `decided_at`, `decided_by`, `credential_id`, `signature`, `consumed_at`, `outcome` (succeeded·failed·unknown).
 - Transitions: pending → approved·denied·expired·revoked; approved → consumed·expired·revoked. The rest are end states.
-- approved and consumed need a signature and decision time. Bound values (task, action, hash, nonce, expiry) cannot change. Deletion is banned.
+- `task_version` is the task's version at the request. `view_json` is the screen data.
+- approved and consumed need a signature and decision time. Bound values (task, action, payload, screen data, hash, nonce, expiry) cannot change. Deletion is banned.
 - Consumption is decided by the row count of `UPDATE … WHERE status='approved' AND expires_at > now`.
 
 **credential**: `id`, `label`, `public_key`, `sign_count`, `created_at`, `revoked_at`. A display copy.

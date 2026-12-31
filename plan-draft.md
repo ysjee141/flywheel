@@ -1335,7 +1335,7 @@ flowchart LR
 
 1. 하루 승인 요청은 10건까지다. 같은 종류의 L2 승인은 묶어서 1건으로 센다. 작업 계획은 작업이 여러 개여도 1건이다.
 2. 한 작업은 하루 2건까지 요청한다. 작업 하나가 리더의 승인 몫을 다 쓰지 못하게 한다.
-3. 상한을 넘으면 낮은 우선순위를 다음 날로 묶는다.
+3. 상한을 넘은 요청은 거부한다. 요청한 쪽이 다음 날 다시 요청한다. 하루는 0시(Asia/Seoul)부터다.
 4. 마케팅 게시는 수신자와 내용이 고정된 묶음으로 승인할 수 있다.
 
 #### 9.5.5 승인 페이지 규칙
@@ -2831,9 +2831,10 @@ flowchart LR
 
 **budget_entry**: `id`, `task_id`, `call_id`, `kind`(reserve·settle·release), `amount_micro_usd`, `model`, `at`. `(call_id, kind)` 고유. settle과 release는 reserve가 먼저 있어야 하고 둘 중 하나만 허용한다. 추가만 한다.
 
-**approval**: `id`, `task_id`, `action`, `payload_hash`(64자), `nonce`(고유), `status`(pending·approved·denied·expired·consumed·revoked), `requested_at`, `expires_at`, `decided_at`, `decided_by`, `credential_id`, `signature`, `consumed_at`, `outcome`(succeeded·failed·unknown).
+**approval**: `id`, `task_id`, `task_version`, `action`, `payload_json`, `view_json`, `payload_hash`(64자), `nonce`(고유), `status`(pending·approved·denied·expired·consumed·revoked), `requested_at`, `expires_at`, `decided_at`, `decided_by`, `credential_id`, `signature`, `consumed_at`, `outcome`(succeeded·failed·unknown).
 - 전이: pending → approved·denied·expired·revoked, approved → consumed·expired·revoked. 나머지는 끝 상태다.
-- approved와 consumed는 서명과 결정 시각이 있어야 한다. 묶인 값(작업, 종류, 해시, nonce, 만료)은 바꿀 수 없다. 삭제는 금지한다.
+- `task_version`은 요청할 때의 작업 버전이다. `view_json`은 화면 자료다.
+- approved와 consumed는 서명과 결정 시각이 있어야 한다. 묶인 값(작업, 종류, 페이로드, 화면 자료, 해시, nonce, 만료)은 바꿀 수 없다. 삭제는 금지한다.
 - 소비는 `UPDATE … WHERE status='approved' AND expires_at > now`의 변경 행 수로 판정한다.
 
 **credential**: `id`, `label`, `public_key`, `sign_count`, `created_at`, `revoked_at`. 화면 표시용 사본이다.

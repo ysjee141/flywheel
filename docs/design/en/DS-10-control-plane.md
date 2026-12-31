@@ -183,7 +183,7 @@ hash = SHA256(prev_hash || canonical_json(type, actor, task_id, payload, at))
   - The worker sends outside the write transaction. It holds no write lock while it sends. It gives the payload and the idempotency key to the sender for the kind. A kind with no sender counts as a failure.
   - The 5th failure appends an `outbox.dead` event (`{outbox_id, kind}`) in the same transaction. The Discord adapter task sends the alert.
   - `fw-core` runs the worker repeatedly (W1-2e). It empties the queue every second. It does not run the worker after a read-only start. W1-10 stops it during `fw freeze`.
-  - A row of a kind with no sender counts as a failure and becomes `dead` after 5 tries. So a task that puts a new kind into the outbox adds that kind's sender with it. If there is no sender yet, the worker skips that kind. The first case is `notify.discord` in W1-2f (its sender is W1-21).
+  - A row of a kind with no sender counts as a failure and becomes `dead` after 5 tries. So a task that puts a new kind into the outbox adds that kind's sender with it. W1-21 makes both the rows and the sender of `notify.discord` (Leader decision in W1-2f).
 
 ### 5.6 Leases and Fencing
 
@@ -222,7 +222,7 @@ SELECT resource, :task, value, :now + 60000 FROM fence_counter WHERE resource = 
 | 1 | On failure, return a read-only flag and the first broken event, and write nothing. A payload that is not JSON is a broken event too | `fw-core` (W1-2e) opens read-only and alerts |
 | 2 | Not done | DS-15 |
 | 3 | A `running` task with no `pid`, no recorded start tick, or a different start tick goes to `ready` and `attempt` goes up by 1. Tasks are handled and returned in task ID order (W1-2d). `verifying` and `reviewing` are only returned as a list | The code that runs tasks cleans cgroups and restarts |
-| 4 | Delete leases whose expiry is now or earlier | Approvals: W1-2f |
+| 4 | Delete leases whose expiry is now or earlier | Approvals: `fw-core` settles them with `syncApprovals` before it writes its ready line (W1-2f) |
 | 5 | Return `sending` rows to `pending` | |
 | 6 | Not done | Executor |
 
@@ -256,12 +256,24 @@ SELECT resource, :task, value, :now + 60000 FROM fence_counter WHERE resource = 
 
 1. On `approval.propose`, check the schema (DS-05 `approval-payload`), the allowlist, and the risk grade (§9.5.1 rule 2).
 2. The Gateway computes artifact hashes and commits itself. It never uses hashes sent by agents.
-3. Count fatigue limits: 10 a day, 2 per task per day. A batch of the same L2 kind and a work plan each count as one (§9.5.4). Over the limit, defer to the next day, batching lower priorities first.
+3. Count fatigue limits: 10 a day, 2 per task per day. A batch of the same L2 kind and a work plan each count as one (§9.5.4). Over the limit, refuse with `FW-E-FATIGUE`. There is no queue. The caller asks again the next day.
 4. Canonicalize the payload, compute `payload_hash`, create a 128-bit nonce, and insert an `approval` row (`pending`).
 5. Write `$FW_RUN/approvals/<id>/payload.json` (DS-04 section 4.1). The Gateway builds the screen data (target, diff summary, cost, how to revert). The agent's explanation is a separate field.
-6. Add `notify.discord` (approval ID and link only) to the outbox.
-7. When the approval page writes `assertion.json` or `denial.json`, a file watcher (inotify, with 30-second polling as backup) reads it and sets the display status of `approval` to `approved` or `denied`. For `approved`, it sends `approval.consume` (approval ID) to `executor.sock` at once. The Executor decides the effect and consumes it (DS-14 section 5.8). Signatures written while the core was off are consumed by the Executor's startup check (X-10). When the consumption result arrives, the core makes the task and plan transitions (the matching action for L2; `draft → approved` for `plan.approve`).
+6. Record the `approval.requested` event. The alert rules of W1-21 see this event and send the alert (DS-24).
+7. The approval page writes `assertion.json` or `denial.json`. The 1-second loop of `fw-core` reads it and sets the display status of `approval` to `approved` or `denied`. For `approved`, it sends `approval.consume` (approval ID) to `executor.sock` at once. The Executor decides the effect and consumes it (DS-14 section 5.8). Signatures written while the core was off are consumed by the Executor's startup check (X-10). When the consumption result arrives, the core makes the task and plan transitions (the matching action for L2; `draft → approved` for `plan.approve`).
 8. After expiry, set `expired` and send the task to `blocked(resume_state=awaiting_approval)` (§9.5.2 rule 4).
+
+**W1-2f implementation** (`packages/db/migrations/0004_approval.sql`, `packages/core/src/usecases/gateway.ts`, `domain/approval.ts`, `adapters/approval-files.ts`, `adapters/sqlite/approvals.ts`):
+
+- **Scope:** requests, file exchange, and display status only. W1-8 builds sending `approval.consume`, the transitions after consumption, and the `credential` table. `approved` does not move the task.
+- **Proposals:** `approval.propose` from agents is still `FW-E-UNSUPPORTED`. A hash can be computed only once artifact storage (DS-12) exists. For now, callers inside the core give `proposeApproval` the artifact's bytes.
+- **Actions:** a table holds the expiry, batching, and required fields of each of the 20 actions in §9.5.3. A `memory.promote` batch has at most 5 items. `service.advance` takes no batch until its stage field is defined. Each action's caller puts the "extra checks" of §9.5.3 in `params`.
+- **Fatigue limits:** a day starts at 00:00 (Asia/Seoul). Every row made that day counts, whatever its result. One batched payload counts as one. If a pending approval has the same content, its ID is returned and nothing is counted.
+- **Files:** `proposeApproval` only makes the row. `syncApprovals` writes `payload.json`. If the file is missing, it writes the same file again from `payload_json`. A request whose file would be over 64 KiB is refused with `FW-E-INPUT`. If the content differs, it records `approval.tamper_suspected` and does not process that approval further. Expiry still applies.
+- **Reading decisions:** it follows no symbolic link and reads at most 64 KiB. It checks the approval ID, the hash, and the decision time. A file that does not match changes no status and is recorded in one event. If a denial file and a signature file are both there, it is a denial. The signature is not verified here.
+- **Task transitions:** the task moves only if it is in `awaiting_approval` and its version equals `task_version`. A denial leads to `cancelled`, an expiry to `blocked`. So the caller first moves the task to `awaiting_approval` and then asks.
+- **Folder:** for now it is `$FW_DATA/run/approvals`, open to the Leader only. W1-8 moves it to `$FW_RUN` and gives it the `fw-approval` group.
+- **Note for W1-8:** an approval that the Executor consumed while `fw-core` was off can look expired at the next start. W1-8 must check the consumption ledger before it expires approvals.
 
 ## 6. Data Model
 
@@ -274,6 +286,7 @@ Follows Appendix D.2. This document adds:
 | `task` | Adds `run_id`, `pid`, `pid_started_at` | PID reuse detection during recovery |
 | `task` | `spec_json` | Canonical form of the whole task spec. Immutable. Replaces the `goal` and `acceptance_json` columns |
 | `task_token` | `token_sha256` (primary key), `task_id`, `issued_at`, `revoked_at` | Hashes of task tokens. A task has one live token (W1-2d) |
+| `approval` | Adds `task_version`, `payload_json`, `view_json` | The task's version at the request, and the originals of the payload and screen data. Immutable (W1-2f) |
 | `schema_migrations` | `version`, `applied_at`, `sha256` | Migration records |
 
 Migration rules:
@@ -301,8 +314,8 @@ export function drainOutbox(db, senders: Record<string, Sender>, now?): Promise<
 export function recover(db, now?, started?): Result<Recovery>;
 
 // packages/core/src/usecases/gateway.ts
-export function proposeApproval(task: TaskId, proposal: ApprovalProposal): Result<ApprovalId>;
-export function syncApprovalFiles(id: ApprovalId): Result<ApprovalView>;
+export function proposeApproval(db, task: TaskId, proposal: ApprovalProposal, now?): Result<{ id: ApprovalId }>;
+export function syncApprovals(db, root: string, o?: { now?; gid? }): string[];   // error text per approval
 
 // packages/core/src/usecases/tokens.ts, packages/core/src/adapters/socket/agent-server.ts (W1-2d)
 export function issueToken(db, task: TaskId, now?): Result<string>;   // the only time the token text is returned
@@ -318,9 +331,10 @@ export interface Request { id: string; method: string; params: object; idempoten
 export type Response = { id: string; ok: true; value: unknown } | { id: string; ok: false; code: FwErrorCode; retryable: boolean; message: string; next: string };
 ```
 
-Error codes follow §8.6 and add: `FW-E-TRANSITION`, `FW-E-RISK-LOWER`, `FW-E-TAINT`, `FW-E-FATIGUE` (deferred by fatigue limits), `FW-E-FROZEN` (refused during `freeze`, DS-14 and DS-19), `FW-E-READONLY` (read-only after failed recovery).
+Error codes follow §8.6 and add: `FW-E-TRANSITION`, `FW-E-RISK-LOWER`, `FW-E-TAINT`, `FW-E-FATIGUE` (fatigue limit), `FW-E-FROZEN` (refused during `freeze`, DS-14 and DS-19), `FW-E-READONLY` (read-only after failed recovery).
 W1-2d added two more codes: `FW-E-AUTH` (task token mismatch) and `FW-E-UNSUPPORTED` (a method with no handler yet).
 W1-2e added `FW-E-NOTFOUND` (an unknown ID) and `FW-E-READONLY` to the code.
+W1-2f added `FW-E-FATIGUE` to the code.
 
 Commands (§8.6): `fw task create|ready|resume|cancel|stop`, `fw run`, `fw status`, `fw events`, `fw freeze`. Plan, decision, and module commands are set in DS-11 and DS-17.
 
@@ -371,7 +385,7 @@ Commands (§8.6): `fw task create|ready|resume|cancel|stop`, `fw run`, `fw statu
 | NFR-07 | A command twice with the same idempotency key; same key with different content | First result returned; `FW-E-CONFLICT` |
 | Extra-1 | Run `fw-core` twice | The second exits with code 4 |
 | Extra-2 | Risk grade R2 → R1; taint 1 → 0 | Triggers reject |
-| Extra-3 | The 11th approval proposal of the day | `FW-E-FATIGUE`, deferred to the next day |
+| Extra-3 | The 11th approval proposal of the day | Refused with `FW-E-FATIGUE`. It can be asked again after 00:00 (Asia/Seoul) |
 | Extra-4 | Connect to `agent.sock` with another task's token | Rejected |
 
 ## 11. Change Scope
@@ -403,7 +417,7 @@ Commands (§8.6): `fw task create|ready|resume|cancel|stop`, `fw run`, `fw statu
 | 5. Leases (PR 06, W1-2c) | → verify: O-04; 1 of 50 concurrent leases succeeds as in Appendix E.4 (`packages/core/test/leases.test.ts`) |
 | 6. Sockets and task tokens (W1-2d) | → verify: Extra-4, message size and rate limits (`packages/core/test/agent-socket.test.ts`, `tokens.test.ts`) |
 | 7. `fw-core` entry point, `control.sock`, CLI (W1-2e) | → verify: Extra-1; create and read a task with the CLI (`apps/core/test/main.test.ts`, `apps/cli/test/cli.test.ts`, `packages/core/test/control-socket.test.ts`) |
-| 8. Gateway (W1-2f) | → verify: Extra-3; approval files match the DS-04 format |
+| 8. Gateway (W1-2f) | → verify: Extra-3; approval files match the DS-04 format (`packages/core/test/gateway.test.ts`, `apps/core/test/main.test.ts`) |
 
 ## 13. Do Not
 

@@ -18,6 +18,7 @@ const NEXT: Record<FwErrorCode, [retryable: boolean, next: string]> = {
   "FW-E-UNSUPPORTED": [false, "this method is not available yet"],
   "FW-E-NOTFOUND": [false, "check the ID with fw status"],
   "FW-E-READONLY": [false, "fw-core started read-only; follow the database damage runbook (plan 16.3)"],
+  "FW-E-FATIGUE": [false, "ask again after midnight (Asia/Seoul)"],
 };
 
 export function frame(msg: unknown): Buffer {

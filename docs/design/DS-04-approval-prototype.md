@@ -64,9 +64,11 @@ sequenceDiagram
 | 대상 | 소유자:그룹 | 모드 | 설명 |
 |---|---|---|---|
 | 승인 페이지 프로세스 | `fw-approve` | - | systemd 시스템 서비스 `fw-approve.service`, macOS LaunchDaemon. `127.0.0.1:7710`에만 묶는다 |
+| `$FW_RUN/approvals/` | 리더:`fw-approval` | 2750 | `fw-core`가 만든다 |
+| `$FW_RUN/approvals/<id>/` | 리더:`fw-approval` | 3770 | 승인 페이지가 파일을 더한다. sticky 비트가 `payload.json`을 지우거나 바꾸는 일을 막는다(W1-2f) |
 | `$FW_RUN/approvals/<id>/payload.json` | 리더:`fw-approval` | 0640 | `fw-core`가 쓴다. 정규화 전 원본 페이로드와 화면 자료 |
 | `$FW_RUN/approvals/<id>/assertion.json` | `fw-approve`:`fw-approval` | 0640 | 승인 페이지가 쓴다. 서명, 검증 결과, `viewed_at`, `decided_at`(KPI-07 근사, D-28) |
-| `$FW_RUN/approvals/<id>/denial.json` | `fw-approve`:`fw-approval` | 0640 | 거부 사유 |
+| `$FW_RUN/approvals/<id>/denial.json` | `fw-approve`:`fw-approval` | 0640 | 거부 사유. 필드: `schema`(1), `approval_id`, `payload_hash`, `reason`(1~500자), `decided_at`. W1-8이 `viewed_at`을 더한다 |
 | `/var/lib/fw-approve/credentials.json` | `fw-approve` | 0600 | 미리 검증용 공개 키 사본 |
 | `/var/lib/fw-publish/credentials.json` | `fw-publish` | 0600 | 효력 있는 공개 키 목록. Executor만 읽는다 |
 | `$FW_RUN/approve/register/<id>.json` | `fw-approve`:`fw-approval` | 0640 | 등록 후보 |
@@ -111,7 +113,7 @@ sequenceDiagram
 - 묶음은 L2 종류만 허용한다(§9.5.3). L3 종류에 `params.batch`가 있으면 Gateway가 거부한다.
 - 묶음 항목은 항목마다 `target`과 `artifact_sha256`을 가진다(부록 D.3 `params.batch[]`). PRD 묶음을 승인하면 산출물 병합 게이트가 항목별 해시를 대조한다(DS-14 본문 5.3절).
 - `assertion.json`과 `denial.json`에는 `viewed_at`(페이지를 처음 연 시각)과 `decided_at`을 함께 적는다. KPI-07 근사에 쓴다(DS-24 본문 5.6절, D-28). 서명 검증에는 쓰지 않는다.
-- `$FW_RUN`은 재부팅 때 비는 tmpfs다. 서명했지만 소비되지 않은 승인은 재부팅 뒤 사라진다. 만료 전이면 Gateway가 같은 페이로드로 새 nonce의 승인 요청을 다시 만들고, 리더가 다시 서명한다.
+- `$FW_RUN`은 재부팅 때 비는 tmpfs다. 서명했지만 소비되지 않은 승인은 재부팅 뒤 사라진다. 대기 승인이 만료 전이면 Gateway가 같은 nonce로 `payload.json`을 다시 쓰고, 리더가 다시 서명한다(W1-2f). 소비된 nonce는 Executor 원장이 거부한다. 이미 `approved`인 승인의 서명 파일이 사라진 경우는 W1-8이 정한다.
 - 정규화 코드는 직접 작성한다. 외부 패키지는 우리 제한(중복 키 거부, 소수 거부)을 보장하지 않는다. 시험 벡터는 RFC 8785 부록의 예제와 제한 위반 예제를 쓴다.
 
 ### 5.2 도전값

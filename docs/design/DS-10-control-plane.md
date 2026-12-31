@@ -183,7 +183,7 @@ hash = SHA256(prev_hash || canonical_json(type, actor, task_id, payload, at))
   - 작업자는 쓰기 트랜잭션 밖에서 보낸다. 보내는 동안 쓰기 잠금을 쥐지 않는다. 종류별 보내기 함수에 페이로드와 멱등 키를 준다. 종류에 맞는 함수가 없으면 실패로 센다.
   - 5번째 실패는 같은 트랜잭션에서 `outbox.dead` 이벤트(`{outbox_id, kind}`)를 남긴다. 알림은 Discord 어댑터 작업이 보낸다.
   - 반복 실행은 `fw-core`가 한다(W1-2e). 1초마다 대기열을 비운다. 읽기 전용 시작이면 돌리지 않는다. `fw freeze` 중 멈춤은 W1-10이 한다.
-  - 보내기 함수가 없는 종류의 행은 실패로 세어 5번 뒤 `dead`가 된다. 그래서 outbox에 새 종류를 넣는 작업은 그 종류의 보내기 함수를 함께 넣는다. 함수가 아직 없으면 작업자가 그 종류를 건너뛰게 한다. 첫 사례는 W1-2f의 `notify.discord`다(보내기 함수는 W1-21).
+  - 보내기 함수가 없는 종류의 행은 실패로 세어 5번 뒤 `dead`가 된다. 그래서 outbox에 새 종류를 넣는 작업은 그 종류의 보내기 함수를 함께 넣는다. `notify.discord`의 행과 보내기 함수는 둘 다 W1-21이 만든다(W1-2f 리더 결정).
 
 ### 5.6 임대와 펜싱
 
@@ -222,7 +222,7 @@ SELECT resource, :task, value, :now + 60000 FROM fence_counter WHERE resource = 
 | 1 | 실패하면 읽기 전용 표시와 첫 깨진 이벤트를 돌려주고 쓰지 않는다. JSON이 아닌 페이로드도 깨진 이벤트다 | 읽기 전용으로 열고 알리는 일은 `fw-core`(W1-2e) |
 | 2 | 안 함 | DS-15 |
 | 3 | `running` 작업은 `pid`나 기록한 시작 틱이 없거나 시작 틱이 다르면 `ready`로 전이하고 `attempt`를 1 올린다. 작업 ID 순서로 처리하고 그 순서로 돌려준다(W1-2d). `verifying`·`reviewing`은 목록만 돌려준다 | cgroup 정리와 다시 시작은 실행 코드 |
-| 4 | 만료 시각이 지금 이하인 임대를 지운다 | 승인은 W1-2f |
+| 4 | 만료 시각이 지금 이하인 임대를 지운다 | 승인은 `fw-core`가 준비 줄을 쓰기 전에 `syncApprovals`로 정리한다(W1-2f) |
 | 5 | `sending`을 `pending`으로 되돌린다 | |
 | 6 | 안 함 | Executor |
 
@@ -256,12 +256,24 @@ SELECT resource, :task, value, :now + 60000 FROM fence_counter WHERE resource = 
 
 1. `approval.propose`를 받으면 스키마(DS-05 `approval-payload`), 허용 목록, 위험 등급을 검사한다(§9.5.1 규칙 2).
 2. 산출물 해시와 커밋은 Gateway가 직접 계산한다. 에이전트가 보낸 해시를 쓰지 않는다.
-3. 피로 제한을 센다: 하루 10건, 작업당 하루 2건. L2 같은 종류 묶음과 작업 계획은 1건이다(§9.5.4). 넘으면 다음 날로 미루고 낮은 우선순위부터 묶는다.
+3. 피로 제한을 센다: 하루 10건, 작업당 하루 2건. L2 같은 종류 묶음과 작업 계획은 1건이다(§9.5.4). 넘으면 `FW-E-FATIGUE`로 거부한다. 대기열은 없다. 호출자가 다음 날 다시 요청한다.
 4. 페이로드를 정규화해 `payload_hash`를 계산하고, 128비트 nonce를 만들고, `approval` 행(`pending`)을 넣는다.
 5. `$FW_RUN/approvals/<id>/payload.json`을 쓴다(DS-04 본문 4.1절). 화면 자료(대상, 차이 요약, 비용, 되돌리는 방법)는 Gateway가 만든다. 에이전트 설명은 별도 필드다.
-6. outbox에 `notify.discord`(승인 ID와 링크만)를 넣는다.
-7. 승인 페이지가 `assertion.json` 또는 `denial.json`을 쓰면, 파일 감시(inotify, 보조로 30초 폴링)로 읽어 `approval`의 표시 상태를 `approved`·`denied`로 맞춘다. `approved`면 곧바로 `executor.sock`에 `approval.consume`(승인 ID)을 보낸다. 효력 판정과 소비는 Executor가 한다(DS-14 본문 5.8절). 코어가 꺼져 있던 동안 쓰인 서명은 Executor가 시작 검사에서 소비한다(X-10). 소비 결과가 오면 작업과 계획의 전이를 한다(L2는 해당 동작, `plan.approve`는 `draft → approved`).
+6. `approval.requested` 이벤트를 남긴다. 알림은 W1-21의 알림 규칙이 이 이벤트를 보고 보낸다(DS-24).
+7. 승인 페이지가 `assertion.json` 또는 `denial.json`을 쓰면, `fw-core`의 1초 반복이 읽어 `approval`의 표시 상태를 `approved`·`denied`로 맞춘다. `approved`면 곧바로 `executor.sock`에 `approval.consume`(승인 ID)을 보낸다. 효력 판정과 소비는 Executor가 한다(DS-14 본문 5.8절). 코어가 꺼져 있던 동안 쓰인 서명은 Executor가 시작 검사에서 소비한다(X-10). 소비 결과가 오면 작업과 계획의 전이를 한다(L2는 해당 동작, `plan.approve`는 `draft → approved`).
 8. 만료가 지나면 `expired`로 바꾸고 작업을 `blocked(resume_state=awaiting_approval)`로 보낸다(§9.5.2 규칙 4).
+
+**W1-2f 구현** (`packages/db/migrations/0004_approval.sql`, `packages/core/src/usecases/gateway.ts`, `domain/approval.ts`, `adapters/approval-files.ts`, `adapters/sqlite/approvals.ts`):
+
+- **범위:** 요청, 파일 교환, 표시 상태까지다. `approval.consume` 전송, 소비 뒤 전이, `credential` 표는 W1-8이 만든다. `approved`는 작업을 움직이지 않는다.
+- **제안:** 에이전트의 `approval.propose`는 아직 `FW-E-UNSUPPORTED`다. 산출물 저장(DS-12)이 있어야 해시를 계산할 수 있다. 지금은 코어 안의 호출자가 `proposeApproval`에 산출물의 바이트를 준다.
+- **종류:** §9.5.3의 20종마다 만료, 묶음 허용, 필수 필드를 표로 둔다. `memory.promote`의 묶음은 최대 5건이다. `service.advance`는 단계의 필드가 정해질 때까지 묶음을 받지 않는다. §9.5.3의 "추가 확인"은 각 종류의 호출자가 `params`에 넣는다.
+- **피로 제한:** 하루는 0시(Asia/Seoul)부터다. 그날 만든 행을 결과와 관계없이 센다. 묶은 페이로드 하나가 1건이다. 내용이 같은 대기 승인이 있으면 그 ID를 돌려주고 세지 않는다.
+- **파일:** `proposeApproval`은 행만 만든다. `syncApprovals`가 `payload.json`을 쓴다. 파일이 없으면 `payload_json`으로 같은 파일을 다시 쓴다. 파일이 64KiB를 넘을 요청은 `FW-E-INPUT`으로 거부한다. 내용이 다르면 `approval.tamper_suspected`를 남기고 그 승인을 더 처리하지 않는다. 만료는 그대로 적용한다.
+- **결정 읽기:** 상징 링크를 따라가지 않고 64KiB까지 읽는다. 승인 ID, 해시, 결정 시각을 확인한다. 맞지 않는 파일은 상태를 바꾸지 않고 이벤트를 한 번 남긴다. 거부 파일과 서명 파일이 함께 있으면 거부다. 서명은 여기서 검증하지 않는다.
+- **작업 전이:** 작업이 `awaiting_approval`이고 버전이 `task_version`과 같을 때만 전이한다. 거부는 `cancelled`, 만료는 `blocked`다. 그래서 호출자는 작업을 먼저 `awaiting_approval`로 보내고 요청한다.
+- **폴더:** 지금은 `$FW_DATA/run/approvals`이고 리더만 연다. `$FW_RUN`으로 옮기고 `fw-approval` 그룹을 주는 일은 W1-8이 한다.
+- **W1-8의 주의:** `fw-core`가 꺼진 동안 Executor가 소비한 승인은 다시 시작할 때 만료로 보일 수 있다. W1-8은 만료 처리 전에 소비 원장을 확인해야 한다.
 
 ## 6. 데이터 모델
 
@@ -274,6 +286,7 @@ SELECT resource, :task, value, :now + 60000 FROM fence_counter WHERE resource = 
 | `task` | `run_id`, `pid`, `pid_started_at` 추가 | 복구 때 PID 재사용 판별 |
 | `task` | `spec_json` | 작업 명세 전체의 정규형. 바꿀 수 없다. `goal`, `acceptance_json` 칸 대신이다 |
 | `task_token` | `token_sha256`(기본 키), `task_id`, `issued_at`, `revoked_at` | 작업 토큰의 해시. 작업마다 살아 있는 토큰은 하나다(W1-2d) |
+| `approval` | `task_version`, `payload_json`, `view_json` 추가 | 요청할 때의 작업 버전, 페이로드와 화면 자료의 원본. 바꿀 수 없다(W1-2f) |
 | `schema_migrations` | `version`, `applied_at`, `sha256` | 마이그레이션 기록 |
 
 마이그레이션 규칙:
@@ -301,8 +314,8 @@ export function drainOutbox(db, senders: Record<string, Sender>, now?): Promise<
 export function recover(db, now?, started?): Result<Recovery>;
 
 // packages/core/src/usecases/gateway.ts
-export function proposeApproval(task: TaskId, proposal: ApprovalProposal): Result<ApprovalId>;
-export function syncApprovalFiles(id: ApprovalId): Result<ApprovalView>;
+export function proposeApproval(db, task: TaskId, proposal: ApprovalProposal, now?): Result<{ id: ApprovalId }>;
+export function syncApprovals(db, root: string, o?: { now?; gid? }): string[];   // 승인마다의 오류 문구
 
 // packages/core/src/usecases/tokens.ts, packages/core/src/adapters/socket/agent-server.ts (W1-2d)
 export function issueToken(db, task: TaskId, now?): Result<string>;   // 원문은 이때 한 번만
@@ -318,9 +331,10 @@ export interface Request { id: string; method: string; params: object; idempoten
 export type Response = { id: string; ok: true; value: unknown } | { id: string; ok: false; code: FwErrorCode; retryable: boolean; message: string; next: string };
 ```
 
-오류 코드는 §8.6을 따르고 다음을 더한다: `FW-E-TRANSITION`, `FW-E-RISK-LOWER`, `FW-E-TAINT`, `FW-E-FATIGUE`(피로 제한으로 미룸), `FW-E-FROZEN`(`freeze` 중 거부, DS-14·DS-19), `FW-E-READONLY`(복구 실패로 읽기 전용).
+오류 코드는 §8.6을 따르고 다음을 더한다: `FW-E-TRANSITION`, `FW-E-RISK-LOWER`, `FW-E-TAINT`, `FW-E-FATIGUE`(피로 제한으로 거부), `FW-E-FROZEN`(`freeze` 중 거부, DS-14·DS-19), `FW-E-READONLY`(복구 실패로 읽기 전용).
 W1-2d는 코드 두 개를 더했다: `FW-E-AUTH`(작업 토큰 불일치), `FW-E-UNSUPPORTED`(처리 함수가 아직 없는 메서드).
 W1-2e는 `FW-E-NOTFOUND`(없는 ID)와 `FW-E-READONLY`를 실제 코드에 더했다.
+W1-2f는 `FW-E-FATIGUE`를 실제 코드에 더했다.
 
 명령(§8.6): `fw task create|ready|resume|cancel|stop`, `fw run`, `fw status`, `fw events`, `fw freeze`. 계획·결정·모듈 명령은 DS-11, DS-17이 정한다.
 
@@ -371,7 +385,7 @@ W1-2e는 `FW-E-NOTFOUND`(없는 ID)와 `FW-E-READONLY`를 실제 코드에 더�
 | NFR-07 | 같은 멱등 키로 명령 2회, 같은 키·다른 내용 | 첫 결과 반환, `FW-E-CONFLICT` |
 | 추가-1 | `fw-core` 두 번 실행 | 두 번째 종료 코드 4 |
 | 추가-2 | 위험 등급 R2 → R1, 오염 1 → 0 | 트리거 거부 |
-| 추가-3 | 하루 11번째 승인 제안 | `FW-E-FATIGUE`, 다음 날로 |
+| 추가-3 | 하루 11번째 승인 제안 | `FW-E-FATIGUE`로 거부. 0시(Asia/Seoul)가 지나면 다시 요청할 수 있다 |
 | 추가-4 | 다른 작업의 토큰으로 `agent.sock` 접속 | 거부 |
 
 ## 11. 변경 범위
@@ -403,7 +417,7 @@ W1-2e는 `FW-E-NOTFOUND`(없는 ID)와 `FW-E-READONLY`를 실제 코드에 더�
 | 5. 임대(PR 06, W1-2c) | → 검증: O-04, 부록 E.4의 50개 동시 임대 1건 성공(`packages/core/test/leases.test.ts`) |
 | 6. 소켓과 작업 토큰(W1-2d) | → 검증: 추가-4, 메시지 크기·속도 제한(`packages/core/test/agent-socket.test.ts`, `tokens.test.ts`) |
 | 7. `fw-core` 진입점, `control.sock`, CLI(W1-2e) | → 검증: 추가-1, CLI로 작업 생성·조회(`apps/core/test/main.test.ts`, `apps/cli/test/cli.test.ts`, `packages/core/test/control-socket.test.ts`) |
-| 8. Gateway(W1-2f) | → 검증: 추가-3, 승인 파일이 DS-04 형식과 맞음 |
+| 8. Gateway(W1-2f) | → 검증: 추가-3, 승인 파일이 DS-04 형식과 맞음(`packages/core/test/gateway.test.ts`, `apps/core/test/main.test.ts`) |
 
 ## 13. 하지 말 것
 
