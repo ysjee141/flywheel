@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01MB4Q3M9KSVMQ9DAJFMH888QG",
+  "head_sha": "00633db50f60b7b3eb48a8201be89487537859c7",
+  "reviewer": {
+    "vendor": "openai",
+    "model": "GPT-6",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "patch.diff의 apps/core/test/main.test.ts AC-1은 같은 FW_DATA에서 두 번째 코어의 종료 코드 4와 FW-E-CONFLICT, 첫 코어의 응답 지속, SIGTERM 뒤 정상 종료·소켓 제거·재시작을 확인한다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "apps/core/src/main.ts의 runDir()은 run 경로가 실제 디렉터리인지 검사하고 0700으로 설정한다. AC-2 시험은 FW_DATA 누락·상대 경로, 0755 폴더, run 자리 심볼릭 링크를 확인한다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "packages/core/src/adapters/socket/listen.ts의 listenPrivate()은 umask 0177로 소켓을 만들고, AC-3 시험은 0600 권한과 close() 뒤 파일 제거를 확인한다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "control-server.ts의 handle()/run()과 store.ts의 listTasks()/taskEvents()가 생성·ready·목록·이벤트 요청을 처리한다. AC-4 시험은 draft 생성, ready v2, 목록 및 이벤트 두 개를 확인한다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "control-server.ts의 handle()/run()이 메서드, 멱등 키, ID, 상태를 검사한다. AC-5 시험은 잘못된 입력 사례들과 1MiB 초과 길이에서 본문 수신 전 연결 종료를 확인한다."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "pass",
+      "evidence": "apps/core/src/main.ts는 복구 결과에 따라 읽기 전용 소켓을 열고 outbox 작업자를 시작하지 않는다. main.test.ts와 control-socket.test.ts는 조회 성공, 쓰기 거부, 데이터 보존을 확인한다."
+    },
+    {
+      "criterion": "AC-7",
+      "result": "pass",
+      "evidence": "control-server.ts의 handle()은 트리거 거부 이벤트를 기록한다. AC-7 시험은 오류 응답 및 method·code 페이로드와 task_id 부재를 확인한다."
+    },
+    {
+      "criterion": "AC-8",
+      "result": "pass",
+      "evidence": "apps/cli/test/cli.test.ts의 AC-8 시험은 YAML 생성, ready, 일반·JSON status, events 출력을 확인한다. verify.json에 전체 테스트 및 타입 검사 종료 코드 0이 기록돼 있다."
+    },
+    {
+      "criterion": "AC-9",
+      "result": "pass",
+      "evidence": "cli.test.ts의 AC-9 시험은 접속 불가와 입력·전이·미존재 오류의 종료 코드 및 stderr를 확인한다. fix.diff로 추가된 시험은 1MiB 초과 응답의 코드 70, 제한 시간 초과의 코드 6, 잘못된 JSON 응답의 코드 70도 검사한다."
+    },
+    {
+      "criterion": "AC-10",
+      "result": "pass",
+      "evidence": "patch.diff에서 agent-server.ts는 공통 소켓 함수를 listen.ts에서 가져오도록 변경됐고 함수 구현은 그대로 이동했다. 제공된 근거에 따르면 agent-socket.test.ts는 변경되지 않았으며 단독 17개 통과, verify.json의 packages/core/test 전체 실행도 통과했다."
+    },
+    {
+      "criterion": "AC-11",
+      "result": "pass",
+      "evidence": "patch.diff의 한국어·영어 DS-10 변경은 소켓 권한/OQ-01, 명령 범위, 오류·종료 코드, outbox와 서비스 정의의 작업 범위를 반영한다. 두 언어판에 JSON이 아닌 응답의 종료 코드도 반영됐다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "low",
+      "file": "apps/cli/src/main.ts",
+      "line": 72,
+      "claim": "--json을 지정해도 CLI가 오류로 종료될 때는 JSON 오류 응답이 출력되지 않는다. main()의 catch는 Exit.message를 평문으로 stderr에 기록하며 json 설정을 전달받지 않는다. 설계의 “--json이면 값이나 오류 응답을 JSON으로 쓴다”는 동작과 다르다.",
+      "reproduction": "FW_DATA를 설정하지 않고 `node apps/cli/src/main.ts status --json`을 실행한다. 종료 코드는 2지만 stderr는 JSON 객체가 아니라 `FW-E-INPUT: set FW_DATA to an absolute path` 평문이다."
+    }
+  ]
+}
