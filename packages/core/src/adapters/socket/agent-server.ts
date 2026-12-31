@@ -1,12 +1,13 @@
 // One task's agent.sock (DS-10 5.8, plan 5.4.6): the task's token on every request, then rate limits, then the method.
 // Each method's work belongs to its owner (DS-03, DS-11, DS-12, DS-15, the Gateway); a method without one is refused.
-import { lstatSync, unlinkSync, chmodSync, chownSync } from "node:fs";
+import { chmodSync, chownSync } from "node:fs";
 import net from "node:net";
 import type { DatabaseSync } from "node:sqlite";
 import { appendEvent, readTask, TRIGGER_REFUSAL, write } from "../sqlite/store.ts";
 import type { Result } from "../../domain/task.ts";
 import { newId, transition } from "../../usecases/tasks.ts";
 import { revokeToken, tokenTask } from "../../usecases/tokens.ts";
+import { listenPrivate, removeStaleSocket } from "./listen.ts";
 import { Framer, frame, parseRequest, reply, type Request } from "./protocol.ts";
 
 export const AGENT_METHODS = ["hook.event", "memory.search", "memory.propose", "checkpoint.put", "artifact.put", "approval.propose"] as const;
@@ -45,29 +46,6 @@ export async function startAgentSocket(o: AgentSocketOptions): Promise<AgentSock
   });
   s.close = close;
   return { path: o.path, close };
-}
-
-/** A socket left by a crash is removed. A socket that may still have a server, or any other file, is refused. */
-async function removeStaleSocket(path: string) {
-  let st;
-  try { st = lstatSync(path); } catch { return; }
-  if (!st.isSocket()) throw new Error(`${path} exists and is not a socket`);
-  // only a refused connection proves no server; any other error (EACCES) or no answer in 1 second is taken as in use
-  const dead = await new Promise<boolean>((res) => {
-    const c = net.connect(path).once("connect", () => { c.destroy(); res(false); })
-      .once("error", (e: NodeJS.ErrnoException) => res(e.code === "ECONNREFUSED"));
-    c.setTimeout(1000, () => { c.destroy(); res(false); });
-  });
-  if (!dead) throw new Error(`${path} is in use`);
-  unlinkSync(path);
-}
-
-/** Binds with umask 0177, so the file is 0600 from the moment it exists. The bind is synchronous inside listen(). */
-function listenPrivate(server: net.Server, path: string) {
-  return new Promise<void>((res, rej) => {
-    const old = process.umask(0o177);
-    try { server.once("error", rej).listen(path, () => res()); } finally { process.umask(old); }
-  });
 }
 
 class Session {

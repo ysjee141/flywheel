@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01MB4Q3M9KSVMQ9DAJFMH888QG",
+  "head_sha": "718476c73eed1680ab29eeed78144da16ea6583f",
+  "reviewer": {
+    "vendor": "openai",
+    "model": "GPT-6",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "apps/core/test/main.test.ts:13-24는 같은 FW_DATA에서 두 번째 프로세스의 종료 코드 4와 FW-E-CONFLICT, 첫 프로세스의 응답 지속, SIGTERM 뒤 소켓 제거·정상 종료·재시작을 확인한다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "apps/core/src/main.ts:195-200은 run/을 디렉터리인지 확인하고 0700으로 바꾼다. apps/core/test/main.test.ts:27-45는 기존 0755 디렉터리, run 자리 심볼릭 링크, FW_DATA 누락·상대 경로를 확인한다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "packages/core/src/adapters/socket/listen.ts:694-699은 umask 0177로 소켓을 열고, packages/core/test/control-socket.test.ts:32-36은 소켓 모드 0600과 close() 뒤 파일 제거를 확인한다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "packages/core/src/adapters/socket/control-server.ts:58-68과 packages/core/src/adapters/sqlite/store.ts:83-93에 생성·전이·목록·이벤트 조회 경로가 있다. packages/core/test/control-socket.test.ts:39-50에서 draft 생성, ready v2, 목록과 두 이벤트를 확인한다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "packages/core/src/adapters/socket/control-server.ts:46-68은 메서드·멱등 키·ID·상태를 검사한다. packages/core/test/control-socket.test.ts:53-75는 명세 오류, 멱등 키 누락, 없는 ID, 잘못된 ID, 전이 오류, 미지원 메서드, 필드 누락과 1MiB 초과 연결 종료를 검사한다."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "pass",
+      "evidence": "apps/core/src/main.ts:222-226은 복구 결과에 따라 읽기 전용으로 소켓을 열고 outbox 작업자를 시작하지 않는다. apps/core/test/main.test.ts:48-68 및 packages/core/test/control-socket.test.ts:77-87은 읽기 성공, 쓰기 거부, outbox 미처리와 테이블 보존을 확인한다."
+    },
+    {
+      "criterion": "AC-7",
+      "result": "pass",
+      "evidence": "packages/core/src/adapters/socket/control-server.ts:50-55는 트리거 거부 이벤트를 기록한다. packages/core/test/control-socket.test.ts:89-95는 응답 코드와 task_id 없음, method·code 페이로드를 확인한다."
+    },
+    {
+      "criterion": "AC-8",
+      "result": "pass",
+      "evidence": "apps/cli/test/cli.test.ts:13-29는 YAML로 작업 생성, ready, 일반·JSON status, events 출력을 확인한다. verify.json의 전체 테스트 및 타입 검사 명령도 exit 0이다."
+    },
+    {
+      "criterion": "AC-9",
+      "result": "pass",
+      "evidence": "apps/cli/test/cli.test.ts:31-62는 코어 미실행, 잘못된 명세, 앵커 YAML, 없는 파일, 잘못된 인자, 잘못된 상태·없는 작업, FW_DATA 누락의 종료 코드와 stderr를 확인한다."
+    },
+    {
+      "criterion": "AC-10",
+      "result": "pass",
+      "evidence": "agent-server.ts는 listen.ts에서 공통 소켓 함수를 가져오도록 바뀌었고 함수 본문은 packages/core/src/adapters/socket/listen.ts:680-699로 이동했다. verify.json의 packages/core/test 전체 실행이 exit 0이며 agent-socket.test.ts도 해당 폴더에 포함된다."
+    },
+    {
+      "criterion": "AC-11",
+      "result": "pass",
+      "evidence": "docs/design/DS-10-control-plane.md:185-186, 234-253, 327-339, 405, 426에는 outbox·소켓 권한·명령 범위·오류 코드·종료 코드·W1-20 범위·OQ-01 결정이 반영돼 있다. 영어판 변경도 patch.diff에 포함돼 있다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "medium",
+      "file": "apps/cli/src/main.ts",
+      "line": 23,
+      "claim": "목록이나 이벤트 응답 본문이 1MiB를 넘으면 CLI가 응답을 처리하지 못하고 종료되지 않은 채 대기한다. Framer는 초과 길이에 null을 반환하지만, 이 코드는 그 경우 연결을 닫거나 오류로 처리하지 않고 응답 시간 제한도 없다.",
+      "reproduction": "작업을 충분히 많이 만들어 `task.list` 응답 JSON이 1MiB를 넘게 한 뒤 `FW_DATA=/절대/경로 node apps/cli/src/main.ts status`를 실행한다. 또는 한 작업의 이벤트 응답을 1MiB 초과로 만든 뒤 `events <id>`를 실행한다. 서버는 control-server.ts:43에서 크기 제한 없이 frame()한 응답을 보내고, CLI의 Framer.push()는 null을 반환해 요청이 끝나지 않는다."
+    }
+  ]
+}

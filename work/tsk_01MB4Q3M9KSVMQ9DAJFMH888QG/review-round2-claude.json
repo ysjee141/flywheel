@@ -1,0 +1,91 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01MB4Q3M9KSVMQ9DAJFMH888QG",
+  "head_sha": "02686fc8458c5d200c75880b184bfd814ebead46",
+  "reviewer": {
+    "vendor": "anthropic",
+    "model": "claude-sonnet-5-5",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "1회차에 확인한 apps/core/src/main.ts의 잠금 실패 종료 코드 4와 SIGTERM 정리는 fix.diff에서 바뀌지 않았다. 시험은 apps/core/test/main.test.ts의 AC-1이고, verify.json에서 apps/core/test/ 실행이 exit 0이다. 직접 실행은 하지 않았다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "1회차 근거(FW_DATA 검사, run 폴더 lstat과 0700, 소켓 0600)가 그대로다. fix.diff는 이 부분을 건드리지 않았다. 직접 실행은 하지 않았다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "listen.ts의 umask 0177 바인드와 control-server.ts의 close는 fix.diff 범위 밖이다. 시험은 control-socket.test.ts의 AC-3이다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "control-server.ts의 create, ready, list, events 처리가 그대로다. 시험은 control-socket.test.ts의 AC-4이다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "protocol.ts:38은 길이가 MAX_MESSAGE를 넘으면 본문을 받기 전에 null을 돌려준다. 오류 코드 표와 서버 쪽 처리는 바뀌지 않았다."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "pass",
+      "evidence": "읽기 전용 시작, FW-E-READONLY 거부, CLI 종료 코드 3(apps/cli/src/main.ts:11)이 그대로다. 시험은 main.test.ts와 control-socket.test.ts이다."
+    },
+    {
+      "criterion": "AC-7",
+      "result": "pass",
+      "evidence": "control-server.ts의 core.trigger_refused 기록은 바뀌지 않았다. 시험은 control-socket.test.ts의 AC-7이다."
+    },
+    {
+      "criterion": "AC-8",
+      "result": "pass",
+      "evidence": "apps/cli/src/main.ts:37-65가 명령을 요청으로 바꾸고 출력한다. fix.diff는 call()만 바꿨다. 시험은 cli.test.ts의 AC-8이다. import.meta.main(67행) 조건 때문에 직접 실행에서는 main이 그대로 돈다."
+    },
+    {
+      "criterion": "AC-9",
+      "result": "pass",
+      "evidence": "종료 코드 표(cli main.ts:10-13)와 연결 실패 6, 입력 오류 2는 그대로다. 1회차 medium은 고쳐졌다. main.ts:29-30에서 Framer.push가 null이면 fail(Exit 70)로 끝난다. main.ts:27의 setTimeout은 30초 뒤 종료 코드 6으로 끝난다. 추가 시험 2개(cli.test.ts의 1MiB 시험과 시간 초과 시험)가 있다. 직접 실행은 하지 않았다."
+    },
+    {
+      "criterion": "AC-10",
+      "result": "pass",
+      "evidence": "packages/core/test/agent-socket.test.ts는 변경이 없다. context/에 있고 verify.json의 packages/core/test/ 전체 실행이 exit 0이다. 직접 실행은 하지 않았다. verify.json의 commit(4a18326)은 head와 달라 보이지만, work/ 기록을 뺀 결과일 수 있다고 보았다."
+    },
+    {
+      "criterion": "AC-11",
+      "result": "pass",
+      "evidence": "fix.diff가 한국어판과 영어판 DS-10 7절에 30초 제한과 1MiB 초과 70을 같은 내용으로 더했다. 종료 코드 표 6행과 70행도 양쪽이 일치한다. 나머지는 1회차 확인을 따랐고 본문 전체 대조는 하지 않았다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "low",
+      "file": "apps/cli/src/main.ts",
+      "line": 63,
+      "claim": "--json 모드에서 오류를 표준 오류에 JSON으로 쓰므로 `{`로 시작한다. AC-9의 'FW-E 코드로 시작'과 어긋난다. 1회차부터 이어진 발견이고 작성자가 회고로 보냈다.",
+      "reproduction": "fw-core를 띄운 채 `fw task ready tsk_00000000000000000000000000 --json`을 실행하면 종료 코드 5에 표준 오류가 `{\"id\":\"1\",\"ok\":false,...}`로 시작한다."
+    },
+    {
+      "severity": "low",
+      "file": "apps/cli/src/main.ts",
+      "line": 31,
+      "claim": "JSON.parse가 data 이벤트 안에서 던지면(깨진 응답) 잡히지 않은 예외가 되어 종료 코드가 70이 아니라 1이 된다. 1회차부터 이어진 발견이다.",
+      "reproduction": "control.sock에서 길이 헤더 뒤에 JSON이 아닌 본문을 돌려주는 가짜 서버를 띄우고 `fw status`를 실행하면 종료 코드 1이 나온다."
+    },
+    {
+      "severity": "low",
+      "file": "apps/core/src/main.ts",
+      "line": 61,
+      "claim": "SIGTERM 핸들러가 시작 마지막에야 등록된다. 마이그레이션과 복구 중에 SIGTERM이 오면 종료 코드가 143이고 정상 정리 경로를 타지 않는다. 1회차부터 이어진 발견이다.",
+      "reproduction": "큰 state.db로 fw-core를 띄운 직후 SIGTERM을 보내면 종료 코드 143이 나온다. 코드를 읽고 추론한 것이다."
+    }
+  ]
+}

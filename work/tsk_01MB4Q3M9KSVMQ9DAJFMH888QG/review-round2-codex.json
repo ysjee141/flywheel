@@ -1,0 +1,84 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01MB4Q3M9KSVMQ9DAJFMH888QG",
+  "head_sha": "02686fc8458c5d200c75880b184bfd814ebead46",
+  "reviewer": {
+    "vendor": "openai",
+    "model": "GPT-6",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "files/apps/core/test/main.test.ts의 AC-1 시험이 같은 FW_DATA의 두 번째 코어에 종료 코드 4와 FW-E-CONFLICT를 확인하고, 첫 번째 코어의 응답 지속, SIGTERM 정상 종료·소켓 제거·재시작을 검사한다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "files/apps/core/src/main.ts:195-200에서 run 디렉터리 형식과 권한을 처리한다. files/apps/core/test/main.test.ts의 AC-2 시험이 FW_DATA 누락·상대 경로, 0755 디렉터리, run 자리 심볼릭 링크를 검사한다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "files/packages/core/src/adapters/socket/listen.ts:20-25는 umask 0177로 소켓을 열고, files/packages/core/test/control-socket.test.ts의 AC-3 시험은 0600 모드와 닫은 뒤 파일 제거를 검사한다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "files/packages/core/src/adapters/socket/control-server.ts:58-66에 task 생성·ready 전이·목록·이벤트 요청 경로가 있다. files/packages/core/test/control-socket.test.ts의 AC-4 시험은 draft 생성, ready v2, 목록과 두 이벤트를 검사한다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "files/packages/core/src/adapters/socket/control-server.ts:46-66에서 메서드, 멱등 키, ID, 작업 상태를 검사한다. files/packages/core/test/control-socket.test.ts의 AC-5 시험은 입력 오류들과 1MiB 초과 길이의 연결 종료를 검사한다. files/packages/core/src/adapters/socket/protocol.ts:36-39는 길이 접두부를 본 뒤 본문을 받기 전에 초과를 거부한다."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "pass",
+      "evidence": "files/apps/core/src/main.ts:222-226은 복구 결과에 따라 읽기 전용 소켓을 열고 outbox 작업자를 시작하지 않는다. files/apps/core/test/main.test.ts와 files/packages/core/test/control-socket.test.ts의 AC-6 시험이 조회 성공, 쓰기 거부, 데이터 보존을 확인한다."
+    },
+    {
+      "criterion": "AC-7",
+      "result": "pass",
+      "evidence": "files/packages/core/src/adapters/socket/control-server.ts:50-54에서 트리거 거부 이벤트를 기록한다. files/packages/core/test/control-socket.test.ts의 AC-7 시험이 응답 코드와 method·code 페이로드, task_id 부재를 검사한다."
+    },
+    {
+      "criterion": "AC-8",
+      "result": "pass",
+      "evidence": "files/apps/cli/test/cli.test.ts:13-29에서 YAML 작업 생성, ready, 일반·JSON status, events 출력을 검사한다. verify.json의 전체 테스트와 타입 검사도 종료 코드 0이다."
+    },
+    {
+      "criterion": "AC-9",
+      "result": "pass",
+      "evidence": "files/apps/cli/test/cli.test.ts:31-67은 기존 종료 코드 입력 사례를 검사한다. fix.diff에 추가된 79-94행 시험은 1MiB 초과 응답에서 코드 70으로 종료하고, 제한 시간 동안 응답이 없으면 코드 6을 돌려주는 것을 검사한다."
+    },
+    {
+      "criterion": "AC-10",
+      "result": "pass",
+      "evidence": "files/packages/core/src/adapters/socket/agent-server.ts는 공통 소켓 함수의 import를 listen.ts로 바꾸었고, 구현은 files/packages/core/src/adapters/socket/listen.ts:5-25에 있다. 사용자 제공 근거상 agent-socket.test.ts는 변경되지 않았고 로컬 17개 및 verify.json의 전체 core 시험이 통과했다."
+    },
+    {
+      "criterion": "AC-11",
+      "result": "pass",
+      "evidence": "patch.diff의 한국어·영어 DS-10 변경에서 5.8절 파일 권한/OQ-01, 7절 명령 범위·오류 및 종료 코드, 5.5절 freeze와 outbox 범위, 11절 서비스 정의 범위를 확인했다. 두 언어판 모두 응답 제한 변경도 반영한다."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "medium",
+      "file": "apps/cli/src/main.ts",
+      "line": 27,
+      "claim": "30초 제한은 전체 응답 시간 제한이 아니라 소켓의 무활동 시간 제한이다. 서버가 30초보다 짧은 간격으로 프레임 일부를 계속 보내면 Framer가 완성된 메시지를 반환하지 않아도 타이머가 계속 갱신되고 CLI가 무기한 대기할 수 있다.",
+      "reproduction": "가짜 control.sock 서버를 띄우고 CLI가 요청을 보낸 뒤, 응답 프레임의 길이 접두부와 본문 일부만 보낸다. 이후 29초마다 바이트 하나씩 보내되 전체 프레임은 끝내지 않는다. `FW_DATA=<임시 절대 경로> node apps/cli/src/main.ts status`가 30초 이후에도 종료되지 않는다."
+    },
+    {
+      "severity": "low",
+      "file": "apps/cli/src/main.ts",
+      "line": 31,
+      "claim": "서버가 프레이밍은 유효하지만 JSON이 아닌 본문을 보내면 JSON.parse 예외가 data 이벤트 핸들러 밖으로 전파된다. CLI가 Exit(70) 형식으로 처리하지 못해 uncaught exception 스택과 일반 프로세스 종료 코드가 나온다.",
+      "reproduction": "가짜 control.sock 서버에서 요청을 받은 뒤 `frame(Buffer.from('not-json'))`에 해당하는 4바이트 길이 접두부와 `not-json` 본문을 보낸다. `fw status` 실행 프로세스가 JSON 파싱 예외로 종료되고 의도한 `fw:` 오류 출력·코드 70 경로를 거치지 않는다."
+    }
+  ]
+}

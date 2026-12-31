@@ -20,6 +20,10 @@ importers:
 
   apps/approval-web: {}
 
+  apps/cli: {}
+
+  apps/core: {}
+
   packages/approval-verify: {}
 
   packages/core: {}

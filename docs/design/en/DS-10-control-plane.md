@@ -182,7 +182,8 @@ hash = SHA256(prev_hash || canonical_json(type, actor, task_id, payload, at))
   - Triggers allow only the status changes `pending → sending` and `sending → pending, sent, dead`. `sent` and `dead` are final. They refuse an insert over an existing key and an insert that is not `pending` or has attempts other than 0. They also refuse a change without a status change, and a delete. So the retry time, the receiver reference, and the content cannot change on their own. The attempt count goes up by 1 only on a failed send (`sending → pending, dead`). Recovery's `sending → pending` does not add one. `pending` and `sending` rows have fewer than 5 attempts, and `dead` rows have exactly 5.
   - The worker sends outside the write transaction. It holds no write lock while it sends. It gives the payload and the idempotency key to the sender for the kind. A kind with no sender counts as a failure.
   - The 5th failure appends an `outbox.dead` event (`{outbox_id, kind}`) in the same transaction. The Discord adapter task sends the alert.
-  - `fw-core` (W1-2e) runs the worker repeatedly and stops it during `fw freeze`.
+  - `fw-core` runs the worker repeatedly (W1-2e). It empties the queue every second. It does not run the worker after a read-only start. W1-10 stops it during `fw freeze`.
+  - A row of a kind with no sender counts as a failure and becomes `dead` after 5 tries. So a task that puts a new kind into the outbox adds that kind's sender with it. If there is no sender yet, the worker skips that kind. The first case is `notify.discord` in W1-2f (its sender is W1-21).
 
 ### 5.6 Leases and Fencing
 
@@ -232,7 +233,7 @@ SELECT resource, :task, value, :now + 60000 FROM fence_counter WHERE resource = 
 
 | Socket | Location | Permissions | Authentication | Methods |
 |---|---|---|---|---|
-| `control.sock` | `$FW_DATA/run/control.sock` | Directory 0700, file 0600 (Leader) | File permissions. Peer UID check with `SO_PEERCRED` (on hosts that support it) | All CLI commands, Console queries |
+| `control.sock` | `$FW_DATA/run/control.sock` | Directory 0700, file 0600 (Leader) | File permissions only (OQ-01) | All CLI commands, Console queries |
 | `agent.sock` | `$FW_RUN/tasks/<id>/agent.sock` | Leader:`fw-sock` 0660 | Task token (256 bits; only the hash is in the DB) | `hook.event`, `memory.search` (≤10), `memory.propose`, `checkpoint.put`, `artifact.put` (≤50 MiB), `approval.propose` |
 
 - Messages are JSON with a 4-byte length prefix, at most 1 MiB (§5.4.6 rule 2).
@@ -247,6 +248,9 @@ SELECT resource, :task, value, :now + 60000 FROM fence_counter WHERE resource = 
   - If a handler throws, only that connection is closed.
   - The socket file is made with `umask(0o177)`, so it is 0600 from the moment it exists. With a group given, it becomes 0660 with that group (`fw-sock`). If the group cannot be set, the server closes and the start is refused. A socket file left at the path is removed only when a test connection is refused (`ECONNREFUSED`). Any other error (such as `EACCES`), or no answer within 1 second, is taken as a live server and refuses the start. A file that is not a socket also refuses the start. The task folder and the mount belong to the run code (W1-3).
   - The rate windows and the proposal count live only in the server, so they start again from zero when `fw-core` restarts. The owner tasks of the proposal methods decide whether to keep the count in the DB.
+- **W1-2e implementation:** `packages/core/src/adapters/socket/{listen,control-server}.ts`, `apps/core/src/main.ts`, `apps/cli/src/main.ts`. Removing a stale socket and creating the file at 0600 are in `listen.ts`, which both sockets use.
+  - `fw-core` uses `$FW_DATA` (an environment variable with an absolute path). Order: `core.lock` → migrate `state.db` → start-up recovery → `run/` at 0700 → `control.sock` → outbox worker. If `run/` exists, it is changed to 0700. If it is not a directory (a symbolic link included), start-up is refused. When ready, it writes one JSON line (`ready`, `readonly`, `recovery`) to standard output. On `SIGTERM` or `SIGINT` it closes the socket, waits for outbox work in progress and exits with code 0. Exit codes: 2 for a bad `FW_DATA`, 4 when already running, 70 for other start-up errors.
+  - The `control.sock` methods are `task.create` (`spec`), `task.ready` (`id`), `task.list` and `task.events` (`id`). Check order: method list → read-only → idempotency key → handling. Write methods need an `idempotency_key`. After a read-only start, write methods get `FW-E-READONLY`. An unknown task gets `FW-E-NOTFOUND`, and `task.ready` on a task that is not `draft` gets `FW-E-TRANSITION`. There is no token, rate limit or group permission.
 
 ### 5.9 HITL Gateway
 
@@ -306,6 +310,9 @@ export function revokeToken(db, task: TaskId, now?): Result<void>;
 export function tokenTask(db, token: string): TaskId | undefined;
 export function startAgentSocket(o: { db; task: TaskId; path: string; handlers?; gid?; now?; idleMs? }): Promise<{ path: string; close(): Promise<void> }>;
 
+// packages/core/src/adapters/socket/control-server.ts (W1-2e)
+export function startControlSocket(o: { db; path: string; readonly?: boolean }): Promise<{ path: string; close(): Promise<void> }>;
+
 // packages/core/src/adapters/socket/protocol.ts
 export interface Request { id: string; method: string; params: object; idempotency_key?: string; task_token?: string }
 export type Response = { id: string; ok: true; value: unknown } | { id: string; ok: false; code: FwErrorCode; retryable: boolean; message: string; next: string };
@@ -313,15 +320,30 @@ export type Response = { id: string; ok: true; value: unknown } | { id: string; 
 
 Error codes follow §8.6 and add: `FW-E-TRANSITION`, `FW-E-RISK-LOWER`, `FW-E-TAINT`, `FW-E-FATIGUE` (deferred by fatigue limits), `FW-E-FROZEN` (refused during `freeze`, DS-14 and DS-19), `FW-E-READONLY` (read-only after failed recovery).
 W1-2d added two more codes: `FW-E-AUTH` (task token mismatch) and `FW-E-UNSUPPORTED` (a method with no handler yet).
+W1-2e added `FW-E-NOTFOUND` (an unknown ID) and `FW-E-READONLY` to the code.
 
 Commands (§8.6): `fw task create|ready|resume|cancel|stop`, `fw run`, `fw status`, `fw events`, `fw freeze`. Plan, decision, and module commands are set in DS-11 and DS-17.
+
+- **W1-2e:** made `fw task create --file`, `fw task ready`, `fw status`, `fw events` and `--json`. By the Leader's decision, W1-3 makes `fw run` and `fw task resume|cancel|stop`. The remote check of `merging` for `cancel` is W1-11. `fw freeze` is W1-10.
+- The CLI sends requests only to `$FW_DATA/run/control.sock`. It makes a new idempotency key for each write request. It does not retry `FW-E-CONFLICT` and reports it with the exit code. If no response comes in 30 seconds, or the response is over 1 MiB, it stops without waiting. 30 seconds is longer than the longest database lock wait of `fw-core` (5 seconds, 4 times). Run it with `node apps/cli/src/main.ts`; `fw install` (W1-20) registers the `fw` command.
+- CLI exit codes follow plan §10.12 rule 1.
+
+| Exit code | Cause |
+|---:|---|
+| 0 | Success |
+| 2 | `FW-E-INPUT`, `FW-E-UNSUPPORTED`, bad arguments, a file that cannot be read, no `FW_DATA` |
+| 3 | `FW-E-RISK-LOWER`, `FW-E-TAINT`, `FW-E-AUTH`, `FW-E-READONLY` |
+| 4 | `FW-E-CONFLICT`, `FW-E-TRANSITION` |
+| 5 | `FW-E-NOTFOUND` |
+| 6 | Cannot connect to `fw-core`, no response in 30 seconds, `FW-E-RATE` |
+| 70 | A response over 1 MiB, a response that is not JSON, anything else |
 
 ## 8. Error Handling
 
 | Situation | Behavior |
 |---|---|
 | `SQLITE_BUSY` | Retry 3 times after `busy_timeout`; then `FW-E-CONFLICT` |
-| Trigger rejection | Roll back with the matching error code. Treated as a code bug and recorded as an event. `agent.sock` records a `core.trigger_refused` event (`method`, `code`) (W1-2d). `control.sock` does so from W1-2e |
+| Trigger rejection | Roll back with the matching error code. Treated as a code bug and recorded as an event. `agent.sock` records a `core.trigger_refused` event (`method`, `code`) (W1-2d). `control.sock` records the same event with an empty `task_id` (W1-2e) |
 | `quick_check` failure | Start read-only, alert at once, DB corruption runbook (§16.3) |
 | Socket message over 1 MiB | Close the connection |
 | Task token mismatch | `FW-E-AUTH`, event `agent.auth_failed` (`reason` only). After 3 since the task's last token was issued, the task goes to `blocked` (`resume_state=ready`), the token is revoked at once, and the socket closes after the answer. Requests that arrive after that are not handled, and their connection is cut. A task whose state cannot go to `blocked` keeps its state |
@@ -364,7 +386,7 @@ Commands (§8.6): `fw task create|ready|resume|cancel|stop`, `fw run`, `fw statu
 | `packages/core/src/outbox/worker.ts` | outbox worker |
 | `apps/cli/src/**` | `fw` CLI |
 | `apps/core/src/main.ts` | `fw-core` entry point |
-| `tools/install/fw-core.service`, `com.flywheel.core.plist` | Service definitions |
+| `tools/install/fw-core.service`, `com.flywheel.core.plist` | Service definitions. By the Leader's decision, W1-20 makes them |
 | `tools/checks/sql/check.ts` | Code check (DS-05 extension) |
 | `packages/core/test/**`, `tools/verify/ddl/**`, `tools/verify/concurrency/**` | Section 10 |
 
@@ -380,7 +402,7 @@ Commands (§8.6): `fw task create|ready|resume|cancel|stop`, `fw run`, `fw statu
 | 4. outbox, recovery (PR 05, W1-2c) | → verify: O-03 (`packages/core/test/outbox.test.ts`, `recovery.test.ts`) |
 | 5. Leases (PR 06, W1-2c) | → verify: O-04; 1 of 50 concurrent leases succeeds as in Appendix E.4 (`packages/core/test/leases.test.ts`) |
 | 6. Sockets and task tokens (W1-2d) | → verify: Extra-4, message size and rate limits (`packages/core/test/agent-socket.test.ts`, `tokens.test.ts`) |
-| 7. `fw-core` entry point, `control.sock`, CLI (W1-2e) | → verify: Extra-1; create and read a task with the CLI |
+| 7. `fw-core` entry point, `control.sock`, CLI (W1-2e) | → verify: Extra-1; create and read a task with the CLI (`apps/core/test/main.test.ts`, `apps/cli/test/cli.test.ts`, `packages/core/test/control-socket.test.ts`) |
 | 8. Gateway (W1-2f) | → verify: Extra-3; approval files match the DS-04 format |
 
 ## 13. Do Not
@@ -401,5 +423,5 @@ Commands (§8.6): `fw task create|ready|resume|cancel|stop`, `fw run`, `fw statu
 
 | ID | Question | How to check | Work |
 |---|---|---|---|
-| OQ-01 | Can Node use the peer UID check on Unix sockets (`LOCAL_PEERCRED`) on macOS? | Measure. If not, use file permissions only. **W1-2d measurement:** Node's `net.Socket` has no API that reads the peer UID. The same holds for `SO_PEERCRED` on Linux. By the Leader's decision, only file permissions are used. W1-2e fixes the sentence in section 5.8 | W1-2e |
+| OQ-01 | Can Node use the peer UID check on Unix sockets (`LOCAL_PEERCRED`) on macOS? | Measure. If not, use file permissions only. **W1-2d measurement:** Node's `net.Socket` has no API that reads the peer UID. The same holds for `SO_PEERCRED` on Linux. By the Leader's decision, only file permissions are used. **Closed (W1-2e):** the section 5.8 table now says file permissions only | W1-2e |
 | OQ-02 | Is trigger, `STRICT`, and FTS5 support in Node's built-in `node:sqlite` enough in the pinned Node version? | Re-run the Appendix E.4 DDL tests. **Result (W1-2):** enough. With SQLite 3.53.4 in Node 26.10.0, `STRICT`, triggers, WAL, and FTS5 worked, and only 31 of the 110 state pairs were allowed. `INSERT OR REPLACE` bypassed the triggers that refuse `UPDATE` and `DELETE`. A `BEFORE INSERT` trigger that refuses an existing key stopped it. W1-2b adds that trigger | W1-2 |

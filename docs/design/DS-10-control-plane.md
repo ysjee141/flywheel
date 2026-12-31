@@ -182,7 +182,8 @@ hash = SHA256(prev_hash || canonical_json(type, actor, task_id, payload, at))
   - 트리거가 상태를 `pending → sending`, `sending → pending·sent·dead`로만 바꾸게 한다. `sent`와 `dead`는 끝 상태다. 같은 키의 삽입과 `pending`이 아니거나 시도가 0이 아닌 삽입을 거부한다. 상태를 바꾸지 않는 변경과 삭제도 거부한다. 그래서 재시도 시각, 받는 쪽 참조, 내용을 따로 바꿀 수 없다. 시도 횟수는 보내기 실패(`sending → pending·dead`)에서만 1 오른다. 복구의 `sending → pending`은 올리지 않는다. `pending`과 `sending`은 시도가 5 미만이고, `dead`는 정확히 5다.
   - 작업자는 쓰기 트랜잭션 밖에서 보낸다. 보내는 동안 쓰기 잠금을 쥐지 않는다. 종류별 보내기 함수에 페이로드와 멱등 키를 준다. 종류에 맞는 함수가 없으면 실패로 센다.
   - 5번째 실패는 같은 트랜잭션에서 `outbox.dead` 이벤트(`{outbox_id, kind}`)를 남긴다. 알림은 Discord 어댑터 작업이 보낸다.
-  - 반복 실행과 `fw freeze` 중 멈춤은 `fw-core`(W1-2e)가 한다.
+  - 반복 실행은 `fw-core`가 한다(W1-2e). 1초마다 대기열을 비운다. 읽기 전용 시작이면 돌리지 않는다. `fw freeze` 중 멈춤은 W1-10이 한다.
+  - 보내기 함수가 없는 종류의 행은 실패로 세어 5번 뒤 `dead`가 된다. 그래서 outbox에 새 종류를 넣는 작업은 그 종류의 보내기 함수를 함께 넣는다. 함수가 아직 없으면 작업자가 그 종류를 건너뛰게 한다. 첫 사례는 W1-2f의 `notify.discord`다(보내기 함수는 W1-21).
 
 ### 5.6 임대와 펜싱
 
@@ -232,7 +233,7 @@ SELECT resource, :task, value, :now + 60000 FROM fence_counter WHERE resource = 
 
 | 소켓 | 위치 | 권한 | 인증 | 메서드 |
 |---|---|---|---|---|
-| `control.sock` | `$FW_DATA/run/control.sock` | 디렉터리 0700, 파일 0600(리더) | 파일 권한. `SO_PEERCRED`로 UID 확인(가능한 호스트) | 모든 CLI 명령, Console 조회 |
+| `control.sock` | `$FW_DATA/run/control.sock` | 디렉터리 0700, 파일 0600(리더) | 파일 권한만(OQ-01) | 모든 CLI 명령, Console 조회 |
 | `agent.sock` | `$FW_RUN/tasks/<id>/agent.sock` | 리더:`fw-sock` 0660 | 작업 토큰(256비트, DB에는 해시) | `hook.event`, `memory.search`(≤10), `memory.propose`, `checkpoint.put`, `artifact.put`(≤50MiB), `approval.propose` |
 
 - 메시지는 4바이트 길이 접두 JSON, 최대 1MiB(§5.4.6 규칙 2).
@@ -247,6 +248,9 @@ SELECT resource, :task, value, :now + 60000 FROM fence_counter WHERE resource = 
   - 처리 함수가 예외를 던지면 그 연결만 끊는다.
   - 소켓 파일은 `umask(0o177)`로 만들어 생길 때부터 0600이다. 그룹을 주면 그 그룹(`fw-sock`)의 0660으로 바꾼다. 그룹을 바꾸지 못하면 서버를 닫고 시작을 거부한다. 경로에 남은 소켓 파일은 접속해 보고 접속이 거부될 때(`ECONNREFUSED`)만 지운다. 다른 오류(`EACCES` 등)나 1초 안에 답이 없으면 서버가 있다고 보고 시작을 거부한다. 소켓이 아닌 파일도 거부한다. 작업 폴더와 마운트는 실행 코드(W1-3)가 한다.
   - 속도 창과 제안 수는 서버 안에만 있어서 `fw-core`를 다시 시작하면 처음부터 센다. 제안 수를 DB에 둘지는 제안 메서드의 주인 작업이 정한다.
+- **W1-2e 구현:** `packages/core/src/adapters/socket/{listen,control-server}.ts`, `apps/core/src/main.ts`, `apps/cli/src/main.ts`. 남은 소켓 정리와 0600 생성은 `listen.ts`에 있고 두 소켓이 같이 쓴다.
+  - `fw-core`는 `$FW_DATA`(절대 경로 환경 변수)를 쓴다. 순서: `core.lock` → `state.db` 이행 → 시작 복구 → `run/` 0700 → `control.sock` → outbox 작업자. `run/`이 이미 있으면 0700으로 바꾸고, 폴더가 아니면(상징 링크 포함) 시작을 거부한다. 준비되면 표준 출력에 한 줄 JSON(`ready`, `readonly`, `recovery`)을 쓴다. `SIGTERM`·`SIGINT`면 소켓을 닫고 진행 중인 outbox 처리를 기다린 뒤 종료 코드 0으로 끝난다. 종료 코드: 2는 `FW_DATA` 오류, 4는 이미 실행 중, 70은 그 밖의 시작 오류다.
+  - `control.sock` 메서드는 `task.create`(`spec`), `task.ready`(`id`), `task.list`, `task.events`(`id`)다. 검사 순서: 메서드 목록 → 읽기 전용 → 멱등 키 → 처리. 쓰기 메서드는 `idempotency_key`가 필요하다. 읽기 전용 시작이면 쓰기 메서드는 `FW-E-READONLY`다. 없는 작업은 `FW-E-NOTFOUND`, `draft`가 아닌 작업의 `task.ready`는 `FW-E-TRANSITION`이다. 토큰, 속도 제한, 그룹 권한은 없다.
 
 ### 5.9 HITL Gateway
 
@@ -306,6 +310,9 @@ export function revokeToken(db, task: TaskId, now?): Result<void>;
 export function tokenTask(db, token: string): TaskId | undefined;
 export function startAgentSocket(o: { db; task: TaskId; path: string; handlers?; gid?; now?; idleMs? }): Promise<{ path: string; close(): Promise<void> }>;
 
+// packages/core/src/adapters/socket/control-server.ts (W1-2e)
+export function startControlSocket(o: { db; path: string; readonly?: boolean }): Promise<{ path: string; close(): Promise<void> }>;
+
 // packages/core/src/adapters/socket/protocol.ts
 export interface Request { id: string; method: string; params: object; idempotency_key?: string; task_token?: string }
 export type Response = { id: string; ok: true; value: unknown } | { id: string; ok: false; code: FwErrorCode; retryable: boolean; message: string; next: string };
@@ -313,15 +320,30 @@ export type Response = { id: string; ok: true; value: unknown } | { id: string; 
 
 오류 코드는 §8.6을 따르고 다음을 더한다: `FW-E-TRANSITION`, `FW-E-RISK-LOWER`, `FW-E-TAINT`, `FW-E-FATIGUE`(피로 제한으로 미룸), `FW-E-FROZEN`(`freeze` 중 거부, DS-14·DS-19), `FW-E-READONLY`(복구 실패로 읽기 전용).
 W1-2d는 코드 두 개를 더했다: `FW-E-AUTH`(작업 토큰 불일치), `FW-E-UNSUPPORTED`(처리 함수가 아직 없는 메서드).
+W1-2e는 `FW-E-NOTFOUND`(없는 ID)와 `FW-E-READONLY`를 실제 코드에 더했다.
 
 명령(§8.6): `fw task create|ready|resume|cancel|stop`, `fw run`, `fw status`, `fw events`, `fw freeze`. 계획·결정·모듈 명령은 DS-11, DS-17이 정한다.
+
+- **W1-2e:** `fw task create --file`, `fw task ready`, `fw status`, `fw events`와 `--json`을 만들었다. 리더 결정으로 `fw run`, `fw task resume|cancel|stop`은 W1-3이 만든다. `cancel`의 `merging` 원격 확인은 W1-11이다. `fw freeze`는 W1-10이다.
+- CLI는 `$FW_DATA/run/control.sock`에만 요청한다. 쓰기 요청마다 새 멱등 키를 만든다. `FW-E-CONFLICT`를 다시 시도하지 않고 종료 코드로 알린다. 응답을 30초 안에 받지 못하거나 응답이 1MiB를 넘으면 기다리지 않고 끝난다. 30초는 `fw-core`의 가장 긴 DB 잠금 대기(5초, 4번)보다 길다. 실행은 `node apps/cli/src/main.ts`이고 `fw` 명령 등록은 `fw install`(W1-20)이다.
+- CLI 종료 코드는 계획서 §10.12 규칙 1을 따른다.
+
+| 종료 코드 | 원인 |
+|---:|---|
+| 0 | 성공 |
+| 2 | `FW-E-INPUT`, `FW-E-UNSUPPORTED`, 잘못된 인자, 읽을 수 없는 파일, `FW_DATA` 없음 |
+| 3 | `FW-E-RISK-LOWER`, `FW-E-TAINT`, `FW-E-AUTH`, `FW-E-READONLY` |
+| 4 | `FW-E-CONFLICT`, `FW-E-TRANSITION` |
+| 5 | `FW-E-NOTFOUND` |
+| 6 | `fw-core`에 접속할 수 없음, 30초 안에 응답 없음, `FW-E-RATE` |
+| 70 | 1MiB를 넘는 응답, JSON이 아닌 응답, 그 밖 |
 
 ## 8. 오류 처리
 
 | 상황 | 동작 |
 |---|---|
 | `SQLITE_BUSY` | `busy_timeout` 뒤 재시도 3회, 그래도 실패면 `FW-E-CONFLICT` |
-| 트리거 거부 | 롤백, 해당 오류 코드. 코드 버그로 보고 이벤트에 기록. `agent.sock`은 `core.trigger_refused` 이벤트(`method`, `code`)로 남긴다(W1-2d). `control.sock`은 W1-2e |
+| 트리거 거부 | 롤백, 해당 오류 코드. 코드 버그로 보고 이벤트에 기록. `agent.sock`은 `core.trigger_refused` 이벤트(`method`, `code`)로 남긴다(W1-2d). `control.sock`도 같은 이벤트를 남긴다. `task_id`는 비운다(W1-2e) |
 | `quick_check` 실패 | 읽기 전용 시작, 즉시 알림, DB 손상 런북(§16.3) |
 | 소켓 메시지 1MiB 초과 | 연결 종료 |
 | 작업 토큰 불일치 | `FW-E-AUTH`, 이벤트 `agent.auth_failed`(`reason`만). 그 작업의 마지막 토큰 발급 뒤 3회면 작업을 `blocked`(`resume_state=ready`)로 보내고, 토큰을 곧바로 폐기하고, 응답 뒤 소켓을 닫는다. 그 뒤에 온 요청은 처리하지 않고 연결을 끊는다. `blocked`로 갈 수 없는 상태면 상태는 그대로 둔다 |
@@ -364,7 +386,7 @@ W1-2d는 코드 두 개를 더했다: `FW-E-AUTH`(작업 토큰 불일치), `FW-
 | `packages/core/src/outbox/worker.ts` | outbox 작업자 |
 | `apps/cli/src/**` | `fw` CLI |
 | `apps/core/src/main.ts` | `fw-core` 진입점 |
-| `tools/install/fw-core.service`, `com.flywheel.core.plist` | 서비스 정의 |
+| `tools/install/fw-core.service`, `com.flywheel.core.plist` | 서비스 정의. 리더 결정으로 W1-20이 만든다 |
 | `tools/checks/sql/check.ts` | 코드 검사(DS-05 확장) |
 | `packages/core/test/**`, `tools/verify/ddl/**`, `tools/verify/concurrency/**` | 본문 10절 |
 
@@ -380,7 +402,7 @@ W1-2d는 코드 두 개를 더했다: `FW-E-AUTH`(작업 토큰 불일치), `FW-
 | 4. outbox, 복구(PR 05, W1-2c) | → 검증: O-03(`packages/core/test/outbox.test.ts`, `recovery.test.ts`) |
 | 5. 임대(PR 06, W1-2c) | → 검증: O-04, 부록 E.4의 50개 동시 임대 1건 성공(`packages/core/test/leases.test.ts`) |
 | 6. 소켓과 작업 토큰(W1-2d) | → 검증: 추가-4, 메시지 크기·속도 제한(`packages/core/test/agent-socket.test.ts`, `tokens.test.ts`) |
-| 7. `fw-core` 진입점, `control.sock`, CLI(W1-2e) | → 검증: 추가-1, CLI로 작업 생성·조회 |
+| 7. `fw-core` 진입점, `control.sock`, CLI(W1-2e) | → 검증: 추가-1, CLI로 작업 생성·조회(`apps/core/test/main.test.ts`, `apps/cli/test/cli.test.ts`, `packages/core/test/control-socket.test.ts`) |
 | 8. Gateway(W1-2f) | → 검증: 추가-3, 승인 파일이 DS-04 형식과 맞음 |
 
 ## 13. 하지 말 것
@@ -401,5 +423,5 @@ W1-2d는 코드 두 개를 더했다: `FW-E-AUTH`(작업 토큰 불일치), `FW-
 
 | ID | 질문 | 확인 방법 | 작업 |
 |---|---|---|---|
-| OQ-01 | macOS에서 Unix 소켓의 상대 UID 확인(`LOCAL_PEERCRED`)을 Node에서 쓸 수 있는가? | 실측. 안 되면 파일 권한만 쓴다. **W1-2d 실측:** Node의 `net.Socket`에는 상대 UID를 읽는 API가 없다. Linux의 `SO_PEERCRED`도 같다. 리더 결정으로 파일 권한만 쓴다. 본문 5.8절의 문장은 W1-2e가 고친다 | W1-2e |
+| OQ-01 | macOS에서 Unix 소켓의 상대 UID 확인(`LOCAL_PEERCRED`)을 Node에서 쓸 수 있는가? | 실측. 안 되면 파일 권한만 쓴다. **W1-2d 실측:** Node의 `net.Socket`에는 상대 UID를 읽는 API가 없다. Linux의 `SO_PEERCRED`도 같다. 리더 결정으로 파일 권한만 쓴다. **닫음(W1-2e):** 본문 5.8절 표를 파일 권한만으로 고쳤다 | W1-2e |
 | OQ-02 | Node 내장 `node:sqlite`의 트리거·`STRICT`·FTS5 지원이 고정 Node 버전에서 충분한가? | 부록 E.4의 DDL 시험 재실행. **결과(W1-2):** 충분하다. Node 26.10.0의 SQLite 3.53.4에서 `STRICT`, 트리거, WAL, FTS5가 동작했고 상태 쌍 110개 중 31개만 허용됐다. `INSERT OR REPLACE`는 `UPDATE`·`DELETE` 거부 트리거를 우회했다. 같은 키의 행이 있으면 거부하는 `BEFORE INSERT` 트리거는 막았다. W1-2b가 이 트리거를 넣는다 | W1-2 |

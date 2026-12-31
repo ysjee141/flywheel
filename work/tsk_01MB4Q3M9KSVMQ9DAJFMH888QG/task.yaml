@@ -1,0 +1,113 @@
+id: tsk_01MB4Q3M9KSVMQ9DAJFMH888QG
+title: "W1-2e: fw-core 진입점, control.sock, fw CLI"
+project: flywheel
+goal: >-
+  fw-core 진입점(단일 쓰기 잠금과 종료 코드 4, 이행, 시작 복구, 읽기 전용 시작, outbox 작업자 반복, control.sock)과
+  fw CLI(task create, task ready, status, events)를 만든다(DS-10 5.1절, 5.8절, 7절, 추가-1). control.sock은 파일 권한만 쓰고
+  OQ-01을 닫는다. 리더 결정으로 resume·cancel·stop·run은 W1-3, freeze와 그 동안의 outbox 멈춤은 W1-10, 서비스 정의는 W1-20이다.
+risk: R2
+kind: feature
+workflow: fwb/build
+acceptance:
+  - id: AC-1
+    given: "같은 FW_DATA"
+    when: "fw-core를 띄우고 하나를 더 띄운다. 첫 번째에 SIGTERM을 보내고 다시 띄운다"
+    then: "두 번째는 FW-E-CONFLICT를 알리고 종료 코드 4로 끝난다. 첫 번째는 계속 응답한다. SIGTERM이면 종료 코드 0으로 끝나고 control.sock이 없어진다. 다시 띄우면 잠금을 얻는다(DS-10 추가-1)"
+    verify: { kind: test, ref: "apps/core/test/main.test.ts의 AC-1" }
+  - id: AC-2
+    given: "FW_DATA가 없거나 상대 경로, 0755인 run 폴더, run 자리의 상징 링크"
+    when: "fw-core를 띄운다"
+    then: "FW_DATA가 없거나 상대 경로면 종료 코드 2다. run 폴더는 0700으로 바뀌고 control.sock은 0600이다. 상징 링크면 종료 코드 70으로 시작을 거부한다"
+    verify: { kind: test, ref: "apps/core/test/main.test.ts의 AC-2" }
+  - id: AC-3
+    given: "control.sock 서버"
+    when: "시작하고 닫는다"
+    then: "소켓 파일은 생길 때부터 0600이다. 닫으면 파일이 없다"
+    verify: { kind: test, ref: "packages/core/test/control-socket.test.ts의 AC-3" }
+  - id: AC-4
+    given: "control.sock 서버"
+    when: "task.create, task.ready, task.list, task.events를 부른다"
+    then: "draft 작업이 생기고 ready(version 2)가 된다. 목록과 이벤트(task.created, task.transition)에 나온다"
+    verify: { kind: test, ref: "packages/core/test/control-socket.test.ts의 AC-4" }
+  - id: AC-5
+    given: "control.sock 서버"
+    when: "명세가 틀린 생성, 멱등 키 없는 쓰기, 없는 작업, 작업 ID가 아닌 값, draft가 아닌 작업의 ready, 목록 밖 메서드, 필드가 빠진 메시지, 1MiB를 넘는 길이를 보낸다"
+    then: "각각 FW-E-INPUT, FW-E-INPUT, FW-E-NOTFOUND, FW-E-INPUT, FW-E-TRANSITION, FW-E-INPUT, FW-E-INPUT이다(retryable false, next 있음). 1MiB 초과는 본문을 받기 전에 연결을 끊는다"
+    verify: { kind: test, ref: "packages/core/test/control-socket.test.ts의 AC-5" }
+  - id: AC-6
+    given: "이벤트 사슬이 깨진 state.db"
+    when: "fw-core를 띄우고 조회와 쓰기를 요청한다"
+    then: "읽기 전용으로 시작한다. task.list와 task.events는 답한다. task.create와 task.ready는 FW-E-READONLY(retryable false)이고 표가 그대로다. fw는 종료 코드 3이다"
+    verify: { kind: test, ref: "apps/core/test/main.test.ts와 packages/core/test/control-socket.test.ts의 AC-6" }
+  - id: AC-7
+    given: "작업 삽입을 거부하는 트리거"
+    when: "control.sock으로 task.create를 부른다"
+    then: "트리거의 오류 코드로 답하고 core.trigger_refused 이벤트(method, code, task_id 없음)를 남긴다"
+    verify: { kind: test, ref: "packages/core/test/control-socket.test.ts의 AC-7" }
+  - id: AC-8
+    given: "fw-core와 task.yaml"
+    when: "fw task create --file, fw task ready, fw status, fw status --json, fw events를 실행한다"
+    then: "draft 작업 ID가 나오고, ready v2가 되고, 목록과 JSON에 나오고, 이벤트 두 개가 나온다"
+    verify: { kind: test, ref: "apps/cli/test/cli.test.ts의 AC-8" }
+  - id: AC-9
+    given: "fw CLI"
+    when: "fw-core 없이 실행한다. 틀린 명세, 앵커가 있는 YAML, 없는 파일, 잘못된 인자, draft가 아닌 작업의 ready, 없는 작업, FW_DATA 없음으로 실행한다"
+    then: "종료 코드가 각각 6, 2, 2, 2, 2, 4, 5, 2이고 표준 오류가 FW-E 코드나 사용법으로 시작한다(계획서 §10.12 규칙 1)"
+    verify: { kind: test, ref: "apps/cli/test/cli.test.ts의 AC-9" }
+  - id: AC-10
+    given: "공통 소켓 코드를 listen.ts로 옮긴 agent.sock"
+    when: "W1-2d의 agent.sock 시험을 실행한다"
+    then: "모두 그대로 통과한다"
+    verify: { kind: test, ref: "packages/core/test/agent-socket.test.ts 전체" }
+  - id: AC-11
+    given: "DS-10의 한국어판과 영어판"
+    when: 읽는다
+    then: "5.8절 표가 파일 권한만 적고 W1-2e 구현을 적는다. 15절 OQ-01이 닫힌다. 7절이 명령 범위, 오류 코드 FW-E-NOTFOUND·FW-E-READONLY, CLI 종료 코드를 적는다. 5.5절의 freeze 멈춤은 W1-10, 11절의 서비스 정의는 W1-20이다. 8절과 12절이 W1-2e 상태를 적는다. 한국어판과 영어판의 내용이 같다"
+    verify: { kind: manual, ref: "patch.diff의 문서 변경" }
+verify:
+  - - node
+    - --test
+    - tools/fwb/test/
+    - tools/launch/test/
+    - tools/verify/github/test/
+    - packages/approval-verify/test/
+    - apps/approval-web/test/
+    - packages/sandbox/test/
+    - tools/checks/test/
+    - packages/schemas/test/
+    - packages/db/test/
+    - packages/core/test/
+    - apps/core/test/
+    - apps/cli/test/
+    - evals/baseline/test/
+  - [node_modules/.bin/tsc, -p, tsconfig.json]
+change_scope:
+  modify:
+    - packages/core/src/adapters/socket/agent-server.ts
+    - packages/core/src/adapters/socket/protocol.ts
+    - packages/core/src/adapters/sqlite/store.ts
+    - packages/core/src/domain/task.ts
+    - pnpm-lock.yaml
+    - .github/workflows/checks.yml
+    - docs/design/DS-10-control-plane.md
+    - docs/design/en/DS-10-control-plane.md
+  create:
+    - { path: packages/core/src/adapters/socket/listen.ts, role: "소켓 공통 시작 코드(W1-2d에서 옮김)", interface: "removeStaleSocket(path): Promise<void>; listenPrivate(server, path): Promise<void>" }
+    - { path: packages/core/src/adapters/socket/control-server.ts, role: "리더 control.sock 서버", interface: "startControlSocket(o: { db; path; readonly? }): Promise<{ path; close(): Promise<void> }>" }
+    - { path: packages/core/test/control-socket.test.ts, role: "control.sock 시험" }
+    - { path: apps/core/package.json, role: "작업 공간 패키지" }
+    - { path: apps/core/src/main.ts, role: "fw-core 진입점" }
+    - { path: apps/core/test/start.ts, role: "fw-core 자식 프로세스 시작 도우미" }
+    - { path: apps/core/test/main.test.ts, role: "fw-core 진입점 시험" }
+    - { path: apps/cli/package.json, role: "작업 공간 패키지" }
+    - { path: apps/cli/src/main.ts, role: "fw CLI" }
+    - { path: apps/cli/test/cli.test.ts, role: "fw CLI 시험" }
+  allowed_dirs: []
+non_goals:
+  - "fw run, fw task resume·cancel·stop. W1-3(실행·프로세스 종료·진입 조건), cancel의 merging 원격 확인은 W1-11"
+  - "fw freeze와 그 동안의 outbox 멈춤. W1-10"
+  - "서비스 정의(systemd, LaunchAgent)와 fw install. W1-20"
+  - "outbox 종류별 보내기 함수. 각 종류의 주인 작업(notify.discord는 W1-21)"
+  - "읽기 전용 시작의 알림. W1-21"
+  - "agent.sock을 여는 시점(작업 실행). W1-3"
+  - "macOS 확인. 이 PC에서 잴 수 없다"

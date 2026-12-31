@@ -16,6 +16,8 @@ const NEXT: Record<FwErrorCode, [retryable: boolean, next: string]> = {
   "FW-E-AUTH": [false, "use this task's token on this task's socket"],
   "FW-E-RATE": [true, "wait 1 second and retry"],
   "FW-E-UNSUPPORTED": [false, "this method is not available yet"],
+  "FW-E-NOTFOUND": [false, "check the ID with fw status"],
+  "FW-E-READONLY": [false, "fw-core started read-only; follow the database damage runbook (plan 16.3)"],
 };
 
 export function frame(msg: unknown): Buffer {
