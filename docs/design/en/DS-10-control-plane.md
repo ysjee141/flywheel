@@ -331,7 +331,7 @@ export interface Request { id: string; method: string; params: object; idempoten
 export type Response = { id: string; ok: true; value: unknown } | { id: string; ok: false; code: FwErrorCode; retryable: boolean; message: string; next: string };
 ```
 
-Error codes follow §8.6 and add: `FW-E-TRANSITION`, `FW-E-RISK-LOWER`, `FW-E-TAINT`, `FW-E-FATIGUE` (refused by fatigue limits), `FW-E-FROZEN` (refused during `freeze`, DS-14 and DS-19), `FW-E-READONLY` (read-only after failed recovery).
+Error codes follow §8.6 and add: `FW-E-TRANSITION`, `FW-E-RISK-LOWER`, `FW-E-TAINT`, `FW-E-FATIGUE` (fatigue limit), `FW-E-FROZEN` (refused during `freeze`, DS-14 and DS-19), `FW-E-READONLY` (read-only after failed recovery).
 W1-2d added two more codes: `FW-E-AUTH` (task token mismatch) and `FW-E-UNSUPPORTED` (a method with no handler yet).
 W1-2e added `FW-E-NOTFOUND` (an unknown ID) and `FW-E-READONLY` to the code.
 W1-2f added `FW-E-FATIGUE` to the code.
