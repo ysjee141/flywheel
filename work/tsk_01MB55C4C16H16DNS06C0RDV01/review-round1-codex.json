@@ -1,0 +1,59 @@
+{
+  "schema": 1,
+  "task_id": "tsk_01MB55C4C16H16DNS06C0RDV01",
+  "head_sha": "4b288f9b2d7b32669025d965815f5fc821d36bb4",
+  "reviewer": {
+    "vendor": "openai",
+    "model": "GPT-6",
+    "session_id": "unknown"
+  },
+  "verdict": "pass",
+  "checked": [
+    {
+      "criterion": "AC-1",
+      "result": "pass",
+      "evidence": "[gateway.test.ts](/in/files/packages/core/test/gateway.test.ts:767) 검사에서 하루 11번째 및 작업별 3번째 요청이 행을 추가하지 않고 FW-E-FATIGUE를 반환하며, 서울 자정 뒤 재요청이 됩니다. 같은 대기 요청과 묶음 계수도 [gateway.test.ts](/in/files/packages/core/test/gateway.test.ts:781)에서 확인합니다. 제한 계산은 [gateway.ts](/in/files/packages/core/src/usecases/gateway.ts:594), [approval.ts](/in/files/packages/core/src/domain/approval.ts:34)에 있습니다."
+    },
+    {
+      "criterion": "AC-2",
+      "result": "pass",
+      "evidence": "20개 승인 종류와 만료 시간, 필수 필드, 묶음 허용, 잘못된 입력 및 없는 작업을 [gateway.test.ts](/in/files/packages/core/test/gateway.test.ts:800)에서 확인합니다. 64KiB 초과 거부와 제한 크기 파일 처리도 [gateway.test.ts](/in/files/packages/core/test/gateway.test.ts:1008)에서 다룹니다. 구현은 [gateway.ts](/in/files/packages/core/src/usecases/gateway.ts:589)입니다."
+    },
+    {
+      "criterion": "AC-3",
+      "result": "pass",
+      "evidence": "승인 페이지가 Gateway가 쓴 payload를 읽고, 서명 후 approved 표시만 설정하며 작업 상태는 유지하는 것을 [gateway.test.ts](/in/files/packages/core/test/gateway.test.ts:825)에서 확인합니다. 만료 시 expired 및 대기 작업 blocked 전이도 같은 시험에 포함됩니다. 파일 교환은 [approval-files.ts](/in/files/packages/core/src/adapters/approval-files.ts:19), 상태 처리는 [gateway.ts](/in/files/packages/core/src/usecases/gateway.ts:676)에 있습니다."
+    },
+    {
+      "criterion": "AC-4",
+      "result": "pass",
+      "evidence": "임시 파일이 남거나 승인 폴더가 지워진 경우 동일 nonce와 해시로 payload를 복구하는 시험은 [gateway.test.ts](/in/files/packages/core/test/gateway.test.ts:854)입니다. 임시 파일 위치의 심볼릭 링크와 권한 모드는 [gateway.test.ts](/in/files/packages/core/test/gateway.test.ts:869), 구현은 [approval-files.ts](/in/files/packages/core/src/adapters/approval-files.ts:11)에서 확인합니다."
+    },
+    {
+      "criterion": "AC-5",
+      "result": "pass",
+      "evidence": "거부 시 대기 작업만 cancelled, 만료 시 대기 작업만 blocked(awaiting_approval)로 전이하고 다른 상태 작업은 유지하는 시험은 [gateway.test.ts](/in/files/packages/core/test/gateway.test.ts:879)입니다. 작업 전이 후 중단된 경우 다음 sync에서 승인 행 처리를 마치고 다른 승인의 처리를 계속하는 것은 [gateway.test.ts](/in/files/packages/core/test/gateway.test.ts:900)에서 확인합니다."
+    },
+    {
+      "criterion": "AC-6",
+      "result": "pass",
+      "evidence": "잘못된 결정 파일 16종을 두 번 sync해도 pending 상태와 단일 거부 이벤트가 유지되는 시험은 [gateway.test.ts](/in/files/packages/core/test/gateway.test.ts:916)입니다. 변조된 payload 보존은 [gateway.test.ts](/in/files/packages/core/test/gateway.test.ts:942), 거부 우선순위와 수정 뒤 수락 및 최종 결정 유지 시험은 [gateway.test.ts](/in/files/packages/core/test/gateway.test.ts:956)에 있습니다. 파일 읽기는 [approval-files.ts](/in/files/packages/core/src/adapters/approval-files.ts:28), 결정 검사는 [gateway.ts](/in/files/packages/core/src/usecases/gateway.ts:660)입니다."
+    },
+    {
+      "criterion": "AC-7",
+      "result": "pass",
+      "evidence": "36개 상태 쌍의 허용 전이 확인은 [gateway.test.ts](/in/files/packages/core/test/gateway.test.ts:979)입니다. 고정 필드 변경, 결정값 변경, REPLACE 및 삭제 거부는 [gateway.test.ts](/in/files/packages/core/test/gateway.test.ts:991), DB 제약과 트리거는 [0004_approval.sql](/in/files/packages/db/migrations/0004_approval.sql:1020)에 있습니다."
+    },
+    {
+      "criterion": "AC-8",
+      "result": "pass",
+      "evidence": "시작 전 만료 처리, 대기 승인 payload 파일 생성, 실행 중 새 요청 파일 생성은 [main.test.ts](/in/files/apps/core/test/main.test.ts:99)에서 확인합니다. 손상된 이벤트 사슬의 읽기 전용 시작에서 승인 상태가 바뀌지 않는 시험은 [main.test.ts](/in/files/apps/core/test/main.test.ts:53)입니다. 시작 및 반복 연결은 [main.ts](/in/files/apps/core/src/main.ts:32)에 있습니다."
+    },
+    {
+      "criterion": "AC-9",
+      "result": "pass",
+      "evidence": "한국어 DS-10의 피로 제한 거부, 1초 반복, W1-8 범위와 파일 규칙은 patch.diff 184–206행에 있고 영어판 대응 내용은 324–346행에 있습니다. DS-04의 권한·거부 파일 형식·재부팅 뒤 같은 nonce는 129–142행과 269–282행, DS-05 승인 스키마 상태는 155–156행과 295–296행, 계획서 표와 §9.5.4 내용은 1087–1113행에 각각 반영돼 있습니다."
+    }
+  ],
+  "findings": []
+}
