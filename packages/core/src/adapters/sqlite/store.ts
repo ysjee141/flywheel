@@ -83,6 +83,15 @@ export function readTask(db: DatabaseSync, id: string): TaskView | undefined {
   return row && { ...row } as unknown as TaskView;
 }
 
+export interface TaskRow extends TaskView { project_id: string; kind: string; risk: string; updated_at: number }
+export const listTasks = (db: DatabaseSync): TaskRow[] =>
+  db.prepare("SELECT id, project_id, kind, risk, state, resume_state, version, updated_at FROM task ORDER BY id").all().map((r) => ({ ...r }) as unknown as TaskRow);
+
+export interface EventRow { seq: number; type: string; actor: string; at: number; payload: unknown }
+export const taskEvents = (db: DatabaseSync, task: string): EventRow[] =>
+  db.prepare("SELECT seq, type, actor, at, payload_json FROM event WHERE task_id = ? ORDER BY seq").all(task)
+    .map((r) => ({ seq: Number(r.seq), type: String(r.type), actor: String(r.actor), at: Number(r.at), payload: JSON.parse(String(r.payload_json)) }));
+
 /** The seq of the first event that breaks the chain, or null. A cut-off tail is found only by the exported daily hash. */
 export function firstBrokenEvent(db: DatabaseSync): number | null {
   let prev = GENESIS;

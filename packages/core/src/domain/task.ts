@@ -4,7 +4,7 @@ export type TaskState = (typeof STATES)[number];
 export type ResumeState = "ready" | "verifying" | "reviewing" | "awaiting_approval";
 
 export const ERROR_CODES = ["FW-E-CONFLICT", "FW-E-INPUT", "FW-E-TRANSITION", "FW-E-RISK-LOWER", "FW-E-TAINT",
-  "FW-E-AUTH", "FW-E-RATE", "FW-E-UNSUPPORTED"] as const;
+  "FW-E-AUTH", "FW-E-RATE", "FW-E-UNSUPPORTED", "FW-E-NOTFOUND", "FW-E-READONLY"] as const;
 export type FwErrorCode = (typeof ERROR_CODES)[number];
 export type Result<T> = { ok: true; value: T } | { ok: false; code: FwErrorCode; message: string };
 export class FwError extends Error {
