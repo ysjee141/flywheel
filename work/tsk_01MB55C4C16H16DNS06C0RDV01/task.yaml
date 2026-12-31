@@ -1,0 +1,104 @@
+id: tsk_01MB55C4C16H16DNS06C0RDV01
+title: "W1-2f: HITL Gateway, 승인 표"
+project: flywheel
+goal: >-
+  승인 표(approval), 승인 요청 함수(종류 표, 산출물 해시, 피로 제한), 승인 파일 교환과 표시 상태 맞추기를 만들고 fw-core의
+  1초 반복에 잇는다(DS-10 5.9절, 추가-3). 리더 결정으로 approval.consume 전송과 credential 표는 W1-8, 에이전트의
+  approval.propose는 산출물 저장(DS-12) 뒤, notify.discord는 W1-21이다.
+risk: R2
+kind: feature
+workflow: fwb/build
+acceptance:
+  - id: AC-1
+    given: "여러 작업과 0시(Asia/Seoul)를 사이에 둔 시각"
+    when: "하루 11번째 승인과 한 작업의 3번째 승인을 요청한다. 거부된 요청, 묶음, 같은 내용의 대기 승인도 넣는다"
+    then: "FW-E-FATIGUE이고 행이 생기지 않는다. 0시가 지나면 된다. 거부된 요청도 센다. 묶음 하나는 1건이다. 같은 내용의 대기 승인은 있던 ID를 돌려주고 세지 않는다(DS-10 추가-3)"
+    verify: { kind: test, ref: "packages/core/test/gateway.test.ts의 AC-1" }
+  - id: AC-2
+    given: "§9.5.3의 승인 종류 20개"
+    when: "종류마다 요청하고, 없는 종류, 빠진 필수 필드, 허용하지 않는 묶음, 6건 묶음, 소수를 넣는다"
+    then: "종류마다 만료 시각이 표와 같다. 잘못된 요청은 FW-E-INPUT이고 없는 작업은 FW-E-NOTFOUND다"
+    verify: { kind: test, ref: "packages/core/test/gateway.test.ts의 AC-2" }
+  - id: AC-3
+    given: "승인 페이지 서버(apps/approval-web)와 시험용 인증기"
+    when: "Gateway가 쓴 payload.json을 페이지가 읽고 서명한다. 그 뒤 만료 시각이 지난다"
+    then: "페이지가 파일을 고치지 않고 읽고 해시가 같다. 산출물 해시는 Gateway가 계산한 값이다. 상태는 approved가 되고 작업은 움직이지 않는다. 만료 뒤에는 expired이고 기다리던 작업은 blocked다"
+    verify: { kind: test, ref: "packages/core/test/gateway.test.ts의 AC-3" }
+  - id: AC-4
+    given: "행만 있고 파일이 없는 승인, 쓰다 만 임시 파일, 지워진 승인 폴더, 임시 파일 자리의 상징 링크"
+    when: "syncApprovals를 부른다"
+    then: "같은 nonce와 해시의 payload.json이 생긴다. 링크의 대상은 바뀌지 않는다. 그룹이 없으면 0700·0600이고, 있으면 2750·3770·0640이다"
+    verify: { kind: test, ref: "packages/core/test/gateway.test.ts의 AC-4" }
+  - id: AC-5
+    given: "승인을 기다리는 작업, 실행 중인 작업, 요청한 뒤 상태가 바뀐 작업"
+    when: "거부하거나 만료된다. 작업 전이와 승인 행 변경 사이에 멈추기도 한다"
+    then: "기다리던 작업만 거부면 cancelled, 만료면 blocked(awaiting_approval)가 된다. 중간에 멈추면 다음 호출이 마저 끝내고 작업은 한 번만 전이한다. 다른 승인의 처리는 막히지 않는다"
+    verify: { kind: test, ref: "packages/core/test/gateway.test.ts의 AC-5" }
+  - id: AC-6
+    given: "깨진 JSON, 중복 키, UTF-8이 아닌 내용, 64KiB 초과, 상징 링크, 폴더, 다른 ID나 해시, 범위 밖의 결정 시각, 실패한 미리 검증, 바뀐 payload.json"
+    when: "syncApprovals를 두 번 부른다"
+    then: "상태는 pending 그대로이고 이벤트는 한 번만 남는다. 거부 파일과 서명 파일이 함께 있으면 거부다. 고친 파일은 다음에 받아들인다. 난 결정은 바뀌지 않는다"
+    verify: { kind: test, ref: "packages/core/test/gateway.test.ts의 AC-6" }
+  - id: AC-7
+    given: "approval 표"
+    when: "상태 쌍 36개, 묶인 값과 결정 값의 변경, REPLACE, 삭제를 SQL로 시도한다"
+    then: "부록 D.2의 전이 7개만 되고 나머지는 거부된다. 행은 바뀌지 않는다"
+    verify: { kind: test, ref: "packages/core/test/gateway.test.ts의 AC-7" }
+  - id: AC-8
+    given: "만료된 승인과 대기 승인이 있는 FW_DATA"
+    when: "fw-core를 띄우고, 도는 동안 승인을 하나 더 요청한다. 깨진 이벤트 사슬로도 띄운다"
+    then: "준비 줄을 쓰기 전에 만료 처리와 파일 쓰기가 끝난다. 새 요청의 파일도 생긴다. 읽기 전용이면 승인을 바꾸지 않는다"
+    verify: { kind: test, ref: "apps/core/test/main.test.ts의 AC-8과 AC-6" }
+  - id: AC-9
+    given: "DS-10, DS-04, DS-05, 계획서의 한국어판과 영어판"
+    when: 읽는다
+    then: "DS-10 5.9절이 거부 방식의 피로 제한, 이벤트만 남기는 알림, 1초 반복, W1-8에 넘긴 일을 적는다. DS-04가 폴더 권한, denial.json 형식, 같은 nonce로 다시 쓰기를 적는다. DS-05가 승인 스키마 2개의 상태를 적는다. 계획서 부록 D.2가 새 칸을, §9.5.4가 거부를 적는다. 한국어판과 영어판의 내용이 같다"
+    verify: { kind: manual, ref: "patch.diff의 문서 변경" }
+verify:
+  - - node
+    - --test
+    - tools/fwb/test/
+    - tools/launch/test/
+    - tools/verify/github/test/
+    - packages/approval-verify/test/
+    - apps/approval-web/test/
+    - packages/sandbox/test/
+    - tools/checks/test/
+    - packages/schemas/test/
+    - packages/db/test/
+    - packages/core/test/
+    - apps/core/test/
+    - apps/cli/test/
+    - evals/baseline/test/
+  - [node_modules/.bin/tsc, -p, tsconfig.json]
+change_scope:
+  modify:
+    - packages/core/src/adapters/socket/protocol.ts
+    - packages/core/src/adapters/sqlite/store.ts
+    - packages/core/src/domain/task.ts
+    - packages/core/src/usecases/recovery.ts
+    - apps/core/src/main.ts
+    - apps/core/test/main.test.ts
+    - plan-draft.md
+    - plan-draft.en.md
+    - docs/design/DS-04-approval-prototype.md
+    - docs/design/en/DS-04-approval-prototype.md
+    - docs/design/DS-05-check-tools-and-schemas.md
+    - docs/design/en/DS-05-check-tools-and-schemas.md
+    - docs/design/DS-10-control-plane.md
+    - docs/design/en/DS-10-control-plane.md
+  create:
+    - { path: packages/db/migrations/0004_approval.sql, role: "approval 표와 트리거" }
+    - { path: packages/core/src/domain/approval.ts, role: "승인 종류 표, 하루 상한, 하루의 경계", interface: "ACTIONS; DAILY; dayStart(now); nextDay(now)" }
+    - { path: packages/core/src/adapters/sqlite/approvals.ts, role: "approval 표의 SQL" }
+    - { path: packages/core/src/adapters/approval-files.ts, role: "승인 폴더의 파일 읽기와 쓰기", interface: "writePayload(root, id, text, gid?); readShared(root, id, name): string | null" }
+    - { path: packages/core/src/usecases/gateway.ts, role: "HITL Gateway", interface: "proposeApproval(db, task, proposal, now?): Result<{ id }>; syncApprovals(db, root, { now?, gid? }): string[]" }
+    - { path: packages/core/test/gateway.test.ts, role: "Gateway와 승인 표 시험" }
+  allowed_dirs: []
+non_goals:
+  - "approval.consume 전송, 소비 뒤 전이, credential 표, 서명 검증, 승인 페이지 연결과 /run/fw. W1-8"
+  - "에이전트의 approval.propose 처리. 산출물 저장(DS-12) 뒤"
+  - "outbox의 notify.discord. W1-21"
+  - "승인 요청 CLI와 awaiting_approval 전이. W1-14"
+  - "거부 사유를 피드백 대장에 넣기. W1-13"
+supersedes: tsk_01MB4YTFTA7CN45ZT6JRP9RQF3
