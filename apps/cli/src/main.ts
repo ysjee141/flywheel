@@ -21,14 +21,18 @@ const RESPONSE_MS = 30_000;
 export function call(sock: string, method: string, params: Record<string, unknown>, write: boolean, timeoutMs = RESPONSE_MS): Promise<Response> {
   return new Promise((res, rej) => {
     const c = net.connect(sock), framer = new Framer();
-    const fail = (e: Exit) => { rej(e); c.destroy(); };
+    // from the request, not from the last byte: a response trickled in pieces still ends here
+    const timer = setTimeout(() => fail(new Exit(6, `fw-core sent no answer in ${timeoutMs / 1000} s`)), timeoutMs);
+    const fail = (e: Exit) => { clearTimeout(timer); rej(e); c.destroy(); };
     c.once("error", (e: NodeJS.ErrnoException) => fail(new Exit(6, `fw-core is not reachable at ${sock} (${e.code})`)));
     c.once("close", () => fail(new Exit(6, "fw-core closed the connection")));
-    c.setTimeout(timeoutMs, () => fail(new Exit(6, `fw-core sent no answer in ${timeoutMs / 1000} s`)));
     c.on("data", (b: Buffer) => {
       const m = framer.push(b);
       if (!m) return fail(new Exit(70, "fw-core sent a response over 1 MiB"));
-      if (m[0]) { res(JSON.parse(m[0].toString("utf8")) as Response); c.destroy(); }
+      if (!m[0]) return;
+      try { res(JSON.parse(m[0].toString("utf8")) as Response); } catch { return fail(new Exit(70, "fw-core sent a response that is not JSON")); }
+      clearTimeout(timer);
+      c.destroy();
     });
     c.write(frame({ id: "1", method, params, ...(write && { idempotency_key: randomUUID() }) }));
   });

@@ -336,7 +336,7 @@ Commands (§8.6): `fw task create|ready|resume|cancel|stop`, `fw run`, `fw statu
 | 4 | `FW-E-CONFLICT`, `FW-E-TRANSITION` |
 | 5 | `FW-E-NOTFOUND` |
 | 6 | Cannot connect to `fw-core`, no response in 30 seconds, `FW-E-RATE` |
-| 70 | A response over 1 MiB, anything else |
+| 70 | A response over 1 MiB, a response that is not JSON, anything else |
 
 ## 8. Error Handling
 

@@ -336,7 +336,7 @@ W1-2e는 `FW-E-NOTFOUND`(없는 ID)와 `FW-E-READONLY`를 실제 코드에 더�
 | 4 | `FW-E-CONFLICT`, `FW-E-TRANSITION` |
 | 5 | `FW-E-NOTFOUND` |
 | 6 | `fw-core`에 접속할 수 없음, 30초 안에 응답 없음, `FW-E-RATE` |
-| 70 | 1MiB를 넘는 응답, 그 밖 |
+| 70 | 1MiB를 넘는 응답, JSON이 아닌 응답, 그 밖 |
 
 ## 8. 오류 처리
 

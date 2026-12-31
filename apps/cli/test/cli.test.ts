@@ -66,11 +66,11 @@ test("AC-9: fw exit codes: 2 input, 4 conflict, 5 not found, 6 fw-core unreachab
   assert.equal(fw(undefined, "status").status, 2, "FW_DATA unset");
 });
 
-/** A fake fw-core on FW_DATA's control.sock that answers every request with `answer`, or never when it is null. */
-async function fakeCore(t: import("node:test").TestContext, data: string, answer: Buffer | null): Promise<string> {
+/** A fake fw-core on FW_DATA's control.sock that answers every request with `answer` (bytes, a function, or never for null). */
+async function fakeCore(t: import("node:test").TestContext, data: string, answer: Buffer | null | ((c: net.Socket) => void)): Promise<string> {
   mkdirSync(path.join(data, "run"), { recursive: true });
   const sock = path.join(data, "run", "control.sock");
-  const server = net.createServer((c) => c.on("data", () => { if (answer) c.write(answer); }).on("error", () => {}));
+  const server = net.createServer((c) => c.on("data", () => { if (typeof answer === "function") answer(c); else if (answer) c.write(answer); }).on("error", () => {}));
   await new Promise<void>((res) => server.listen(sock, res));
   t.after(() => new Promise<void>((res) => { server.close(() => res()); server.unref(); }));
   return sock;
@@ -91,4 +91,21 @@ test("AC-9: a response over 1 MiB ends fw with code 70 instead of waiting", { ti
 test("AC-9: no answer in time is code 6", { timeout: 20_000 }, async (t) => {
   const sock = await fakeCore(t, tmpData(t), null);
   await assert.rejects(call(sock, "task.list", {}, false, 200), (e: { code: number; message: string }) => e.code === 6 && /no answer/.test(e.message));
+});
+
+test("AC-9: a response trickled a byte at a time still ends at the time limit with code 6", { timeout: 20_000 }, async (t) => {
+  // a 4-byte length near 1 MiB, then one byte every 50 ms: never a whole message, never 200 ms of silence
+  const sock = await fakeCore(t, tmpData(t), (c) => {
+    c.write(Buffer.from([0, 0x0f, 0xff, 0xff]));
+    const tick = setInterval(() => c.write("x"), 50);
+    c.on("close", () => clearInterval(tick));
+  });
+  const started = Date.now();
+  await assert.rejects(call(sock, "task.list", {}, false, 200), (e: { code: number }) => e.code === 6);
+  assert.ok(Date.now() - started < 2000, "the limit counts from the request, not from the last byte");
+});
+
+test("AC-9: a framed response that is not JSON is code 70", { timeout: 20_000 }, async (t) => {
+  const sock = await fakeCore(t, tmpData(t), Buffer.from([0, 0, 0, 3, 0x61, 0x62, 0x63]));
+  await assert.rejects(call(sock, "task.list", {}, false), (e: { code: number; message: string }) => e.code === 70 && /not JSON/.test(e.message));
 });
